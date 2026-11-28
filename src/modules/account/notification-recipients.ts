@@ -1,11 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { Database } from "@/lib/supabase/database.types";
+
 import { createLinkToken } from "./link-token";
 
 // 「知らせ」が、送るときに宛先と中身を読むための読み取り(基本設計書の IF-057、SYS-043)。
 
 export type AccountReadDeps = {
-  db: SupabaseClient;
+  db: SupabaseClient<Database>;
   linkTokenSecret: string;
   siteUrl: string;
   now: () => Date;
@@ -33,11 +35,12 @@ export async function getRegistrationConfirmationRecipient(
     .is("used_at", null)
     .is("revoked_at", null)
     .gt("expires_at", deps.now().toISOString())
-    .maybeSingle<{ id: string; auth_user_id: string }>();
+    .maybeSingle();
   if (error) {
     throw error;
   }
-  if (!link) {
+  // 登録の確認のリンクは、必ず申し込みのアカウントを指す(表の決まり expiring_links_target_check)。
+  if (!link?.auth_user_id) {
     return null;
   }
 
@@ -64,11 +67,12 @@ export async function getMemberRecipient(
     .select("auth_user_id")
     .eq("id", memberId)
     .is("withdrawn_at", null)
-    .maybeSingle<{ auth_user_id: string }>();
+    .maybeSingle();
   if (error) {
     throw error;
   }
-  if (!member) {
+  // 退会していない会員は、必ずアカウントを指す(表の決まり members_auth_user_check)。
+  if (!member?.auth_user_id) {
     return null;
   }
 
@@ -78,7 +82,7 @@ export async function getMemberRecipient(
 
 // メールアドレスは、Supabase の認証が持つ(SYS-014)。アカウントが消えていれば、null を返す。
 async function getAuthUserEmail(
-  db: SupabaseClient,
+  db: SupabaseClient<Database>,
   authUserId: string,
 ): Promise<string | null> {
   const { data, error } = await db.auth.admin.getUserById(authUserId);

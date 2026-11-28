@@ -49,6 +49,15 @@ jobs:
       # ローカル環境と同じ supabase/config.toml とマイグレーションで起動する(TST-004)。
       # テストで使わないサービスは起動しない。
       - run: npx supabase start -x studio,postgres-meta,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor
+      # マイグレーションから作り直した型が、コミットした型と同じことを確かめる(Supabase の公式ページ「Generate types using GitHub Actions」)。
+      - name: データベースの型が最新であることを確認する
+        run: |
+          npm run db:types
+          if [ -n "$(git status --porcelain -- src/lib/supabase/database.types.ts)" ]; then
+            git diff -- src/lib/supabase/database.types.ts
+            echo "::error::データベースの型が、マイグレーションと合っていません。手元で npm run db:types を実行し、src/lib/supabase/database.types.ts をコミットしてください。"
+            exit 1
+          fi
       - run: npm test
       - run: npm run db:test
 

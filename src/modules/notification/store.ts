@@ -1,17 +1,23 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { Database } from "@/lib/supabase/database.types";
+
 // 送った知らせ(ENT-023)の読み書き。書くのは「知らせ」だけである(基本設計書の SYS-043)。
 
-export type NotificationKind =
-  "registration_confirmation" | "already_registered";
+const notificationKinds = [
+  "registration_confirmation",
+  "already_registered",
+] as const;
 
-export type NotificationRecord = {
-  id: string;
-  kind: NotificationKind;
-  recipient_member_id: string | null;
-  recipient_link_id: string | null;
-  sent_at: string | null;
-};
+export type NotificationKind = (typeof notificationKinds)[number];
+
+type SentNotificationRow =
+  Database["public"]["Tables"]["sent_notifications"]["Row"];
+
+export type NotificationRecord = Pick<
+  SentNotificationRow,
+  "id" | "recipient_member_id" | "recipient_link_id" | "sent_at"
+> & { kind: NotificationKind };
 
 export type NotificationStore = {
   find(id: string): Promise<NotificationRecord | null>;
@@ -23,18 +29,38 @@ export type NotificationStore = {
 
 const columns = "id, kind, recipient_member_id, recipient_link_id, sent_at";
 
-export function createNotificationStore(db: SupabaseClient): NotificationStore {
+// kind の列は text で、値は表の決まり(sent_notifications_kind_check)で限っている。
+// 作った型には決まりが入らないため、読んだときに確かめる。
+function toRecord(
+  row: Pick<SentNotificationRow, "kind" | keyof NotificationRecord>,
+): NotificationRecord {
+  const kind = notificationKinds.find((k) => k === row.kind);
+  if (!kind) {
+    throw new Error(`送った知らせの種類が分かりません: ${row.kind}`);
+  }
+  return {
+    id: row.id,
+    kind,
+    recipient_member_id: row.recipient_member_id,
+    recipient_link_id: row.recipient_link_id,
+    sent_at: row.sent_at,
+  };
+}
+
+export function createNotificationStore(
+  db: SupabaseClient<Database>,
+): NotificationStore {
   return {
     async find(id) {
       const { data, error } = await db
         .from("sent_notifications")
         .select(columns)
         .eq("id", id)
-        .maybeSingle<NotificationRecord>();
+        .maybeSingle();
       if (error) {
         throw error;
       }
-      return data;
+      return data ? toRecord(data) : null;
     },
     async listUnsent(limit) {
       const { data, error } = await db.rpc("notification_list_unsent", {
@@ -43,8 +69,7 @@ export function createNotificationStore(db: SupabaseClient): NotificationStore {
       if (error) {
         throw error;
       }
-      // 関数は、送った知らせ(sent_notifications)の行を返す。
-      return data as NotificationRecord[];
+      return data.map(toRecord);
     },
     async markSent(id, sentAt) {
       const { error } = await db
