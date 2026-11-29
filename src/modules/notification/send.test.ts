@@ -68,6 +68,7 @@ describe("sendNotification", () => {
 
     expect(delivered[0].mail.to).toBe(member.email);
     expect(delivered[0].mail.text).toContain(`${testSiteUrl}/login`);
+    expect(delivered[0].mail.text).toContain("再設定");
   });
 
   it("送った日時があれば、送らない", async () => {

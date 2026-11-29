@@ -37,6 +37,8 @@ export function alreadyRegisteredMail(to: string, loginUrl: string): Mail {
       "",
       loginUrl,
       "",
+      "パスワードを忘れたときは、ログインのページから再設定できます。",
+      "",
       "このメールに心当たりがない場合は、何もせずに削除してください。",
     ].join("\n"),
   };
