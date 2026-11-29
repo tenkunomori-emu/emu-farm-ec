@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   afterCallbacks: [] as (() => Promise<void>)[],
   applyForRegistration: vi.fn(),
+  isHumanRequest: vi.fn(),
   sendNotification: vi.fn(),
 }));
 
@@ -13,6 +14,9 @@ vi.mock("next/server", () => ({
   after: (callback: () => Promise<void>) => {
     mocks.afterCallbacks.push(callback);
   },
+}));
+vi.mock("@/lib/bot-check", () => ({
+  isHumanRequest: mocks.isHumanRequest,
 }));
 vi.mock("@/modules/account", async () => ({
   validateRegistrationApplication: (
@@ -52,6 +56,8 @@ async function runAfterCallbacks(): Promise<void> {
 beforeEach(() => {
   mocks.afterCallbacks.length = 0;
   mocks.applyForRegistration.mockReset();
+  mocks.isHumanRequest.mockReset();
+  mocks.isHumanRequest.mockResolvedValue(true);
   mocks.sendNotification.mockReset();
 });
 
@@ -60,6 +66,20 @@ afterEach(() => {
 });
 
 describe("submitRegistrationApplication", () => {
+  it("人のブラウザからの送信と確かめられないときは、入力が正しくても、受け付けず、申し込みを処理しない(AUTH-042、AUTH-044)", async () => {
+    mocks.isHumanRequest.mockResolvedValue(false);
+
+    const state = await submitRegistrationApplication(
+      initialSignupFormState,
+      form(validFields),
+    );
+    await runAfterCallbacks();
+
+    expect(state).toEqual({ status: "rejected" });
+    expect(mocks.afterCallbacks).toHaveLength(0);
+    expect(mocks.applyForRegistration).not.toHaveBeenCalled();
+  });
+
   it("入力に誤りがあれば、誤りを返し、申し込みを処理しない", async () => {
     const state = await submitRegistrationApplication(
       initialSignupFormState,
