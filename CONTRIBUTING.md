@@ -175,10 +175,10 @@ npm ci
 
 初回は、起動したあとに、URL と鍵を置くファイル `.env.local` を作る。`.env.example` を `.env.local` の名前で写し、`npx supabase status -o env` の表示から、`PUBLISHABLE_KEY` と `SECRET_KEY` の値を写す。`.env.local` は、コミットしない(`.gitignore` で除いてある)。どの値も、ブラウザに渡さない(名前に `NEXT_PUBLIC_` を付けない。基本設計書の AUTH-005)。
 
-- Supabase の設定は、`supabase/config.toml` に置く。新しい登録を受け付けない設定(`[auth]` の `enable_signup = false`。基本設計書の AUTH-005)は、変えない。
+- Supabase の設定は、`supabase/config.toml` に置く。新しい登録を受け付けない設定(`[auth]` の `enable_signup = false`。基本設計書の AUTH-005)は、変えない。Supabase Auth にメールを送らせない設定(`[auth.hook.send_email]`。基本設計書の AUTH-021)も、変えない。Supabase Auth は、メールを送る代わりに、何もしないデータベースの関数(`auth_send_email_hook`)を呼ぶ。
 - 新しい表、ビュー、シーケンス、関数は、権限(GRANT)を書くまで、データの口から届かない。既定で付く権限を、`supabase/config.toml` の `[api]` の `auto_expose_new_tables = false` と、最初のマイグレーション(`supabase/migrations/` の、名前が `default_privileges` で終わるファイル)で外してあり、届かないことを、`supabase/tests/database/default_privileges.test.sql` が確かめる(設定の値そのものは、確かめない)。この3つは、変えない。使う立場(`anon`、`authenticated`、`service_role`)への GRANT を、その表や関数を作るマイグレーションに書く。使わない立場には、書かない。行ごとの決まり(RLS)やビューの中で呼ぶ関数は、その求めの立場が使う、として扱う(関数の実行の権限は、`public` 以外のスキーマでも、既定では付かない)。
 - データベースのテストは、`supabase/tests/database/` に、`<名前>.test.sql` の名前で置く。
-- 単体テスト(`npm test`)も、データベースは置き換えず、ローカルの Supabase に接続する(基本設計書の TST-004)。Supabase を起動してから実行する。接続先(`SUPABASE_URL`、`TEST_DATABASE_URL`)がローカルでないときは、テストは何もせずに止まる。
+- 単体テスト(`npm test`)も、データベースは置き換えず、ローカルの Supabase に接続する(基本設計書の TST-004)。Supabase を起動してから実行する。接続先(`SUPABASE_URL`、`TEST_DATABASE_URL`、`TEST_MAILBOX_URL`)がローカルでないときは、テストは何もせずに止まる。
 - `npm test` は、ローカルの Supabase の記録を、すべて消す。すべての記録を扱う処理のテスト(下の「フォルダの決まり」の `*.serial.test.ts`)が、テストごとに消すためである。残したい記録は、ローカルの Supabase に置かない。
 - データベースの型(`src/lib/supabase/database.types.ts`)は、手元の Supabase のデータベースから `npm run db:types` で作り、手で直さない。マイグレーションと同じコミットに入れる。CI の test ジョブが、作り直した型との違いを確かめる。
 - 関数が、null になりうる値を返すときは、`RETURNS TABLE` ではなく、型(`create type`)で返す。データベースの型を作る仕組みは、`RETURNS TABLE` の列を、null にならない型にするため。
@@ -308,7 +308,7 @@ Stripe のダッシュボードの Sandboxes で作る。「Copy live account to
 | `src/modules/<モジュール>/` | サーバーの処理。基本設計書の「モジュールの境界」の10個のモジュールごとに、1つのフォルダにする(下の表) |
 | `src/lib/` | どのモジュールのデータも持たない、共通の道具 |
 | `supabase/` | Supabase の設定(`config.toml`。手元の Supabase と、検証と本番のプロジェクトの設定の元(基本設計書の OPS-016))、マイグレーション(`migrations/`)、データベースのテスト(`tests/database/`) |
-| `tests/` | 結合テスト(`integration/`)、E2E テスト(`e2e/`)、テストの道具(`support/`。ローカルの Supabase への接続、テストの記録を作る関数、置き換えたメール送信サービス) |
+| `tests/` | 結合テスト(`integration/`)、E2E テスト(`e2e/`)、テストの道具(`support/`。ローカルの Supabase への接続、テストの記録を作る関数、置き換えたメール送信サービス、ローカルのメールサーバーに届いたメールを調べる関数) |
 | `spikes/` | 方式検証のコード。サイトのコードではなく、型チェック、Lint、書式の確認の対象から外してある |
 
 | フォルダ | モジュール |

@@ -295,6 +295,14 @@ auth_token = "env(SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN)"
 # Force log out if the user has been inactive longer than the specified duration.
 # inactivity_timeout = "8h"
 
+# Supabase Auth に、メールを送らせない(基本設計書の AUTH-003、AUTH-021)。
+# Supabase Auth は、メールを送る代わりに、この関数を呼ぶ。関数は、何もせずに成功を返す
+# (supabase/migrations/ の、名前が auth_send_email_hook で終わるファイル)。
+# どの環境でも同じ設定にするため、[remotes] には書かない。
+[auth.hook.send_email]
+enabled = true
+uri = "pg-functions://postgres/public/auth_send_email_hook"
+
 # This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
 # [auth.hook.before_user_created]
 # enabled = true

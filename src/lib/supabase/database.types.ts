@@ -82,6 +82,9 @@ isOneToOne: false
 "account_record_registration":
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: undefined
                            },
+"auth_send_email_hook":
+{ Args: { "event": Json }; Returns: Json
+                           },
 "notification_list_unsent":
 { Args: { "p_limit": number }; Returns: {
               "created_at": string,

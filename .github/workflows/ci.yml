@@ -47,8 +47,8 @@ jobs:
           cache: npm
       - run: npm ci
       # ローカル環境と同じ supabase/config.toml とマイグレーションで起動する(TST-004)。
-      # テストで使わないサービスは起動しない。
-      - run: npx supabase start -x studio,postgres-meta,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor
+      # テストで使わないサービスは起動しない。メールサーバー(mailpit)は、Supabase Auth がメールを送らないことを確かめるために起動する(AUTH-021)。
+      - run: npx supabase start -x studio,postgres-meta,imgproxy,realtime,edge-runtime,logflare,vector,supavisor
       # マイグレーションから作り直した型が、コミットした型と同じことを確かめる(Supabase の公式ページ「Generate types using GitHub Actions」)。
       - name: データベースの型が最新であることを確認する
         run: |
@@ -77,6 +77,7 @@ jobs:
           SUPABASE_URL: ${{ steps.supabase.outputs.api_url }}
           SUPABASE_SECRET_KEY: ${{ steps.supabase.outputs.secret_key }}
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          TEST_MAILBOX_URL: http://127.0.0.1:54324
       - run: npm run db:test
 
   integration:
