@@ -76,6 +76,15 @@ create index sent_notifications_unsent_idx
 alter table public.sent_notifications enable row level security;
 grant select, insert, update on public.sent_notifications to service_role;
 
+-- 申し込まれたメールアドレスを分けた結果。account_find_registration_target が返す。
+-- RETURNS TABLE ではなく型で返すのは、データベースの型(src/lib/supabase/database.types.ts)で、
+-- 項目が null になりうることを表すためである。型を作る仕組みは、RETURNS TABLE の列を、null にならない型にする。
+create type public.account_registration_target as (
+  kind text,
+  auth_user_id uuid,
+  member_id uuid
+);
+
 -- 申し込まれたメールアドレスを、送るメールで分ける(FR-142〜FR-144、FR-162)。見分けるのは、データベースの記録である(AUTH-003、AUTH-004)。
 -- 返す kind:
 --   new: 新しいメールアドレス。退会した会員のものを含む(退会のときに、アカウントを消すため。AUTH-034)。
@@ -83,15 +92,19 @@ grant select, insert, update on public.sent_notifications to service_role;
 --   member: 会員。
 --   withdrawing: 退会の書き込みのあと、アカウントを消す前(AUTH-038 のやり直しが消す)。
 -- メールアドレスは、前後の空白を除き、小文字にそろえて比べる。
+-- 大文字と小文字だけが違うメールアドレスのアカウントが2つあるのは、起きないはずの状態のため、エラーにする(into strict)。
 -- 管理者(ENT-025)を作るときに、管理者を指しているアカウントを分ける条件を、「管理者の機能」が用意する読み取りで足す(SYS-043)。
 -- auth.users を読むため、定義した者(postgres)の権限で動かす。
 create function public.account_find_registration_target(p_email text)
-returns table (kind text, auth_user_id uuid, member_id uuid)
-language sql
+returns public.account_registration_target
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
+declare
+  v_target public.account_registration_target;
+begin
   select
     case
       when u.id is null then 'new'
@@ -101,9 +114,13 @@ as $$
     end,
     u.id,
     case when m.withdrawn_at is null then m.id end
+  into strict v_target
   from (select lower(btrim(p_email)) as email) e
   left join auth.users u on lower(u.email) = e.email
   left join public.members m on m.auth_user_id = u.id;
+
+  return v_target;
+end;
 $$;
 
 grant execute on function public.account_find_registration_target(text) to service_role;

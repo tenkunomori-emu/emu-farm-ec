@@ -1,7 +1,7 @@
 -- 会員の登録の申し込みと確認(Issue #227)の表と関数を確かめる。
 -- 期限は、記録した日時を過去にして確かめる(基本設計書の TST-025)。
 begin;
-select plan(45);
+select plan(46);
 
 -- 表は、行ごとの決まり(RLS)が有効で、anon と authenticated から届かない(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -229,6 +229,19 @@ select results_eq(
   $$ values ('new'::text, null::uuid, null::uuid) $$,
   'アカウントを消したあとの、退会した会員のメールアドレスは、new'
 );
+
+-- 大文字と小文字だけが違うメールアドレスのアカウントが2つあるのは、起きないはずの状態のため、エラーにする。
+insert into auth.users (id, email, created_at) values
+  ('00000000-0000-0000-0000-0000000000e1', 'dup@example.com', now()),
+  ('00000000-0000-0000-0000-0000000000e2', 'DUP@example.com', now());
+select throws_ok(
+  $$ select public.account_find_registration_target('dup@example.com') $$,
+  'P0003',
+  null,
+  '大文字と小文字だけが違うメールアドレスのアカウントが2つあるときは、エラーになる'
+);
+delete from auth.users
+where id in ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000e2');
 
 -- 消す申し込み(AUTH-019)。
 select is(

@@ -69,10 +69,13 @@ isOneToOne: false
 { Args: { "p_token_hash": string }; Returns: string
                            },
 "account_find_registration_target":
-{ Args: { "p_email": string }; Returns: {
-              "auth_user_id": string,"kind": string,"member_id": string
-            }[]
-                           },
+{ Args: { "p_email": string }; Returns: Database["public"]['CompositeTypes']["account_registration_target"]
+                          SetofOptions: {
+        from: "*"
+        to: "account_registration_target"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "account_list_expired_applications":
 { Args: { "p_limit": number }; Returns: string[]
                            },
@@ -102,7 +105,9 @@ isOneToOne: false
             [_ in never]: never
           }
           CompositeTypes: {
-            [_ in never]: never
+            "account_registration_target": {
+                        "kind": string | null,"auth_user_id": string | null,"member_id": string | null
+                      }
           }
         }
 }
