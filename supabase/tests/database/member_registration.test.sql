@@ -1,7 +1,7 @@
 -- 会員の登録の申し込みと確認(Issue #227)の表と関数を確かめる。
 -- 期限は、記録した日時を過去にして確かめる(基本設計書の TST-025)。
 begin;
-select plan(46);
+select plan(49);
 
 -- 表は、行ごとの決まり(RLS)が有効で、anon と authenticated から届かない(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -88,6 +88,12 @@ select ok(
   and not has_function_privilege('authenticated', 'public.notification_record_already_registered(uuid, uuid)', 'execute'),
   'すでに登録されている知らせを記録する関数は、anon と authenticated から呼べない'
 );
+
+-- 単体テスト(Vitest)などが残した記録に、結果が左右されないように、このテストの中だけで空にする(最後に rollback で戻る)。
+delete from public.sent_notifications;
+delete from public.expiring_links;
+delete from public.members;
+delete from auth.users;
 
 -- テストの記録を作る。
 -- 申し込み A: 期限の中。申し込み B: 期限を過ぎた。申し込み C: 作ってから1時間を過ぎ、リンクがない。
@@ -293,6 +299,25 @@ select throws_ok(
   null,
   'ない会員を宛先にした知らせは、記録できない'
 );
+
+-- 送らないと決めた知らせ(IF-106、OPS-011)。
+update public.sent_notifications set skipped_at = now()
+where id = '20000000-0000-0000-0000-0000000000a3';
+select ok(
+  not exists (
+    select 1 from public.notification_list_unsent(100)
+    where id = '20000000-0000-0000-0000-0000000000a3'
+  ),
+  '送らないと決めた知らせは、送り直す知らせに入らない'
+);
+select throws_ok(
+  $$ update public.sent_notifications set sent_at = now()
+     where id = '20000000-0000-0000-0000-0000000000a3' $$,
+  '23514',
+  null,
+  '送らないと決めた知らせに、送った日時は入れられない'
+);
+select has_column('public', 'sent_notifications', 'skipped_at', '送った知らせに、送らないと決めた日時の列がある');
 
 select * from finish();
 rollback;

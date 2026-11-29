@@ -10,6 +10,8 @@ import {
 // 知らせを送る(基本設計書の SYS-040、SYS-047)。
 // 知らせは、もとになった出来事と同じ書き込みで、送る前のものとして記録してある。送れたときに、送った日時を入れる。
 // 送れなかったものは、5分ごとの期限で動く処理が、同じ鍵で送り直す(IF-105、OPS-035)。
+// 送らないと決めた知らせ(意味がなくなった、送ってよい宛先にない)には、その日時を入れ、送り直しの対象から外す。
+// 外さないと、送れない知らせが、1回に送り直す件数の上限を埋め続け、あとの知らせが送り直されなくなる。
 
 // 1回の呼び出しで送り直す件数の上限(OPS-031)。残りは、次の回に回す。
 export const RESEND_LIMIT = 20;
@@ -34,6 +36,7 @@ export type NotificationDeps = {
 export type SendOutcome =
   | "sent"
   | "already_sent"
+  | "already_skipped"
   | "not_found"
   | "no_longer_needed"
   | "recipient_not_allowed"
@@ -51,6 +54,9 @@ export async function sendNotification(
     }
     if (notification.sent_at) {
       return "already_sent";
+    }
+    if (notification.skipped_at) {
+      return "already_skipped";
     }
     return await deliver(deps, notification);
   } catch (error) {
@@ -84,6 +90,7 @@ async function deliver(
   const mail = await compose(deps, notification);
   if (!mail) {
     // 意味がなくなった知らせ(期限を過ぎたリンクのメールなど)は、送らない(IF-106)。
+    await markSkipped(deps, notification.id);
     return "no_longer_needed";
   }
   if (!isAllowedRecipient(deps.recipientPolicy, mail.to)) {
@@ -91,13 +98,15 @@ async function deliver(
     console.warn(
       `知らせ ${notification.id} は、送ってよい宛先にないため、送らない(OPS-011)`,
     );
+    await markSkipped(deps, notification.id);
     return "recipient_not_allowed";
   }
 
   const result = await deps.mailSender.send(mail, notification.id);
   if (!result.ok) {
-    // 同じ鍵で中身が違う(invalid_idempotent_request)ときは、送り直しても受け付けられないため、誤りとして出す。
-    // ほかの失敗(429、5xx、通信の失敗、処理中の同じ鍵)は、次の回に送り直す。
+    // 同じ鍵で中身が違う(invalid_idempotent_request)ときは、鍵が残る24時間は受け付けられないため、誤りとして出す。
+    // 送らないとは決めない。鍵が消えたあとの送り直しで、届くためである(IF-105)。
+    // ほかの失敗(429、5xx、通信の失敗、処理中の同じ鍵)も、次の回に送り直す。
     const log =
       result.reason === "invalid_idempotent_request"
         ? console.error
@@ -113,6 +122,15 @@ async function deliver(
     logFailure(notification.id, error);
   }
   return "sent";
+}
+
+// 日時を記録できなくても、結果は変えない。次の回に、もう一度、送らないと決める。
+async function markSkipped(deps: NotificationDeps, id: string): Promise<void> {
+  try {
+    await deps.store.markSkipped(id, deps.now());
+  } catch (error) {
+    logFailure(id, error);
+  }
 }
 
 async function compose(

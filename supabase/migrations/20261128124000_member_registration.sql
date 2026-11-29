@@ -61,6 +61,10 @@ create table public.sent_notifications (
   recipient_link_id uuid references public.expiring_links (id) on delete cascade,
   created_at timestamptz not null default now(),
   sent_at timestamptz,
+  -- 送らないと決めた日時。意味がなくなった知らせ(IF-106)と、開発と検証の環境で、送ってよい宛先にない知らせ(OPS-011)に入れる。
+  -- 入れた知らせは、送り直しの対象から外す。外さないと、送れない知らせが、送り直しの上限(OPS-031)を埋め続ける。
+  skipped_at timestamptz,
+  constraint sent_notifications_outcome_check check (num_nonnulls(sent_at, skipped_at) <= 1),
   constraint sent_notifications_recipient_check
     check (num_nonnulls(recipient_member_id, recipient_link_id) = 1),
   constraint sent_notifications_kind_recipient_check check (
@@ -71,7 +75,7 @@ create table public.sent_notifications (
 
 create index sent_notifications_unsent_idx
   on public.sent_notifications (created_at)
-  where sent_at is null;
+  where sent_at is null and skipped_at is null;
 
 alter table public.sent_notifications enable row level security;
 grant select, insert, update on public.sent_notifications to service_role;
@@ -214,7 +218,7 @@ $$;
 
 grant execute on function public.account_list_expired_applications(integer) to service_role;
 
--- 送り直す知らせを選ぶ(IF-105)。期限を過ぎたリンクのメールは、送らない(IF-106)。
+-- 送り直す知らせを選ぶ(IF-105)。送らないと決めた知らせと、期限を過ぎたリンクのメールは、選ばない(IF-106)。
 create function public.notification_list_unsent(p_limit integer)
 returns setof public.sent_notifications
 language sql
@@ -226,6 +230,7 @@ as $$
   from public.sent_notifications n
   left join public.expiring_links l on l.id = n.recipient_link_id
   where n.sent_at is null
+    and n.skipped_at is null
     and (l.id is null or l.expires_at > now())
   order by n.created_at
   limit p_limit;

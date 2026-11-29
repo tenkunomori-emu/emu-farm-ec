@@ -35,14 +35,14 @@ export type Database = {
                   ]
                 },"sent_notifications": {
                   Row: {
-                    "created_at": string,"id": string,"kind": string,"recipient_link_id": string | null,"recipient_member_id": string | null,"sent_at": string | null
+                    "created_at": string,"id": string,"kind": string,"recipient_link_id": string | null,"recipient_member_id": string | null,"sent_at": string | null,"skipped_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id": string,"kind": string,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"sent_at"?: string | null
+                    "created_at"?: string,"id": string,"kind": string,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"kind"?: string,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"sent_at"?: string | null
+                    "created_at"?: string,"id"?: string,"kind"?: string,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -89,7 +89,8 @@ isOneToOne: false
 "kind": string,
 "recipient_link_id": string | null,
 "recipient_member_id": string | null,
-"sent_at": string | null
+"sent_at": string | null,
+"skipped_at": string | null
             }[]
                           SetofOptions: {
         from: "*"
