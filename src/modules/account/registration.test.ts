@@ -14,6 +14,7 @@ import { createTestSupabase } from "../../../tests/support/supabase";
 import { createLinkToken, hashLinkToken } from "./link-token";
 import {
   applyForRegistration,
+  confirmRegistration,
   type RegistrationDeps,
   validateRegistrationApplication,
 } from "./registration";
@@ -309,4 +310,79 @@ describe("applyForRegistration", () => {
     expect(target.kind).toBe("pending");
     expect(target.auth_user_id).not.toBe(previous.authUserId);
   });
+});
+
+describe("confirmRegistration", () => {
+  async function findMember(authUserId: string) {
+    const { data, error } = await db
+      .from("members")
+      .select("terms_agreed_at")
+      .eq("auth_user_id", authUserId);
+    if (error) {
+      throw error;
+    }
+    return data;
+  }
+
+  it("期限の中のリンクで、会員にし、同意した日時に、申し込んだ日時を入れる(FR-141、FR-212)", async () => {
+    const createdAt = new Date(Date.now() - 10 * 60 * 1000);
+    const application = await createApplication(db, { createdAt });
+    const token = createLinkToken(testLinkTokenSecret, application.linkId);
+
+    expect(await confirmRegistration({ db }, token)).toBe("confirmed");
+
+    const members = await findMember(application.authUserId);
+    expect(members).toHaveLength(1);
+    expect(new Date(members[0].terms_agreed_at)).toEqual(createdAt);
+    expect((await findTarget(application.email)).kind).toBe("member");
+    const links = await findLinks(application.authUserId);
+    expect(links[0].used_at).not.toBeNull();
+  });
+
+  it("同じリンクでもう一度押しても、会員は増えない", async () => {
+    const application = await createApplication(db);
+    const token = createLinkToken(testLinkTokenSecret, application.linkId);
+
+    await confirmRegistration({ db }, token);
+    expect(await confirmRegistration({ db }, token)).toBe("already_confirmed");
+
+    expect(await findMember(application.authUserId)).toHaveLength(1);
+  });
+
+  it("期限を過ぎたリンクでは、会員にしない(FR-220)", async () => {
+    const createdAt = new Date(Date.now() - 2 * hour);
+    const application = await createApplication(db, {
+      createdAt,
+      expiresAt: new Date(createdAt.getTime() + hour),
+    });
+    const token = createLinkToken(testLinkTokenSecret, application.linkId);
+
+    expect(await confirmRegistration({ db }, token)).toBe("expired");
+
+    expect(await findMember(application.authUserId)).toEqual([]);
+  });
+
+  it("別の秘密の値で作ったリンクの値では、会員にしない", async () => {
+    const application = await createApplication(db);
+    const forged = createLinkToken(
+      "another-link-token-secret-0123456789abcdef",
+      application.linkId,
+    );
+
+    expect(await confirmRegistration({ db }, forged)).toBe("not_found");
+
+    expect(await findMember(application.authUserId)).toEqual([]);
+  });
+
+  it.each(["", "abc", "a".repeat(44), `${"a".repeat(42)}+`])(
+    "リンクの値の形でない値(%j)は、データベースを呼ばずに、not_found を返す",
+    async (token) => {
+      const unreachable = {
+        get db(): never {
+          throw new Error("データベースを呼んだ");
+        },
+      };
+      expect(await confirmRegistration(unreachable, token)).toBe("not_found");
+    },
+  );
 });

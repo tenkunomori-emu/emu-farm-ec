@@ -214,3 +214,39 @@ function requireValue(value: string | null): string {
   }
   return value;
 }
+
+export type RegistrationConfirmation =
+  "confirmed" | "already_confirmed" | "expired" | "not_found";
+
+const confirmations: readonly RegistrationConfirmation[] = [
+  "confirmed",
+  "already_confirmed",
+  "expired",
+  "not_found",
+];
+
+// リンクの値は、HMAC-SHA256 を base64url で表した43文字である(link-token.ts)。
+const LINK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+// 登録の確認のリンクで、会員にする(FR-141、FR-220)。登録の確認のページで「登録を完了する」が押されたときに呼ぶ。
+// リンクを開いただけでは、呼ばない(AUTH-017)。扱う行は、リンクの値だけで決める(AUTH-041)。
+//   confirmed: 会員にした。already_confirmed: すでに会員になっている。expired: 期限を過ぎた。not_found: リンクがない。
+export async function confirmRegistration(
+  deps: Pick<RegistrationDeps, "db">,
+  token: string,
+): Promise<RegistrationConfirmation> {
+  if (!LINK_TOKEN_PATTERN.test(token)) {
+    return "not_found";
+  }
+  const { data, error } = await deps.db.rpc("account_confirm_registration", {
+    p_token_hash: `\\x${hashLinkToken(token).toString("hex")}`,
+  });
+  if (error) {
+    throw error;
+  }
+  const confirmation = confirmations.find((c) => c === data);
+  if (!confirmation) {
+    throw new Error(`登録の確認の結果が分かりません: ${data}`);
+  }
+  return confirmation;
+}

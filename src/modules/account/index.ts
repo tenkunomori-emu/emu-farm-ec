@@ -18,6 +18,7 @@ export type {
   RegistrationApplicationError,
   RegistrationApplicationInput,
   RegistrationApplicationValidation,
+  RegistrationConfirmation,
 } from "./registration";
 export {
   PASSWORD_MIN_LENGTH,
@@ -65,4 +66,11 @@ export function applyForRegistration(
     },
     application,
   );
+}
+
+// 登録の確認のリンクで、会員にする。登録の確認のページで「登録を完了する」が押されたときに呼ぶ(AUTH-017)。
+export function confirmRegistration(
+  token: string,
+): Promise<registration.RegistrationConfirmation> {
+  return registration.confirmRegistration({ db: createAdminClient() }, token);
 }
