@@ -1,7 +1,7 @@
 -- 会員の登録の申し込みと確認(Issue #227)の表と関数を確かめる。
 -- 期限は、記録した日時を過去にして確かめる(基本設計書の TST-025)。
 begin;
-select plan(33);
+select plan(45);
 
 -- 表は、行ごとの決まり(RLS)が有効で、anon と authenticated から届かない(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -52,8 +52,10 @@ select ok(
   has_function_privilege('service_role', 'public.account_record_registration(uuid, uuid, bytea, timestamptz, uuid)', 'execute')
   and has_function_privilege('service_role', 'public.account_confirm_registration(bytea)', 'execute')
   and has_function_privilege('service_role', 'public.account_list_expired_applications(integer)', 'execute')
-  and has_function_privilege('service_role', 'public.notification_list_unsent(integer)', 'execute'),
-  'service_role は、4つの関数を呼べる'
+  and has_function_privilege('service_role', 'public.notification_list_unsent(integer)', 'execute')
+  and has_function_privilege('service_role', 'public.account_find_registration_target(text)', 'execute')
+  and has_function_privilege('service_role', 'public.notification_record_already_registered(uuid, uuid)', 'execute'),
+  'service_role は、6つの関数を呼べる'
 );
 
 select ok(
@@ -75,6 +77,16 @@ select ok(
   not has_function_privilege('anon', 'public.notification_list_unsent(integer)', 'execute')
   and not has_function_privilege('authenticated', 'public.notification_list_unsent(integer)', 'execute'),
   '送り直す知らせを選ぶ関数は、anon と authenticated から呼べない'
+);
+select ok(
+  not has_function_privilege('anon', 'public.account_find_registration_target(text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.account_find_registration_target(text)', 'execute'),
+  '申し込まれたメールアドレスを分ける関数は、anon と authenticated から呼べない'
+);
+select ok(
+  not has_function_privilege('anon', 'public.notification_record_already_registered(uuid, uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.notification_record_already_registered(uuid, uuid)', 'execute'),
+  'すでに登録されている知らせを記録する関数は、anon と authenticated から呼べない'
 );
 
 -- テストの記録を作る。
@@ -177,6 +189,47 @@ select is(
   '会員は1件のまま'
 );
 
+-- 申し込まれたメールアドレスを分ける(FR-142〜FR-144、FR-162、AUTH-019)。
+-- 退会の途中の会員 D: 退会の書き込みのあと、アカウントを消す前(AUTH-034、AUTH-038)。
+insert into auth.users (id, email, created_at) values
+  ('00000000-0000-0000-0000-00000000000d', 'd@example.com', now());
+insert into public.members (id, auth_user_id, terms_agreed_at, withdrawn_at) values
+  ('30000000-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-00000000000d', now() - interval '1 day', now());
+
+select results_eq(
+  $$ select kind, auth_user_id, member_id from public.account_find_registration_target('new@example.com') $$,
+  $$ values ('new'::text, null::uuid, null::uuid) $$,
+  'アカウントのないメールアドレスは、new'
+);
+select results_eq(
+  $$ select kind, auth_user_id, member_id from public.account_find_registration_target('c@example.com') $$,
+  $$ values ('pending'::text, '00000000-0000-0000-0000-00000000000c'::uuid, null::uuid) $$,
+  '会員を指していないアカウントのメールアドレスは、pending'
+);
+select results_eq(
+  $$ select kind, auth_user_id, member_id from public.account_find_registration_target('a@example.com') $$,
+  $$ select 'member'::text, auth_user_id, id from public.members
+     where auth_user_id = '00000000-0000-0000-0000-00000000000a' $$,
+  '会員のメールアドレスは、member と、その会員'
+);
+select results_eq(
+  $$ select kind from public.account_find_registration_target('  A@Example.COM ') $$,
+  $$ values ('member'::text) $$,
+  'メールアドレスは、前後の空白を除き、大文字と小文字を区別せずに比べる'
+);
+select results_eq(
+  $$ select kind, auth_user_id, member_id from public.account_find_registration_target('d@example.com') $$,
+  $$ values ('withdrawing'::text, '00000000-0000-0000-0000-00000000000d'::uuid, null::uuid) $$,
+  '退会の途中の会員のメールアドレスは、withdrawing で、会員を返さない'
+);
+
+delete from auth.users where id = '00000000-0000-0000-0000-00000000000d';
+select results_eq(
+  $$ select kind, auth_user_id, member_id from public.account_find_registration_target('d@example.com') $$,
+  $$ values ('new'::text, null::uuid, null::uuid) $$,
+  'アカウントを消したあとの、退会した会員のメールアドレスは、new'
+);
+
 -- 消す申し込み(AUTH-019)。
 select is(
   (select array_agg(x order by x) from public.account_list_expired_applications(100) as x),
@@ -200,6 +253,32 @@ select is(
   (select count(*)::int from public.sent_notifications where id = '20000000-0000-0000-0000-00000000000b'),
   0,
   '申し込みのアカウントを消すと、知らせの記録も消える'
+);
+
+-- すでに登録されている知らせ(IF-086、IF-105)。
+select lives_ok(
+  $$ select public.notification_record_already_registered(
+       '20000000-0000-0000-0000-0000000000a3',
+       (select id from public.members where auth_user_id = '00000000-0000-0000-0000-00000000000a')) $$,
+  'すでに登録されている知らせを記録できる'
+);
+select results_eq(
+  $$ select kind, recipient_member_id, recipient_link_id, sent_at from public.sent_notifications
+     where id = '20000000-0000-0000-0000-0000000000a3' $$,
+  $$ select 'already_registered'::text, id, null::uuid, null::timestamptz from public.members
+     where auth_user_id = '00000000-0000-0000-0000-00000000000a' $$,
+  'すでに登録されている知らせは、会員を宛先にし、送る前のものとして記録される'
+);
+select ok(
+  (select bool_or(id = '20000000-0000-0000-0000-0000000000a3') from public.notification_list_unsent(100)),
+  'すでに登録されている知らせは、送り直す知らせに入る'
+);
+select throws_ok(
+  $$ select public.notification_record_already_registered(
+       '20000000-0000-0000-0000-0000000000a4', '30000000-0000-0000-0000-0000000000ff') $$,
+  '23503',
+  null,
+  'ない会員を宛先にした知らせは、記録できない'
 );
 
 select * from finish();

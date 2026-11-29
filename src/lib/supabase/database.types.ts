@@ -68,6 +68,11 @@ isOneToOne: false
             "account_confirm_registration":
 { Args: { "p_token_hash": string }; Returns: string
                            },
+"account_find_registration_target":
+{ Args: { "p_email": string }; Returns: {
+              "auth_user_id": string,"kind": string,"member_id": string
+            }[]
+                           },
 "account_list_expired_applications":
 { Args: { "p_limit": number }; Returns: string[]
                            },
@@ -88,7 +93,10 @@ isOneToOne: false
         to: "sent_notifications"
         isOneToOne: false
         isSetofReturn: true
-      } }
+      } },
+"notification_record_already_registered":
+{ Args: { "p_member_id": string,"p_notification_id": string }; Returns: undefined
+                           }
           }
           Enums: {
             [_ in never]: never

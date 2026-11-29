@@ -76,6 +76,38 @@ create index sent_notifications_unsent_idx
 alter table public.sent_notifications enable row level security;
 grant select, insert, update on public.sent_notifications to service_role;
 
+-- 申し込まれたメールアドレスを、送るメールで分ける(FR-142〜FR-144、FR-162)。見分けるのは、データベースの記録である(AUTH-003、AUTH-004)。
+-- 返す kind:
+--   new: 新しいメールアドレス。退会した会員のものを含む(退会のときに、アカウントを消すため。AUTH-034)。
+--   pending: 確認を待っている申し込み(会員を指していないアカウント)。
+--   member: 会員。
+--   withdrawing: 退会の書き込みのあと、アカウントを消す前(AUTH-038 のやり直しが消す)。
+-- メールアドレスは、前後の空白を除き、小文字にそろえて比べる。
+-- 管理者(ENT-025)を作るときに、管理者を指しているアカウントを分ける条件を、「管理者の機能」が用意する読み取りで足す(SYS-043)。
+-- auth.users を読むため、定義した者(postgres)の権限で動かす。
+create function public.account_find_registration_target(p_email text)
+returns table (kind text, auth_user_id uuid, member_id uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    case
+      when u.id is null then 'new'
+      when m.id is null then 'pending'
+      when m.withdrawn_at is null then 'member'
+      else 'withdrawing'
+    end,
+    u.id,
+    case when m.withdrawn_at is null then m.id end
+  from (select lower(btrim(p_email)) as email) e
+  left join auth.users u on lower(u.email) = e.email
+  left join public.members m on m.auth_user_id = u.id;
+$$;
+
+grant execute on function public.account_find_registration_target(text) to service_role;
+
 -- 登録の申し込みを記録する。リンクと、登録の確認の知らせを、同じ書き込みで作る(SYS-022、IF-105)。
 -- Supabase の認証のアカウントは、呼ぶ前に、Next.js のアプリが作る(AUTH-019、AUTH-020)。
 create function public.account_record_registration(
@@ -183,3 +215,21 @@ as $$
 $$;
 
 grant execute on function public.notification_list_unsent(integer) to service_role;
+
+-- すでに登録されている知らせ(IF-086)を、送る前のものとして記録する(IF-105)。
+-- 送った知らせ(ENT-023)は「知らせ」のデータのため、「知らせ」の関数として置き、「会員とログイン」が呼ぶ(SYS-043)。
+-- この出来事で、「会員とログイン」が書くデータはない。
+create function public.notification_record_already_registered(
+  p_notification_id uuid,
+  p_member_id uuid
+)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$
+  insert into public.sent_notifications (id, kind, recipient_member_id)
+  values (p_notification_id, 'already_registered', p_member_id);
+$$;
+
+grant execute on function public.notification_record_already_registered(uuid, uuid) to service_role;
