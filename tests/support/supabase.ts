@@ -72,3 +72,20 @@ export async function resetDatabase(): Promise<void> {
     await sql.end();
   }
 }
+
+// Supabase Auth のアカウントを作った日時を、過去の日時にする。期限を、時間がたつのを待たずに確かめるためである(TST-025)。
+// 作った日時は、Supabase Auth の操作では変えられないため、データベースに直接接続して変える。
+export async function backdateAuthUser(
+  authUserId: string,
+  createdAt: Date,
+): Promise<void> {
+  const sql = postgres(requireLocalUrl("TEST_DATABASE_URL"), {
+    max: 1,
+    onnotice: () => {},
+  });
+  try {
+    await sql`update auth.users set created_at = ${createdAt} where id = ${authUserId}`;
+  } finally {
+    await sql.end();
+  }
+}

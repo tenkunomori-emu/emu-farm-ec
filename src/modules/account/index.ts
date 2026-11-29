@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { requireEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+import * as cleanup from "./cleanup";
 import { assertLinkTokenSecret } from "./link-token";
 import * as recipients from "./notification-recipients";
 import * as registration from "./registration";
@@ -73,4 +74,17 @@ export function confirmRegistration(
   token: string,
 ): Promise<registration.RegistrationConfirmation> {
   return registration.confirmRegistration({ db: createAdminClient() }, token);
+}
+
+// 1時間ごとの定期実行の処理の入口が呼ぶ(OPS-039)。
+export function deleteExpiredApplications(): Promise<cleanup.CleanupResult> {
+  return cleanup.deleteExpiredApplications(createCleanupDeps());
+}
+
+export function deleteFinishedRegistrationLinks(): Promise<number> {
+  return cleanup.deleteFinishedRegistrationLinks(createCleanupDeps());
+}
+
+function createCleanupDeps(): cleanup.CleanupDeps {
+  return { db: createAdminClient(), now: () => new Date() };
 }

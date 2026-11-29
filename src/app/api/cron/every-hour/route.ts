@@ -1,0 +1,48 @@
+import { isAuthorizedCronRequest } from "@/lib/cron-auth";
+import {
+  deleteExpiredApplications,
+  deleteFinishedRegistrationLinks,
+} from "@/modules/account";
+
+// 1時間ごとの定期実行の処理の入口(基本設計書の OPS-030)。だれのリクエストかを確かめ、モジュールを呼ぶだけにする(SYS-050)。
+// 処理は、同じ回が2度呼ばれても、遅れて呼ばれても、同じ結果になるように作ってある(SYS-024、OPS-032)。
+
+// next.config.ts の cacheComponents により、リクエストの中身を読む入口は、呼び出しのたびに動く(結果をキャッシュしない)。
+
+export async function GET(request: Request): Promise<Response> {
+  if (
+    !isAuthorizedCronRequest(
+      request.headers.get("authorization"),
+      process.env.CRON_SECRET,
+    )
+  ) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  // 1つの処理が失敗しても、ほかの処理は行う。
+  let ok = true;
+
+  // 確認されなかった登録の申し込みを消す(OPS-039、AUTH-019)。
+  try {
+    const result = await deleteExpiredApplications();
+    if (result.failed > 0) {
+      ok = false;
+    }
+  } catch (error) {
+    console.error(
+      "1時間ごとの処理に失敗した: 確認されなかった申し込みの削除",
+      error,
+    );
+    ok = false;
+  }
+
+  // 役目を終えた登録の確認のリンクを消す(OPS-039、AUTH-018)。
+  try {
+    await deleteFinishedRegistrationLinks();
+  } catch (error) {
+    console.error("1時間ごとの処理に失敗した: 登録の確認のリンクの削除", error);
+    ok = false;
+  }
+
+  return Response.json({ ok }, { status: ok ? 200 : 500 });
+}
