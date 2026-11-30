@@ -1,4 +1,12 @@
+import { existsSync } from "node:fs";
+
 import { defineConfig, devices } from "@playwright/test";
+
+// 手元では、.env.local の値を読む。テストが、ローカルの Supabase の記録を読むためである(tests/e2e/signup.spec.ts)。
+// CI には .env.local がなく、ワークフローが環境変数を渡す。
+if (existsSync(".env.local")) {
+  process.loadEnvFile(".env.local");
+}
 
 const isCI = !!process.env.CI;
 
