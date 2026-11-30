@@ -85,7 +85,7 @@ async function findMemberKind(email: string): Promise<string | null> {
 }
 
 describe("会員の登録", () => {
-  it("申し込み、メールのリンクで「登録を完了する」を押すと、会員になり、申し込んだパスワードでログインできる(FR-139〜FR-141)", async () => {
+  it("申し込み、メールのリンクで「登録を完了する」を押すと、会員になり、Supabase の認証で、申し込んだパスワードが使える(FR-139〜FR-141)", async () => {
     const email = uniqueEmail();
 
     const mail = await applyAndReceiveMail(email);
