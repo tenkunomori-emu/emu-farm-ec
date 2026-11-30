@@ -37,9 +37,20 @@ describe("toSendResult", () => {
       toSendResult({
         name: "validation_error",
         statusCode: 422,
-        message: "Invalid `to` field.",
+        message:
+          "Invalid `to` field. The email address needs to follow the `email@example.com` or `Name <email@example.com>` format.",
       }),
     ).toEqual({ ok: false, reason: RECIPIENT_REJECTED });
+  });
+
+  it("422 の validation_error でも、宛先のほかの欄の誤りは、送り直す(IF-105)", () => {
+    expect(
+      toSendResult({
+        name: "validation_error",
+        statusCode: 422,
+        message: "Invalid `subject` field.",
+      }),
+    ).toEqual({ ok: false, reason: "validation_error" });
   });
 
   it("403 の validation_error(送り元のドメインが確認されていない)は、送り直す", () => {

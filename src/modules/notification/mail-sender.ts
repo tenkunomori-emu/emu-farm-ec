@@ -33,14 +33,20 @@ export function resendEmailOptions(
   };
 }
 
-// 宛先の形が受け付けられないとき、Resend は、422 の validation_error を返す
-// (2026-11-30 に、開発の鍵で、形の正しくない宛先に送って確かめた)。
+// 宛先の形が受け付けられないとき、Resend は、422 の validation_error を返し、message で to の欄を指す
+// (2026-11-30 に、開発の鍵で、形の正しくない宛先に送って確かめた。message は「Invalid `to` field. ...」)。
+// 宛先を受け付けなかったとするのは、message が to の欄を指すときだけにする。
+// ほかの欄(件名、本文、タグ)の誤りは、サイトの不具合であり、直せば届くため、送り直す(IF-105)。
 // 同じ validation_error でも、403(送り元のドメインが確認されていない)などは、設定を直せば届くため、送り直す。
 export function toSendResult(error: ErrorResponse | null): SendResult {
   if (!error) {
     return { ok: true };
   }
-  if (error.name === "validation_error" && error.statusCode === 422) {
+  if (
+    error.name === "validation_error" &&
+    error.statusCode === 422 &&
+    error.message.includes("`to`")
+  ) {
     return { ok: false, reason: RECIPIENT_REJECTED };
   }
   return { ok: false, reason: error.name };
