@@ -7,11 +7,13 @@ import {
   getRegistrationConfirmationRecipient,
 } from "@/modules/account";
 
+import * as deliveryEvents from "./delivery-events";
 import { createResendMailSender } from "./mail-sender";
 import { parseAllowedRecipients } from "./recipient-policy";
 import * as send from "./send";
 import { createNotificationStore } from "./store";
 
+export type { DeliveryEvent, DeliveryEventOutcome } from "./delivery-events";
 export type { SendOutcome } from "./send";
 
 function createDeps(): send.NotificationDeps {
@@ -41,4 +43,17 @@ export function sendNotification(id: string): Promise<send.SendOutcome> {
 // 5分ごとの期限で動く処理の入口が呼ぶ(OPS-035)。
 export function resendUnsentNotifications(): Promise<send.SendOutcome[]> {
   return send.resendUnsentNotifications(createDeps());
+}
+
+// メールを送るサービスの知らせの入口が、署名を確かめたあとに呼ぶ(IF-107)。
+export function recordDeliveryEvent(
+  event: deliveryEvents.DeliveryEvent,
+): Promise<deliveryEvents.DeliveryEventOutcome> {
+  return deliveryEvents.recordDeliveryEvent(
+    {
+      store: createNotificationStore(createAdminClient()),
+      now: () => new Date(),
+    },
+    event,
+  );
 }
