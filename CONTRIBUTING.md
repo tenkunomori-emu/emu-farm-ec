@@ -234,8 +234,8 @@ Supabase の Free プランのプロジェクトは、1週間使われないと�
 |---|---|
 | Supabase(両方のプロジェクト) | リージョンは東京(ap-northeast-1)。Data API は有効にし、新しいテーブルへの API アクセスの自動付与と、RLS の自動有効化は無効にする(RLS は、テーブルを作るマイグレーションで有効にする。ダッシュボードの設定に頼ると、ローカル環境と CI で同じ結果にならないため)。IP address forwarding を有効にする(AUTH-001)。レガシー API キー(anon、service_role)を無効にする(AUTH-005)。無効にしたレガシー API キーの値は、どこにも置かない |
 | Vercel(両方のプロジェクト) | Production Branch は main。Ignored Build Step は「Only build production」。Deployment Protection は、Vercel Authentication を All Deployments に適用する。環境変数 `SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEY`、`SUPABASE_SECRET_KEY`、`APP_ENV`、`SITE_URL`、`LINK_TOKEN_SECRET`、`CRON_SECRET` は、Production 環境にだけ設定する(Preview 環境には設定しない)。`SITE_URL` は、そのプロジェクトの変わらない URL。`LINK_TOKEN_SECRET` は `openssl rand -base64 32`、`CRON_SECRET` は `openssl rand -hex 32` で、プロジェクトごとに別の値を作る(OPS-009)。Settings → Security の OIDC Federation は、有効のままにする(無効だと、BotID の確かめが失敗し、申し込みを受け付けない)。Firewall に、回数の制限のルールを1つ作る(AUTH-043): Firewall → Configure → New Rule で、If は「Request Path」「Equals」「/signup」と「Method」「Equals」「POST」、Then は「Rate Limit」(Fixed Window、Time Window は 600 秒、Request Limit は 10、Key は IP)、超えたときの応答は「Too Many Requests (429)」。保存したあと、Review Changes → Publish で反映する。BotID は Basic(既定)のままにし、Deep Analysis は有効にしない |
-| Vercel(本番のプロジェクト) | 「Auto-assign Custom Production Domains」を無効にする。Resend の鍵(`RESEND_API_KEY`)と送り元(`MAIL_FROM`)は、送信元のドメインを確認してから、リリース・運用の工程で設定する。`MAIL_ALLOWED_RECIPIENTS` は設定しない(本番は、どの宛先にも送る。OPS-011) |
-| Vercel(検証のプロジェクト) | Cron Jobs を無効にする(Disable Cron Jobs。cron を含むデプロイを作るまで、この設定は表示されない)。環境変数 `STRIPE_SECRET_KEY` に、検証のサンドボックスのシークレットキーを、Production 環境にだけ設定する。環境変数 `RESEND_API_KEY`(検証の鍵。下の「メールを送るサービスの鍵」)、`MAIL_FROM`(`天空の森エミュー牧場 <onboarding@resend.dev>`)、`MAIL_ALLOWED_RECIPIENTS`(Resend のアカウントのメールアドレス)を、Production 環境にだけ設定する(OPS-011)。Protection Bypass for Automation のシークレットを1つ作る(「Stripe のサンドボックス」の「検証環境の Webhook」) |
+| Vercel(本番のプロジェクト) | 「Auto-assign Custom Production Domains」を無効にする。Resend の鍵(`RESEND_API_KEY`)、送り元(`MAIL_FROM`)、Resend の知らせの署名の鍵(`RESEND_WEBHOOK_SECRET`)は、送信元のドメインを確認してから、リリース・運用の工程で設定する。`MAIL_ALLOWED_RECIPIENTS` は設定しない(本番は、どの宛先にも送る。OPS-011) |
+| Vercel(検証のプロジェクト) | Cron Jobs を無効にする(Disable Cron Jobs。cron を含むデプロイを作るまで、この設定は表示されない)。環境変数 `STRIPE_SECRET_KEY` に、検証のサンドボックスのシークレットキーを、Production 環境にだけ設定する。環境変数 `RESEND_API_KEY`(検証の鍵。下の「メールを送るサービスの鍵」)、`MAIL_FROM`(`天空の森エミュー牧場 <onboarding@resend.dev>`)、`MAIL_ALLOWED_RECIPIENTS`(Resend のアカウントのメールアドレスと、届かないことを確かめるテスト用の宛先 `bounced@resend.dev`)、`RESEND_WEBHOOK_SECRET`(下の「メールを送るサービスの鍵」の「Resend の知らせ」)を、Production 環境にだけ設定する(OPS-011)。Protection Bypass for Automation のシークレットを1つ作る(「Stripe のサンドボックス」の「検証環境の Webhook」) |
 | GitHub | Environment を3つ作る(`staging`、`production-plan`、`production`)。どれも、デプロイできるブランチを main だけにし、シークレット `SUPABASE_DB_URL` に、その環境の Supabase のセッションプーラーの接続文字列を置く(GitHub Actions は IPv6 で接続できないため、直接接続の接続文字列は使わない)。`production` には、required reviewers を設定し、管理者によるバイパスを無効にする。Actions のシークレット `RESEND_API_KEY` に、CI の Resend の鍵を置く(TST-009) |
 
 ### Stripe のサンドボックス
@@ -294,9 +294,9 @@ Stripe のダッシュボードの Sandboxes で作る。「Copy live account to
 
 **検証環境の Webhook**
 
-検証のプロジェクトは All Deployments で保護しているため、Stripe の Webhook は、Protection Bypass for Automation のシークレットを、送信先の URL のクエリパラメーター `x-vercel-protection-bypass` に付けて受ける(ADR-0013)。シークレットがない求めは、`302`(Vercel のログインの画面への転送)になり、Stripe は失敗として扱う。
+検証のプロジェクトは All Deployments で保護しているため、Stripe と Resend の Webhook は、Protection Bypass for Automation のシークレットを、送信先の URL のクエリパラメーター `x-vercel-protection-bypass` に付けて受ける(ADR-0013)。シークレットがない求めは、`302`(Vercel のログインの画面への転送)になり、Stripe と Resend は失敗として扱う。
 
-- シークレットは、Stripe の送信先の URL のほかには置かない。テストには渡さない(TST-010)。
+- シークレットは、Stripe と Resend の送信先の URL のほかには置かない。テストには渡さない(TST-010)。
 - 本番のプロジェクトには、シークレットを作らない(ADR-0013)。
 - Webhook の送信先と `STRIPE_WEBHOOK_SECRET` は、Webhook のルートを最初に追加する PR で設定する。受けるイベントの種類は、生産者のアカウントの状態の Webhook を v1 と v2 のどちらの形で受けるかの確認(TST-040、IF-053)で決まるためである。
 
@@ -311,6 +311,18 @@ Stripe のダッシュボードの Sandboxes で作る。「Copy live account to
 | `emu-farm-ec-staging` | 検証環境 | Vercel の検証のプロジェクトの Production 環境 |
 
 本番の鍵は、送信元のドメインを確認してから、リリース・運用の工程で作る。
+
+**Resend の知らせ(Webhook)**
+
+メールが届かなかったことは、Resend の知らせで受ける(基本設計書の IF-107)。入口は `/api/webhooks/resend` で、署名を確かめてから受ける(TST-037)。送信先と署名の鍵は、検証と本番に1つずつ作る(OPS-009)。ローカル環境と CI には外から届かないため、送信先を作らない。テストは、テスト用の鍵で署名した求めで確かめる。
+
+1. Resend のダッシュボードの Webhooks で、送信先を足す。
+2. Endpoint URL に、検証では `https://emu-farm-ec-staging.vercel.app/api/webhooks/resend?x-vercel-protection-bypass=<シークレット>` を入れる(上の「Stripe のサンドボックス」の「検証環境の Webhook」と同じシークレット)。本番では `<本番の URL>/api/webhooks/resend` を入れる(本番のプロジェクトには、シークレットを作らない)。
+3. Events は、`email.bounced`、`email.suppressed`、`email.failed` の3つだけを選ぶ。
+4. 作った送信先の署名の鍵(`whsec_` で始まる値)を、Vercel のそのプロジェクトの環境変数 `RESEND_WEBHOOK_SECRET` に、Production 環境にだけ設定する。
+5. Vercel で、検証のプロジェクトを再デプロイする(環境変数は、デプロイのときに読まれるため)。
+
+本番の送信先と `RESEND_WEBHOOK_SECRET` は、本番の鍵と一緒に、リリース・運用の工程で作る。
 
 ### フォルダの決まり
 
