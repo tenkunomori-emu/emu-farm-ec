@@ -158,7 +158,7 @@ npm ci
 | 結合テスト(Stripe のサンドボックスを呼ぶ) | `npm run test:integration` |
 | E2E テスト(サイトをビルドして起動し、ブラウザで操作する) | `npm run test:e2e` |
 
-結合テストと E2E テストは、`.env.local` の `STRIPE_SECRET_KEY` と `STRIPE_TEST_CONNECTED_ACCOUNT_ID`(開発のサンドボックスの値。「Stripe のサンドボックス」)を使う。E2E テストを初めて実行する前に、`npx playwright install chromium` で、テストに使うブラウザを入れる。
+結合テストと E2E テストは、`.env.local` の `STRIPE_SECRET_KEY` と `STRIPE_TEST_CONNECTED_ACCOUNT_ID`(開発のサンドボックスの値。「Stripe のサンドボックス」)を使う。E2E テストは、`.env.local` の Resend の鍵(下の「メールを送るサービスの鍵」)も使い、Resend のテスト用の宛先 `delivered+e2e-signup@resend.dev` に、登録の確認のメールを送る。`MAIL_ALLOWED_RECIPIENTS` には、自分のメールアドレスと、この宛先をコンマで区切って入れる(基本設計書の OPS-011)。E2E テストを初めて実行する前に、`npx playwright install chromium` で、テストに使うブラウザを入れる。
 
 開発中に、ページの左下に、Next.js が「Issue」の表示を出すことがある。このうち、`<html>` や `<body>` に、サイトのコードにない属性が足された、という表示は、ブラウザの拡張機能がページを書き換えたものである。拡張機能の動かないシークレット ウィンドウで開いて、表示が出ないことを確かめる。サイトのコードで表示を消すことはしない(本当のずれも見えなくなるため)。
 
@@ -233,10 +233,10 @@ Supabase の Free プランのプロジェクトは、1週間使われないと�
 | 対象 | 設定 |
 |---|---|
 | Supabase(両方のプロジェクト) | リージョンは東京(ap-northeast-1)。Data API は有効にし、新しいテーブルへの API アクセスの自動付与と、RLS の自動有効化は無効にする(RLS は、テーブルを作るマイグレーションで有効にする。ダッシュボードの設定に頼ると、ローカル環境と CI で同じ結果にならないため)。IP address forwarding を有効にする(AUTH-001)。レガシー API キー(anon、service_role)を無効にする(AUTH-005)。無効にしたレガシー API キーの値は、どこにも置かない |
-| Vercel(両方のプロジェクト) | Production Branch は main。Ignored Build Step は「Only build production」。Deployment Protection は、Vercel Authentication を All Deployments に適用する。環境変数 `SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEY`、`SUPABASE_SECRET_KEY`、`APP_ENV` は、Production 環境にだけ設定する(Preview 環境には設定しない) |
-| Vercel(本番のプロジェクト) | 「Auto-assign Custom Production Domains」を無効にする |
-| Vercel(検証のプロジェクト) | Cron Jobs を無効にする(Disable Cron Jobs。cron を含むデプロイを作るまで、この設定は表示されない)。環境変数 `STRIPE_SECRET_KEY` に、検証のサンドボックスのシークレットキーを、Production 環境にだけ設定する。Protection Bypass for Automation のシークレットを1つ作る(「Stripe のサンドボックス」の「検証環境の Webhook」) |
-| GitHub | Environment を3つ作る(`staging`、`production-plan`、`production`)。どれも、デプロイできるブランチを main だけにし、シークレット `SUPABASE_DB_URL` に、その環境の Supabase のセッションプーラーの接続文字列を置く(GitHub Actions は IPv6 で接続できないため、直接接続の接続文字列は使わない)。`production` には、required reviewers を設定し、管理者によるバイパスを無効にする |
+| Vercel(両方のプロジェクト) | Production Branch は main。Ignored Build Step は「Only build production」。Deployment Protection は、Vercel Authentication を All Deployments に適用する。環境変数 `SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEY`、`SUPABASE_SECRET_KEY`、`APP_ENV`、`SITE_URL`、`LINK_TOKEN_SECRET`、`CRON_SECRET` は、Production 環境にだけ設定する(Preview 環境には設定しない)。`SITE_URL` は、そのプロジェクトの変わらない URL。`LINK_TOKEN_SECRET` は `openssl rand -base64 32`、`CRON_SECRET` は `openssl rand -hex 32` で、プロジェクトごとに別の値を作る(OPS-009)。Settings → Security の OIDC Federation は、有効のままにする(無効だと、BotID の確かめが失敗し、申し込みを受け付けない)。Firewall に、回数の制限のルールを1つ作る(AUTH-043): Firewall → Configure → New Rule で、If は「Request Path」「Equals」「/signup」と「Method」「Equals」「POST」、Then は「Rate Limit」(Fixed Window、Time Window は 600 秒、Request Limit は 10、Key は IP)、超えたときの応答は「Too Many Requests (429)」。保存したあと、Review Changes → Publish で反映する。BotID は Basic(既定)のままにし、Deep Analysis は有効にしない |
+| Vercel(本番のプロジェクト) | 「Auto-assign Custom Production Domains」を無効にする。Resend の鍵(`RESEND_API_KEY`)と送り元(`MAIL_FROM`)は、送信元のドメインを確認してから、リリース・運用の工程で設定する。`MAIL_ALLOWED_RECIPIENTS` は設定しない(本番は、どの宛先にも送る。OPS-011) |
+| Vercel(検証のプロジェクト) | Cron Jobs を無効にする(Disable Cron Jobs。cron を含むデプロイを作るまで、この設定は表示されない)。環境変数 `STRIPE_SECRET_KEY` に、検証のサンドボックスのシークレットキーを、Production 環境にだけ設定する。環境変数 `RESEND_API_KEY`(検証の鍵。下の「メールを送るサービスの鍵」)、`MAIL_FROM`(`天空の森エミュー牧場 <onboarding@resend.dev>`)、`MAIL_ALLOWED_RECIPIENTS`(Resend のアカウントのメールアドレス)を、Production 環境にだけ設定する(OPS-011)。Protection Bypass for Automation のシークレットを1つ作る(「Stripe のサンドボックス」の「検証環境の Webhook」) |
+| GitHub | Environment を3つ作る(`staging`、`production-plan`、`production`)。どれも、デプロイできるブランチを main だけにし、シークレット `SUPABASE_DB_URL` に、その環境の Supabase のセッションプーラーの接続文字列を置く(GitHub Actions は IPv6 で接続できないため、直接接続の接続文字列は使わない)。`production` には、required reviewers を設定し、管理者によるバイパスを無効にする。Actions のシークレット `RESEND_API_KEY` に、CI の Resend の鍵を置く(TST-009) |
 
 ### Stripe のサンドボックス
 
@@ -299,6 +299,18 @@ Stripe のダッシュボードの Sandboxes で作る。「Copy live account to
 - シークレットは、Stripe の送信先の URL のほかには置かない。テストには渡さない(TST-010)。
 - 本番のプロジェクトには、シークレットを作らない(ADR-0013)。
 - Webhook の送信先と `STRIPE_WEBHOOK_SECRET` は、Webhook のルートを最初に追加する PR で設定する。受けるイベントの種類は、生産者のアカウントの状態の Webhook を v1 と v2 のどちらの形で受けるかの確認(TST-040、IF-053)で決まるためである。
+
+### メールを送るサービスの鍵
+
+メールを送るサービス(Resend)の鍵は、環境ごとに分ける(基本設計書の OPS-009)。どれも、Resend のダッシュボードの API Keys で作り、Permission は「Sending access」にする。送信元のドメインを確認するまでは、送り元は `onboarding@resend.dev` で、送れる宛先は、Resend のアカウントのメールアドレスと、Resend のテスト用の宛先(`delivered@resend.dev` など)だけである。
+
+| 鍵の名前 | 使う環境 | `RESEND_API_KEY` の置き場所 |
+|---|---|---|
+| `emu-farm-ec-development` | ローカル環境 | `.env.local`(画面とシェルの履歴に出さずに入れる。`read -rs RESEND_KEY && printf 'RESEND_API_KEY=%s\n' "$RESEND_KEY" >> .env.local && unset RESEND_KEY`) |
+| `emu-farm-ec-ci` | CI | GitHub の Actions のシークレット(このリポジトリのブランチからの PR にだけ渡す。TST-009) |
+| `emu-farm-ec-staging` | 検証環境 | Vercel の検証のプロジェクトの Production 環境 |
+
+本番の鍵は、送信元のドメインを確認してから、リリース・運用の工程で作る。
 
 ### フォルダの決まり
 
