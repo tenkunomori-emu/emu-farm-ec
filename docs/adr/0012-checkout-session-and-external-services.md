@@ -4,7 +4,7 @@
 - ステータス: 採用
 - 更新(2026-11-28): 不審請求の自動提出、証拠のページから出したときの中身、生産者のアカウントの状態の知らせを、検証のサンドボックスで確かめた(Issue #221)。「決定」の9〜12と「確認できた事実(2026-11-28 の追加、Issue #221)」を足し、「影響とリスク」を直した。
 - 更新(2026-11-29): 「決定」の5の「確定した要件定義書(FR-044、FR-225)の文は、次の版で直す」を、要件定義書(FR-044、FR-225)も Link を MVP の支払い方法から外してある、という文に改めた。要件定義書は、v2.1(2026-11-25 に確定)で、Link を MVP の支払い方法から外し、リリース2に移してある(要件定義書の改訂履歴)。決定は変えていない。
-- 更新(2026-11-30): メールが届かなかったことの受け方を決めた(Issue #235、IF-107)。送るときに、Resend のタグ `notification_id` に送った知らせの id を付け、Resend の知らせのタグで行を引く。届かなかったとするのは、Resend の知らせの `email.bounced`、`email.suppressed`、`email.failed` と、送るときの 422 の `validation_error`(形の正しくない宛先に送って確かめた)である。知らせの署名は、Resend の SDK(`resend.webhooks.verify`)で確かめる(Resend の公式ページ「Verify Webhooks Requests」)。
+- 更新(2026-11-30): メールが届かなかったことの受け方を決めた(Issue #235、IF-107)。送るときに、Resend のタグ `notification_id` に送った知らせの id を付け、Resend の知らせのタグで行を引く。届かなかったとするのは、Resend の知らせの `email.bounced`、`email.suppressed`、`email.failed` と、送るときの 422 の `validation_error` のうち、message が `to` の欄を指すとき(形の正しくない宛先に送って確かめた。message は「Invalid `to` field. ...」)である。ほかの欄の誤りは、送り直す。知らせの署名は、Resend の SDK(`resend.webhooks.verify`)で確かめる(Resend の公式ページ「Verify Webhooks Requests」)。
 
 ## 背景
 

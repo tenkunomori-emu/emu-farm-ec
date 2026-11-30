@@ -39,7 +39,11 @@ export async function recordDeliveryEvent(
   }
   const id = readString(event.data, "tags", NOTIFICATION_ID_TAG);
   if (!id || !uuidPattern.test(id)) {
-    // タグのない知らせ(このサイトの「知らせ」が送ったものでないメール)は、記録しない。
+    // このサイトの「知らせ」は、どのメールにもタグを付けて送るため、ふつうは起きない。
+    // 知らせの形が想定と違うと、届かなかったことがひとつも記録されないため、気づけるように出す。宛先は出さない。
+    console.warn(
+      `届かなかったことの知らせ(${event.type})から、知らせの id を読めなかった: email_id ${readTopString(event.data, "email_id") ?? "なし"}`,
+    );
     return "ignored";
   }
   const notification = await deps.store.find(id);
@@ -74,5 +78,14 @@ function readString(
     return undefined;
   }
   const value: unknown = (inner as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+// data[key] が文字列なら返す。
+function readTopString(data: unknown, key: string): string | undefined {
+  if (typeof data !== "object" || data === null) {
+    return undefined;
+  }
+  const value: unknown = (data as Record<string, unknown>)[key];
   return typeof value === "string" ? value : undefined;
 }

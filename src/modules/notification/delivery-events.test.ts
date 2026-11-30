@@ -86,13 +86,15 @@ describe("recordDeliveryEvent", () => {
     ).toEqual(first);
   });
 
-  it("タグのない知らせと、id の形でないタグの知らせは、記録しない", async () => {
+  it("タグのない知らせと、id の形でないタグの知らせは、記録せず、気づけるように警告を出す", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(
       await recordDeliveryEvent(deps(), event("email.bounced", null)),
     ).toBe("ignored");
     expect(
       await recordDeliveryEvent(deps(), event("email.bounced", "not-a-uuid")),
     ).toBe("ignored");
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 
   it("行のない id の知らせは、何も変えない", async () => {
