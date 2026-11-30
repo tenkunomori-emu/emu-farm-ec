@@ -1,0 +1,172 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { Database } from "@/lib/supabase/database.types";
+
+import { sessionIdOf } from "./login-cookie";
+
+// ログイン、ログインの状態の更新、求めのたびの確かめ、ログアウト(FR-145、FR-161。基本設計書の AUTH-029〜AUTH-031)。
+// Supabase の認証は、秘密の鍵で、利用者の IP アドレスを付けて呼ぶ(AUTH-001)。
+// ログインの状態の記録は、ログインのときは管理用の鍵で(AUTH-041)、そのあとは、その人のログインの状態で(AUTH-040)扱う。
+
+type Db = SupabaseClient<Database>;
+
+export type LoginDeps = {
+  // 求めごとに、新しい Supabase の認証のクライアントを作る(src/lib/supabase/auth.ts)。
+  createAuthClient: () => Db;
+  // 管理用の鍵のクライアント。ログインの状態を記録するときだけ使う。
+  db: Db;
+  // その人のアクセストークンで、データベースを呼ぶクライアントを作る(src/lib/supabase/user.ts)。
+  createUserClient: (accessToken: string) => Db;
+};
+
+export type LoginTokens = { accessToken: string; refreshToken: string };
+
+export type LoginInput = { email: string; password: string };
+
+// failed: メールアドレスかパスワードが違う。または、ログインを受け付けないアカウントである。
+// 画面には、どちらも同じ表示を出す(AUTH-012)。
+// rate_limited: Supabase の認証が、同じ送り元からの続けてのログインを止めた。
+export type LoginResult =
+  | { status: "logged_in"; tokens: LoginTokens }
+  | { status: "failed" }
+  | { status: "rate_limited" };
+
+// メールアドレスとパスワードでログインする(FR-145、AUTH-006)。
+// パスワードを確かめたあと、会員を指していて、退会していないアカウントのときだけ、ログインの状態を記録する(AUTH-029)。
+// 確認を待っている申し込み、退会した会員、会員を指していないアカウントは、Supabase の認証のログインの状態も終わらせ、
+// パスワードの間違いと同じ結果を返す(AUTH-011、AUTH-012、AUTH-019、FR-161)。
+export async function logIn(
+  deps: LoginDeps,
+  input: LoginInput,
+): Promise<LoginResult> {
+  const auth = deps.createAuthClient();
+  const { data, error } = await auth.auth.signInWithPassword({
+    email: input.email,
+    password: input.password,
+  });
+  if (error) {
+    if (error.status === 429) {
+      return { status: "rate_limited" };
+    }
+    // 400: メールアドレスかパスワードが違う(invalid_credentials)。
+    if (error.status === 400) {
+      return { status: "failed" };
+    }
+    throw error;
+  }
+
+  const { session, user } = data;
+  const sessionId = sessionIdOf(session.access_token);
+  if (!sessionId) {
+    await endAuthSession(auth, session.access_token);
+    throw new Error(
+      "Supabase の認証のアクセストークンに、session_id がありません",
+    );
+  }
+
+  const { data: recorded, error: recordError } = await deps.db.rpc(
+    "account_record_login",
+    { p_session_id: sessionId, p_auth_user_id: user.id },
+  );
+  if (recordError || recorded !== "recorded") {
+    // 記録しなかったログインの状態は、Supabase の認証の側でも終わらせる。
+    // 終わらせられなくても、記録にないログインの状態は、受け付けない(AUTH-030)。
+    await endAuthSession(auth, session.access_token);
+    if (recordError) {
+      throw recordError;
+    }
+    return { status: "failed" };
+  }
+
+  return {
+    status: "logged_in",
+    tokens: {
+      accessToken: session.access_token,
+      refreshToken: session.refresh_token,
+    },
+  };
+}
+
+// refreshed: 新しいトークンを返す。ログインの状態の ID は変わらない。
+// invalid: リフレッシュトークンが使えない(ログアウトした、Supabase の認証がログインの状態を終わらせた)。Cookie を消す。
+// unavailable: Supabase の認証に届かない、または、同じ送り元からの更新が多すぎる。Cookie は消さず、次の求めで、もう一度試す。
+export type RefreshResult =
+  | { status: "refreshed"; tokens: LoginTokens }
+  | { status: "invalid" }
+  | { status: "unavailable" };
+
+// アクセストークンを更新する(proxy が、期限が近いときに呼ぶ)。
+// ログインの状態を受け付けるかは、更新では決めない。決めるのは、求めのたびの確かめである(AUTH-030)。
+export async function refreshLogin(
+  deps: Pick<LoginDeps, "createAuthClient">,
+  refreshToken: string,
+): Promise<RefreshResult> {
+  const auth = deps.createAuthClient();
+  const { data, error } = await auth.auth.refreshSession({
+    refresh_token: refreshToken,
+  });
+  if (error) {
+    if (error.status === 400 || error.status === 401 || error.status === 404) {
+      return { status: "invalid" };
+    }
+    console.error("ログインの状態の更新に失敗した", error);
+    return { status: "unavailable" };
+  }
+  if (!data.session) {
+    return { status: "invalid" };
+  }
+  return {
+    status: "refreshed",
+    tokens: {
+      accessToken: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+    },
+  };
+}
+
+// 求めのたびの確かめ(AUTH-030)。ログインしている会員の id を返す。受け付けないときは、null を返す。
+// その人のログインの状態でデータベースを呼ぶ。アクセストークンの署名と期限は、データベースの口が確かめる。
+export async function currentMemberId(
+  deps: Pick<LoginDeps, "createUserClient">,
+  accessToken: string,
+): Promise<string | null> {
+  const { data, error, status } = await deps
+    .createUserClient(accessToken)
+    .rpc("account_current_member_id");
+  if (error) {
+    // 401: アクセストークンの署名か期限が正しくない。ログインしていない人として扱う。
+    if (status === 401) {
+      return null;
+    }
+    throw error;
+  }
+  return data ?? null;
+}
+
+// ログアウト(AUTH-031 の表の「ログアウト」)。操作をした画面のログインの状態だけを終わらせる。
+// 先に、ログインの状態の記録を消す。そのあとの Supabase の認証のログアウトが失敗しても、
+// 記録にないログインの状態は受け付けないため(AUTH-030)、このトークンでは、もう使えない。
+// どちらが失敗しても、呼んだ側は Cookie を消す(本人がログアウトを選んだため)。
+export async function logOut(
+  deps: Pick<LoginDeps, "createAuthClient" | "createUserClient">,
+  accessToken: string,
+): Promise<void> {
+  const { error } = await deps
+    .createUserClient(accessToken)
+    .rpc("account_end_current_login");
+  if (error) {
+    console.error("ログインの状態の記録を消せなかった", error);
+  }
+  await endAuthSession(deps.createAuthClient(), accessToken);
+}
+
+// Supabase の認証のログインの状態を、その画面のものだけ終わらせる(scope は local)。
+async function endAuthSession(auth: Db, accessToken: string): Promise<void> {
+  const { error } = await auth.auth.admin.signOut(accessToken, "local");
+  if (error) {
+    console.error(
+      "Supabase の認証のログインの状態を終わらせられなかった",
+      error,
+    );
+  }
+}

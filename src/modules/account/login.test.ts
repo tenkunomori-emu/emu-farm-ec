@@ -1,0 +1,226 @@
+import { randomUUID } from "node:crypto";
+
+import { describe, expect, it } from "vitest";
+
+import { uniqueEmail } from "../../../tests/support/account-fixtures";
+import {
+  countAuthSessions,
+  createTestSupabase,
+  createTestUserClient,
+} from "../../../tests/support/supabase";
+
+import {
+  currentMemberId,
+  logIn,
+  type LoginDeps,
+  type LoginTokens,
+  logOut,
+  refreshLogin,
+} from "./login";
+import { sessionIdOf } from "./login-cookie";
+
+// ログイン、ログインの状態の更新、求めのたびの確かめ、ログアウトを、ローカルの Supabase に接続して確かめる(TST-004)。
+// どのテストも、そのテストが作った記録だけを使う(TST-023)。
+// Supabase の認証は、同じ送り元からのログインを、5分に30回までに制限する(supabase/config.toml の sign_in_sign_ups)。
+// このファイルのログインは、その数を超えないようにする。
+
+const db = createTestSupabase();
+const password = "correct-horse-battery";
+
+const deps: LoginDeps = {
+  // 求めごとに新しいクライアントを作る(src/lib/supabase/auth.ts と同じ使い方)。
+  createAuthClient: () => createTestSupabase(),
+  db,
+  createUserClient: createTestUserClient,
+};
+
+// パスワードの分かるアカウントを作る。
+async function createAccount(email: string = uniqueEmail()) {
+  const { data, error } = await db.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+  });
+  if (error) {
+    throw error;
+  }
+  return { authUserId: data.user.id, email };
+}
+
+async function createMember() {
+  const account = await createAccount();
+  const { data, error } = await db
+    .from("members")
+    .insert({
+      auth_user_id: account.authUserId,
+      terms_agreed_at: new Date().toISOString(),
+    })
+    .select("id")
+    .single();
+  if (error) {
+    throw error;
+  }
+  return { ...account, memberId: data.id };
+}
+
+async function findLoginSessions(authUserId: string) {
+  const { data, error } = await db
+    .from("login_sessions")
+    .select("session_id, second_factor_verified_at")
+    .eq("auth_user_id", authUserId);
+  if (error) {
+    throw error;
+  }
+  return data;
+}
+
+async function logInAs(email: string): Promise<LoginTokens> {
+  const result = await logIn(deps, { email, password });
+  if (result.status !== "logged_in") {
+    throw new Error(`ログインできなかった: ${result.status}`);
+  }
+  return result.tokens;
+}
+
+describe("logIn", () => {
+  it("会員は、ログインでき、ログインの状態が記録される(FR-145、AUTH-029)", async () => {
+    const member = await createMember();
+
+    const tokens = await logInAs(member.email);
+
+    const sessions = await findLoginSessions(member.authUserId);
+    expect(sessions).toEqual([
+      {
+        session_id: sessionIdOf(tokens.accessToken),
+        second_factor_verified_at: null,
+      },
+    ]);
+    expect(await currentMemberId(deps, tokens.accessToken)).toBe(
+      member.memberId,
+    );
+  });
+
+  it("パスワードが違うと、ログインできない", async () => {
+    const member = await createMember();
+
+    const result = await logIn(deps, {
+      email: member.email,
+      password: "wrong-password",
+    });
+
+    expect(result).toEqual({ status: "failed" });
+    expect(await findLoginSessions(member.authUserId)).toEqual([]);
+  });
+
+  it("確認を待っている申し込みは、パスワードが正しくても、パスワードの間違いと同じ結果になる(AUTH-012、AUTH-019)", async () => {
+    const pending = await createAccount();
+
+    const result = await logIn(deps, { email: pending.email, password });
+
+    expect(result).toEqual({ status: "failed" });
+    expect(await findLoginSessions(pending.authUserId)).toEqual([]);
+    // Supabase の認証の側のログインの状態も、終わらせている。
+    expect(await countAuthSessions(pending.authUserId)).toBe(0);
+  });
+
+  it("退会した会員は、パスワードの間違いと同じ結果になる(FR-161)", async () => {
+    const member = await createMember();
+    const { error } = await db
+      .from("members")
+      .update({ withdrawn_at: new Date().toISOString() })
+      .eq("id", member.memberId);
+    if (error) {
+      throw error;
+    }
+
+    const result = await logIn(deps, { email: member.email, password });
+
+    expect(result).toEqual({ status: "failed" });
+    expect(await findLoginSessions(member.authUserId)).toEqual([]);
+    expect(await countAuthSessions(member.authUserId)).toBe(0);
+  });
+});
+
+describe("currentMemberId", () => {
+  it("サイトが記録していない、Supabase の認証のログインの状態は、受け付けない(AUTH-030)", async () => {
+    const member = await createMember();
+    const { data, error } = await createTestSupabase().auth.signInWithPassword({
+      email: member.email,
+      password,
+    });
+    if (error) {
+      throw error;
+    }
+
+    expect(await currentMemberId(deps, data.session.access_token)).toBeNull();
+  });
+
+  it("ログインのあとに退会した会員は、受け付けない(AUTH-030)", async () => {
+    const member = await createMember();
+    const tokens = await logInAs(member.email);
+    const { error } = await db
+      .from("members")
+      .update({ withdrawn_at: new Date().toISOString() })
+      .eq("id", member.memberId);
+    if (error) {
+      throw error;
+    }
+
+    expect(await currentMemberId(deps, tokens.accessToken)).toBeNull();
+  });
+
+  it("署名の正しくないアクセストークンは、受け付けない", async () => {
+    expect(await currentMemberId(deps, "not-a-jwt")).toBeNull();
+  });
+});
+
+describe("refreshLogin", () => {
+  it("アクセストークンを更新しても、ログインの状態は同じで、受け付けられる(AUTH-033)", async () => {
+    const member = await createMember();
+    const tokens = await logInAs(member.email);
+
+    const result = await refreshLogin(deps, tokens.refreshToken);
+
+    if (result.status !== "refreshed") {
+      throw new Error(`更新できなかった: ${result.status}`);
+    }
+    expect(result.tokens.refreshToken).not.toBe(tokens.refreshToken);
+    expect(sessionIdOf(result.tokens.accessToken)).toBe(
+      sessionIdOf(tokens.accessToken),
+    );
+    expect(await currentMemberId(deps, result.tokens.accessToken)).toBe(
+      member.memberId,
+    );
+  });
+
+  it("使えないリフレッシュトークンは、invalid を返す", async () => {
+    expect(await refreshLogin(deps, randomUUID())).toEqual({
+      status: "invalid",
+    });
+  });
+});
+
+describe("logOut", () => {
+  it("操作をした画面のログインの状態だけを終わらせる(AUTH-031)", async () => {
+    const member = await createMember();
+    const first = await logInAs(member.email);
+    const second = await logInAs(member.email);
+
+    await logOut(deps, first.accessToken);
+
+    expect(await currentMemberId(deps, first.accessToken)).toBeNull();
+    expect(await refreshLogin(deps, first.refreshToken)).toEqual({
+      status: "invalid",
+    });
+    expect(await findLoginSessions(member.authUserId)).toEqual([
+      {
+        session_id: sessionIdOf(second.accessToken),
+        second_factor_verified_at: null,
+      },
+    ]);
+    expect(await countAuthSessions(member.authUserId)).toBe(1);
+    expect(await currentMemberId(deps, second.accessToken)).toBe(
+      member.memberId,
+    );
+  });
+});

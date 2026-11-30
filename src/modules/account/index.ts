@@ -4,9 +4,13 @@ import { randomUUID } from "node:crypto";
 
 import { requireEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createAuthClient } from "@/lib/supabase/auth";
+import { createUserClient } from "@/lib/supabase/user";
 
 import * as cleanup from "./cleanup";
 import { assertLinkTokenSecret } from "./link-token";
+import * as login from "./login";
+import { loginCookieOptions, type LoginCookieOptions } from "./login-cookie";
 import * as recipients from "./notification-recipients";
 import * as registration from "./registration";
 
@@ -25,6 +29,73 @@ export {
   PASSWORD_MIN_LENGTH,
   validateRegistrationApplication,
 } from "./registration";
+export type {
+  LoginInput,
+  LoginResult,
+  LoginTokens,
+  RefreshResult,
+} from "./login";
+export {
+  AFTER_LOGIN_PATH,
+  LOGIN_COOKIE,
+  LOGIN_PATH,
+  needsRefresh,
+  safeNextPath,
+} from "./login-cookie";
+
+// ログインの状態の Cookie の設定(AUTH-002)。
+export function currentLoginCookieOptions(): LoginCookieOptions {
+  return loginCookieOptions({
+    appEnv: process.env.APP_ENV,
+    // Vercel が、デプロイに自動で設定する値(Vercel の公式ページ「System environment variables」)。
+    onVercel: process.env.VERCEL === "1",
+  });
+}
+
+function createLoginDeps(clientIp: string | null): login.LoginDeps {
+  return {
+    createAuthClient: () => createAuthClient(clientIp),
+    db: createAdminClient(),
+    createUserClient,
+  };
+}
+
+// メールアドレスとパスワードでログインする(FR-145)。ログインの入口が、入力を確かめてから呼ぶ。
+export function logIn(
+  input: login.LoginInput,
+  clientIp: string | null,
+): Promise<login.LoginResult> {
+  return login.logIn(createLoginDeps(clientIp), input);
+}
+
+// アクセストークンを更新する。proxy(src/proxy.ts)が呼ぶ。
+export function refreshLogin(
+  refreshToken: string,
+  clientIp: string | null,
+): Promise<login.RefreshResult> {
+  return login.refreshLogin(
+    { createAuthClient: () => createAuthClient(clientIp) },
+    refreshToken,
+  );
+}
+
+// 求めのたびの確かめ(AUTH-030)。ログインしている会員の id を返す。受け付けないときは、null を返す。
+export function getCurrentMemberId(
+  accessToken: string,
+): Promise<string | null> {
+  return login.currentMemberId({ createUserClient }, accessToken);
+}
+
+// ログアウト(AUTH-031)。操作をした画面のログインの状態だけを終わらせる。
+export function logOut(
+  accessToken: string,
+  clientIp: string | null,
+): Promise<void> {
+  return login.logOut(
+    { createAuthClient: () => createAuthClient(clientIp), createUserClient },
+    accessToken,
+  );
+}
 
 function requireLinkTokenSecret(): string {
   const linkTokenSecret = requireEnv("LINK_TOKEN_SECRET");
