@@ -1,4 +1,4 @@
-import type { MailSender } from "./mail-sender";
+import { type MailSender, RECIPIENT_REJECTED } from "./mail-sender";
 import { isAllowedRecipient, type RecipientPolicy } from "./recipient-policy";
 import type { NotificationRecord, NotificationStore } from "./store";
 import {
@@ -12,6 +12,7 @@ import {
 // 送れなかったものは、5分ごとの期限で動く処理が、同じ鍵で送り直す(IF-105、OPS-035)。
 // 送らないと決めた知らせ(意味がなくなった、送ってよい宛先にない)には、その日時を入れ、送り直しの対象から外す。
 // 外さないと、送れない知らせが、1回に送り直す件数の上限を埋め続け、あとの知らせが送り直されなくなる。
+// 届かなかった知らせ(メールを送るサービスが宛先を受け付けなかった)にも、その日時を入れ、送り直さない(IF-107)。
 
 // 1回の呼び出しで送り直す件数の上限(OPS-031)。残りは、次の回に回す。
 export const RESEND_LIMIT = 20;
@@ -40,6 +41,8 @@ export type SendOutcome =
   | "not_found"
   | "no_longer_needed"
   | "recipient_not_allowed"
+  | "undelivered"
+  | "already_undelivered"
   | "failed";
 
 // 出来事のすぐあとに、1件を送る。メールを送れなくても、もとになった操作は成り立つため、例外を投げない(IF-105)。
@@ -57,6 +60,9 @@ export async function sendNotification(
     }
     if (notification.skipped_at) {
       return "already_skipped";
+    }
+    if (notification.undelivered_at) {
+      return "already_undelivered";
     }
     return await deliver(deps, notification);
   } catch (error) {
@@ -103,6 +109,19 @@ async function deliver(
   }
 
   const result = await deps.mailSender.send(mail, notification.id);
+  if (!result.ok && result.reason === RECIPIENT_REJECTED) {
+    // 宛先を受け付けなかった。送り直しても届かないため、届かなかった日時を入れ、送り直さない(IF-107)。
+    console.error(
+      `知らせ ${notification.id} は、メールを送るサービスが宛先を受け付けなかったため、届かなかった`,
+    );
+    try {
+      await deps.store.markUndelivered(notification.id, deps.now());
+    } catch (error) {
+      // 日時を記録できなかったときは、次の回の送り直しで、もう一度送り、同じ応答なら記録する。
+      logFailure(notification.id, error);
+    }
+    return "undelivered";
+  }
   if (!result.ok) {
     // 同じ鍵で中身が違う(invalid_idempotent_request)ときは、鍵が残る24時間は受け付けられないため、誤りとして出す。
     // 送らないとは決めない。鍵が消えたあとの送り直しで、届くためである(IF-105)。

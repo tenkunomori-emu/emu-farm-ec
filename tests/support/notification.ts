@@ -78,7 +78,7 @@ export async function findNotification(
 ) {
   const { data, error } = await db
     .from("sent_notifications")
-    .select("sent_at, skipped_at")
+    .select("sent_at, skipped_at, undelivered_at")
     .eq("id", id)
     .single();
   if (error) {

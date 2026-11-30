@@ -180,6 +180,57 @@ describe("sendNotification", () => {
     expect(record.skipped_at).toBeNull();
   });
 
+  it("宛先を受け付けられなかったときは、届かなかった日時を入れ、送った日時は入れない(IF-107)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const application = await createApplication(db);
+    const { mailSender, delivered } = fakeMailSender(
+      () => "recipient_rejected",
+    );
+    const now = new Date();
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [application.email],
+      now: () => now,
+    });
+
+    expect(await sendNotification(deps, application.notificationId)).toBe(
+      "undelivered",
+    );
+
+    expect(delivered).toHaveLength(0);
+    const record = await findNotification(db, application.notificationId);
+    expect(new Date(record.undelivered_at ?? 0)).toEqual(now);
+    expect(record.sent_at).toBeNull();
+    expect(record.skipped_at).toBeNull();
+  });
+
+  it("届かなかった知らせは、もう一度送らない", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const application = await createApplication(db);
+    const rejecting = fakeMailSender(() => "recipient_rejected");
+    const accepting = fakeMailSender();
+    const allowedRecipients = [application.email];
+
+    await sendNotification(
+      createTestNotificationDeps(db, {
+        mailSender: rejecting.mailSender,
+        allowedRecipients,
+      }),
+      application.notificationId,
+    );
+    expect(
+      await sendNotification(
+        createTestNotificationDeps(db, {
+          mailSender: accepting.mailSender,
+          allowedRecipients,
+        }),
+        application.notificationId,
+      ),
+    ).toBe("already_undelivered");
+
+    expect(accepting.delivered).toHaveLength(0);
+  });
+
   it("宛先の読み取りが失敗しても、例外を投げない(もとになった操作を止めない)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const application = await createApplication(db);
