@@ -1,0 +1,38 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ initBotId: vi.fn() }));
+
+vi.mock("botid/client/core", () => ({ initBotId: mocks.initBotId }));
+
+beforeEach(() => {
+  vi.resetModules();
+  mocks.initBotId.mockReset();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("BotID のブラウザ側の設定", () => {
+  it.each(["production", "preview"])(
+    "Vercel の上でビルドしたとき(NEXT_PUBLIC_VERCEL_ENV が %s)は、会員の登録の申し込みの送信を、確かめる対象にする(AUTH-042、AUTH-044)",
+    async (vercelEnv) => {
+      vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", vercelEnv);
+
+      await import("./instrumentation-client");
+
+      expect(mocks.initBotId).toHaveBeenCalledTimes(1);
+      expect(mocks.initBotId).toHaveBeenCalledWith({
+        protect: [{ path: "/signup", method: "POST" }],
+      });
+    },
+  );
+
+  it("Vercel の上でないビルド(ローカルと CI)では、動かさない(TST-016)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", undefined);
+
+    await import("./instrumentation-client");
+
+    expect(mocks.initBotId).not.toHaveBeenCalled();
+  });
+});

@@ -1,4 +1,12 @@
+import { existsSync } from "node:fs";
+
 import { defineConfig, devices } from "@playwright/test";
+
+// 手元では、.env.local の値を読む。テストが、ローカルの Supabase の記録を読むためである(tests/e2e/signup.spec.ts)。
+// CI には .env.local がなく、ワークフローが環境変数を渡す。
+if (existsSync(".env.local")) {
+  process.loadEnvFile(".env.local");
+}
 
 const isCI = !!process.env.CI;
 
@@ -11,7 +19,7 @@ export default defineConfig({
     baseURL: "http://localhost:3000",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  // 本番と同じビルドで動かす(TST-003)。CI では、前のステップでビルドする
+  // 本番と同じビルドで動かす(理由は、ADR-0014 の 2026-11-29 の「更新」)。CI では、前のステップでビルドする
   webServer: {
     command: isCI ? "npm run start" : "npm run build && npm run start",
     url: "http://localhost:3000",

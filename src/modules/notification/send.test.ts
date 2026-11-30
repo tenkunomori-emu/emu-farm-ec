@@ -1,0 +1,203 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  createAlreadyRegisteredNotification,
+  createApplication,
+  createMember,
+  testLinkTokenSecret,
+} from "../../../tests/support/account-fixtures";
+import {
+  createTestNotificationDeps,
+  fakeMailSender,
+  findNotification,
+  testSiteUrl,
+} from "../../../tests/support/notification";
+import { createTestSupabase } from "../../../tests/support/supabase";
+import { createLinkToken } from "../account/link-token";
+
+import { sendNotification } from "./send";
+
+// 1件の知らせを送る処理を、ローカルの Supabase に接続して確かめる(TST-004)。
+// メール送信サービスを置き換え、受け取った中身と、送った知らせの記録で確かめる(TST-021)。
+// どのテストも、そのテストが作った記録だけを使う(TST-023)。
+
+const db = createTestSupabase();
+const hour = 60 * 60 * 1000;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("sendNotification", () => {
+  it("登録の確認のメールを、知らせの id を鍵にして送り、送った日時を入れる", async () => {
+    const application = await createApplication(db);
+    const { mailSender, delivered } = fakeMailSender();
+    const now = new Date();
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [application.email],
+      now: () => now,
+    });
+
+    expect(await sendNotification(deps, application.notificationId)).toBe(
+      "sent",
+    );
+
+    const token = createLinkToken(testLinkTokenSecret, application.linkId);
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0].key).toBe(application.notificationId);
+    expect(delivered[0].mail.to).toBe(application.email);
+    expect(delivered[0].mail.text).toContain(
+      `${testSiteUrl}/signup/confirm?token=${token}`,
+    );
+    const record = await findNotification(db, application.notificationId);
+    expect(new Date(record.sent_at ?? 0)).toEqual(now);
+    expect(record.skipped_at).toBeNull();
+  });
+
+  it("すでに登録されている知らせには、ログインのページへのリンクを入れる", async () => {
+    const member = await createMember(db);
+    const id = await createAlreadyRegisteredNotification(db, member.memberId);
+    const { mailSender, delivered } = fakeMailSender();
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [member.email],
+    });
+
+    expect(await sendNotification(deps, id)).toBe("sent");
+
+    expect(delivered[0].mail.to).toBe(member.email);
+    expect(delivered[0].mail.text).toContain(`${testSiteUrl}/login`);
+    expect(delivered[0].mail.text).toContain("再設定");
+  });
+
+  it("送った日時があれば、送らない", async () => {
+    const application = await createApplication(db);
+    const { mailSender, delivered } = fakeMailSender();
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [application.email],
+    });
+
+    await sendNotification(deps, application.notificationId);
+    expect(await sendNotification(deps, application.notificationId)).toBe(
+      "already_sent",
+    );
+
+    expect(delivered).toHaveLength(1);
+  });
+
+  it("知らせがなければ、送らない", async () => {
+    const { mailSender, delivered } = fakeMailSender();
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [],
+    });
+
+    expect(
+      await sendNotification(deps, "00000000-0000-4000-8000-000000000000"),
+    ).toBe("not_found");
+    expect(delivered).toHaveLength(0);
+  });
+
+  it("リンクの期限を過ぎていたら、送らず、送らないと決めた日時を入れる(IF-106)", async () => {
+    const createdAt = new Date(Date.now() - 2 * hour);
+    const application = await createApplication(db, {
+      createdAt,
+      expiresAt: new Date(createdAt.getTime() + hour),
+    });
+    const { mailSender, delivered } = fakeMailSender();
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [application.email],
+    });
+
+    expect(await sendNotification(deps, application.notificationId)).toBe(
+      "no_longer_needed",
+    );
+
+    expect(delivered).toHaveLength(0);
+    const record = await findNotification(db, application.notificationId);
+    expect(record.sent_at).toBeNull();
+    expect(record.skipped_at).not.toBeNull();
+  });
+
+  it("開発と検証の環境では、送ってよい宛先にないときは、送らず、送らないと決めた日時を入れる(OPS-011)", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const application = await createApplication(db);
+    const { mailSender, delivered } = fakeMailSender();
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: ["other@example.com"],
+    });
+
+    expect(await sendNotification(deps, application.notificationId)).toBe(
+      "recipient_not_allowed",
+    );
+
+    expect(delivered).toHaveLength(0);
+    const record = await findNotification(db, application.notificationId);
+    expect(record.sent_at).toBeNull();
+    expect(record.skipped_at).not.toBeNull();
+  });
+
+  it("送らないと決めた知らせは、送ってよい宛先に変わっても、送らない", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const application = await createApplication(db);
+    const { mailSender, delivered } = fakeMailSender();
+    const notAllowed = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [],
+    });
+    const allowed = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [application.email],
+    });
+
+    await sendNotification(notAllowed, application.notificationId);
+    expect(await sendNotification(allowed, application.notificationId)).toBe(
+      "already_skipped",
+    );
+
+    expect(delivered).toHaveLength(0);
+  });
+
+  it("送れなかったときは、送った日時も、送らないと決めた日時も入れず、例外も投げない(IF-105)", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const application = await createApplication(db);
+    const { mailSender } = fakeMailSender(() => "rate_limit_exceeded");
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [application.email],
+    });
+
+    expect(await sendNotification(deps, application.notificationId)).toBe(
+      "failed",
+    );
+
+    const record = await findNotification(db, application.notificationId);
+    expect(record.sent_at).toBeNull();
+    expect(record.skipped_at).toBeNull();
+  });
+
+  it("宛先の読み取りが失敗しても、例外を投げない(もとになった操作を止めない)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const application = await createApplication(db);
+    const { mailSender, delivered } = fakeMailSender();
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [application.email],
+    });
+    deps.recipients = {
+      getRegistrationConfirmationRecipient: async () => {
+        throw new Error("データベースに接続できない");
+      },
+      getMemberRecipient: async () => null,
+    };
+
+    expect(await sendNotification(deps, application.notificationId)).toBe(
+      "failed",
+    );
+    expect(delivered).toHaveLength(0);
+  });
+});

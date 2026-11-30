@@ -1,0 +1,87 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { Database } from "@/lib/supabase/database.types";
+
+// 1時間ごとの定期実行の処理のうち、「会員とログイン」の分(基本設計書の OPS-039)。
+// 何度呼ばれても、遅れて呼ばれても、同じ結果になる(SYS-024、OPS-032)。消す対象は、期限そのもので決まる(AUTH-016)。
+
+// 1回の呼び出しで扱う件数の上限(OPS-031)。残りは、次の回に回す。
+export const CLEANUP_LIMIT = 100;
+
+export type CleanupDeps = {
+  db: SupabaseClient<Database>;
+  now: () => Date;
+};
+
+export type CleanupResult = { deleted: number; failed: number };
+
+// 確認されなかった申し込みを、メールアドレスごと消す(AUTH-019)。
+// 消すのは、会員を指していない Supabase Auth のアカウントで、作ってから1時間を過ぎたものである。
+// リンクの有無では選ばない(申し込みの記録に失敗して、リンクのないアカウントが残ることがあるため)。
+// アカウントを消すと、登録の確認のリンクと知らせも、一緒に消える。
+// 選んだあとに会員になったアカウントは、データベースの制約(members_auth_user_check)が、消させない。
+export async function deleteExpiredApplications(
+  deps: CleanupDeps,
+  limit: number = CLEANUP_LIMIT,
+): Promise<CleanupResult> {
+  const { data: authUserIds, error } = await deps.db.rpc(
+    "account_list_expired_applications",
+    { p_limit: limit },
+  );
+  if (error) {
+    throw error;
+  }
+
+  const result: CleanupResult = { deleted: 0, failed: 0 };
+  for (const authUserId of authUserIds) {
+    const { error: deleteError } =
+      await deps.db.auth.admin.deleteUser(authUserId);
+    // すでに消えているとき(同じ回が2度動いた、同時に申し込み直された)は、消えたものとして数える。
+    if (deleteError && deleteError.status !== 404) {
+      // 1件が失敗しても、残りは続ける。メールアドレスは、ログに出さない。
+      console.error(
+        `確認されなかった申し込み ${authUserId} を消せなかった`,
+        deleteError,
+      );
+      result.failed += 1;
+      continue;
+    }
+    result.deleted += 1;
+  }
+  return result;
+}
+
+// 役目を終えた登録の確認のリンク(使われた、使えなくした、期限を過ぎた)を消す(AUTH-018)。
+// リンクを宛先にした知らせも、一緒に消える。消した数を返す。
+export async function deleteFinishedRegistrationLinks(
+  deps: CleanupDeps,
+  limit: number = CLEANUP_LIMIT,
+): Promise<number> {
+  const { data: links, error } = await deps.db
+    .from("expiring_links")
+    .select("id")
+    .eq("purpose", "registration_confirmation")
+    .or(
+      `used_at.not.is.null,revoked_at.not.is.null,expires_at.lte.${deps.now().toISOString()}`,
+    )
+    .order("created_at")
+    .limit(limit);
+  if (error) {
+    throw error;
+  }
+  if (links.length === 0) {
+    return 0;
+  }
+
+  const { error: deleteError } = await deps.db
+    .from("expiring_links")
+    .delete()
+    .in(
+      "id",
+      links.map((link) => link.id),
+    );
+  if (deleteError) {
+    throw deleteError;
+  }
+  return links.length;
+}

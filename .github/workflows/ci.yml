@@ -47,9 +47,28 @@ jobs:
           cache: npm
       - run: npm ci
       # ローカル環境と同じ supabase/config.toml とマイグレーションで起動する(TST-004)。
-      # テストで使わないサービスは起動しない。
-      - run: npx supabase start -x studio,postgres-meta,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor
+      # テストで使わないサービスは起動しない。メールサーバー(mailpit)は、Supabase Auth がメールを送らないことを確かめるために起動する(AUTH-021)。
+      - run: npx supabase start -x studio,postgres-meta,imgproxy,realtime,edge-runtime,logflare,vector,supavisor
+      # マイグレーションから作り直した型が、コミットした型と同じことを確かめる(Supabase の公式ページ「Generate types using GitHub Actions」)。
+      - name: データベースの型が最新であることを確認する
+        run: |
+          npm run db:types
+          if [ -n "$(git status --porcelain -- src/lib/supabase/database.types.ts)" ]; then
+            git diff -- src/lib/supabase/database.types.ts
+            echo "::error::データベースの型が、マイグレーションと合っていません。手元で npm run db:types を実行し、src/lib/supabase/database.types.ts をコミットしてください。"
+            exit 1
+          fi
+      # CI で起動した Supabase の URL とシークレットキーを読む。どの環境でも同じ、ローカル用の値である。
+      - name: Supabase の URL とシークレットキーを読む
+        id: supabase
+        run: bash scripts/ci-supabase-env.sh
+      # 単体テストも、データベースは置き換えず、起動した Supabase に接続する(TST-004、TST-013)。
       - run: npm test
+        env:
+          SUPABASE_URL: ${{ steps.supabase.outputs.api_url }}
+          SUPABASE_SECRET_KEY: ${{ steps.supabase.outputs.secret_key }}
+          TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          TEST_MAILBOX_URL: http://127.0.0.1:54324
       - run: npm run db:test
 
   integration:
@@ -73,12 +92,17 @@ jobs:
           cache: npm
       - run: npm ci
       # test ジョブと同じ方法で起動する(TST-013)。
-      # Supabase の URL と鍵は、まだテストとアプリに渡していない。Supabase を最初に使う機能の PR で、test ジョブとまとめて渡す。
       - run: npx supabase start -x studio,postgres-meta,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor
+      # CI で起動した Supabase の URL とシークレットキーを読む。どの環境でも同じ、ローカル用の値である。
+      - name: Supabase の URL とシークレットキーを読む
+        id: supabase
+        run: bash scripts/ci-supabase-env.sh
       # 鍵は、テストを実行するステップにだけ渡す。
       - run: npm run test:integration
         env:
           APP_ENV: development
+          SUPABASE_URL: ${{ steps.supabase.outputs.api_url }}
+          SUPABASE_SECRET_KEY: ${{ steps.supabase.outputs.secret_key }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_TEST_CONNECTED_ACCOUNT_ID: ${{ vars.STRIPE_TEST_CONNECTED_ACCOUNT_ID }}
 
@@ -87,12 +111,13 @@ jobs:
     timeout-minutes: 20
     steps:
       # integration ジョブと同じ理由で、鍵がないときは失敗させる(TST-009)。
-      - name: CI の Stripe の鍵があることを確認する
+      - name: CI の Stripe と Resend の鍵があることを確認する
         env:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
         run: |
-          if [ -z "$STRIPE_SECRET_KEY" ]; then
-            echo "::error::STRIPE_SECRET_KEY がありません。フォークからの PR には CI の鍵を渡しません(TST-009)。メンバーが中身を確かめ、このリポジトリのブランチに取り込んでから実行してください。"
+          if [ -z "$STRIPE_SECRET_KEY" ] || [ -z "$RESEND_API_KEY" ]; then
+            echo "::error::STRIPE_SECRET_KEY か RESEND_API_KEY がありません。フォークからの PR には CI の鍵を渡しません(TST-009)。メンバーが中身を確かめ、このリポジトリのブランチに取り込んでから実行してください。"
             exit 1
           fi
       - uses: actions/checkout@v6
@@ -103,14 +128,32 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       # test ジョブと同じ方法で起動する(TST-013)。
-      # Supabase の URL と鍵は、まだテストとアプリに渡していない。Supabase を最初に使う機能の PR で、test ジョブとまとめて渡す。
       - run: npx supabase start -x studio,postgres-meta,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor
-      # 本番と同じビルドで動かす(TST-003)。ビルドには鍵を渡さない。
+      # CI で起動した Supabase の URL とシークレットキーを読む。どの環境でも同じ、ローカル用の値である。
+      - name: Supabase の URL とシークレットキーを読む
+        id: supabase
+        run: bash scripts/ci-supabase-env.sh
+      # リンクの値を作る秘密の値は、実行ごとに作る。CI のデータベースは、ジョブが終わると消えるためである。
+      - name: リンクの値を作る秘密の値を作る
+        id: link-token
+        run: |
+          secret="$(openssl rand -base64 32)"
+          echo "::add-mask::$secret"
+          echo "secret=$secret" >> "$GITHUB_OUTPUT"
+      # 本番と同じビルドで動かす(理由は、ADR-0014 の 2026-11-29 の「更新」)。ビルドには鍵を渡さない。
       - run: npm run build
       # Playwright が next start でアプリを起動する(playwright.config.ts)。鍵は、このステップにだけ渡す。
+      # メールは、Resend に検証の鍵でつなぎ、Resend のテスト用の宛先にだけ送る(TST-015、OPS-011)。
       - run: npm run test:e2e
         env:
           APP_ENV: development
+          SUPABASE_URL: ${{ steps.supabase.outputs.api_url }}
+          SUPABASE_SECRET_KEY: ${{ steps.supabase.outputs.secret_key }}
+          SITE_URL: http://localhost:3000
+          LINK_TOKEN_SECRET: ${{ steps.link-token.outputs.secret }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: 天空の森エミュー牧場 <onboarding@resend.dev>
+          MAIL_ALLOWED_RECIPIENTS: delivered+e2e-signup@resend.dev
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_TEST_CONNECTED_ACCOUNT_ID: ${{ vars.STRIPE_TEST_CONNECTED_ACCOUNT_ID }}
 

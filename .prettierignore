@@ -13,3 +13,6 @@ spikes/
 # Supabase CLI が生成するファイル
 supabase/.temp/
 supabase/.branches/
+
+# Supabase CLI が作るデータベースの型。手で直さない。
+src/lib/supabase/database.types.ts

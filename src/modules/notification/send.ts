@@ -1,0 +1,181 @@
+import type { MailSender } from "./mail-sender";
+import { isAllowedRecipient, type RecipientPolicy } from "./recipient-policy";
+import type { NotificationRecord, NotificationStore } from "./store";
+import {
+  alreadyRegisteredMail,
+  type Mail,
+  registrationConfirmationMail,
+} from "./templates";
+
+// 知らせを送る(基本設計書の SYS-040、SYS-047)。
+// 知らせは、もとになった出来事と同じ書き込みで、送る前のものとして記録してある。送れたときに、送った日時を入れる。
+// 送れなかったものは、5分ごとの期限で動く処理が、同じ鍵で送り直す(IF-105、OPS-035)。
+// 送らないと決めた知らせ(意味がなくなった、送ってよい宛先にない)には、その日時を入れ、送り直しの対象から外す。
+// 外さないと、送れない知らせが、1回に送り直す件数の上限を埋め続け、あとの知らせが送り直されなくなる。
+
+// 1回の呼び出しで送り直す件数の上限(OPS-031)。残りは、次の回に回す。
+export const RESEND_LIMIT = 20;
+
+// 宛先と中身は、宛先が指す記録を持つモジュールから、送るときに読む(IF-057)。
+export type RecipientReader = {
+  getRegistrationConfirmationRecipient(
+    linkId: string,
+  ): Promise<{ to: string; confirmUrl: string } | null>;
+  getMemberRecipient(memberId: string): Promise<{ to: string } | null>;
+};
+
+export type NotificationDeps = {
+  store: NotificationStore;
+  mailSender: MailSender;
+  recipients: RecipientReader;
+  recipientPolicy: RecipientPolicy;
+  siteUrl: string;
+  now: () => Date;
+};
+
+export type SendOutcome =
+  | "sent"
+  | "already_sent"
+  | "already_skipped"
+  | "not_found"
+  | "no_longer_needed"
+  | "recipient_not_allowed"
+  | "failed";
+
+// 出来事のすぐあとに、1件を送る。メールを送れなくても、もとになった操作は成り立つため、例外を投げない(IF-105)。
+export async function sendNotification(
+  deps: NotificationDeps,
+  id: string,
+): Promise<SendOutcome> {
+  try {
+    const notification = await deps.store.find(id);
+    if (!notification) {
+      return "not_found";
+    }
+    if (notification.sent_at) {
+      return "already_sent";
+    }
+    if (notification.skipped_at) {
+      return "already_skipped";
+    }
+    return await deliver(deps, notification);
+  } catch (error) {
+    logFailure(id, error);
+    return "failed";
+  }
+}
+
+// 送れていない知らせを、古い順に、1件ずつ送り直す。1件が失敗しても、残りは続ける。
+export async function resendUnsentNotifications(
+  deps: NotificationDeps,
+  limit: number = RESEND_LIMIT,
+): Promise<SendOutcome[]> {
+  const notifications = await deps.store.listUnsent(limit);
+  const outcomes: SendOutcome[] = [];
+  for (const notification of notifications) {
+    try {
+      outcomes.push(await deliver(deps, notification));
+    } catch (error) {
+      logFailure(notification.id, error);
+      outcomes.push("failed");
+    }
+  }
+  return outcomes;
+}
+
+async function deliver(
+  deps: NotificationDeps,
+  notification: NotificationRecord,
+): Promise<SendOutcome> {
+  const mail = await compose(deps, notification);
+  if (!mail) {
+    // 意味がなくなった知らせ(期限を過ぎたリンクのメールなど)は、送らない(IF-106)。
+    await markSkipped(deps, notification.id);
+    return "no_longer_needed";
+  }
+  if (!isAllowedRecipient(deps.recipientPolicy, mail.to)) {
+    // 宛先は個人情報のため、ログには知らせの id だけを出す。
+    console.warn(
+      `知らせ ${notification.id} は、送ってよい宛先にないため、送らない(OPS-011)`,
+    );
+    await markSkipped(deps, notification.id);
+    return "recipient_not_allowed";
+  }
+
+  const result = await deps.mailSender.send(mail, notification.id);
+  if (!result.ok) {
+    // 同じ鍵で中身が違う(invalid_idempotent_request)ときは、鍵が残る24時間は受け付けられないため、誤りとして出す。
+    // 送らないとは決めない。鍵が消えたあとの送り直しで、届くためである(IF-105)。
+    // ほかの失敗(429、5xx、通信の失敗、処理中の同じ鍵)も、次の回に送り直す。
+    const log =
+      result.reason === "invalid_idempotent_request"
+        ? console.error
+        : console.warn;
+    log(`知らせ ${notification.id} を送れなかった: ${result.reason}`);
+    return "failed";
+  }
+
+  try {
+    await deps.store.markSent(notification.id, deps.now());
+  } catch (error) {
+    // 送れたが、日時を記録できなかった。次の回に送り直すが、同じ鍵のため、24時間は二重に届かない(IF-105)。
+    logFailure(notification.id, error);
+  }
+  return "sent";
+}
+
+// 日時を記録できなくても、結果は変えない。次の回に、もう一度、送らないと決める。
+async function markSkipped(deps: NotificationDeps, id: string): Promise<void> {
+  try {
+    await deps.store.markSkipped(id, deps.now());
+  } catch (error) {
+    logFailure(id, error);
+  }
+}
+
+async function compose(
+  deps: NotificationDeps,
+  notification: NotificationRecord,
+): Promise<Mail | null> {
+  switch (notification.kind) {
+    case "registration_confirmation": {
+      const recipient =
+        await deps.recipients.getRegistrationConfirmationRecipient(
+          requireRecipient(notification.recipient_link_id, notification),
+        );
+      return (
+        recipient &&
+        registrationConfirmationMail(recipient.to, recipient.confirmUrl)
+      );
+    }
+    case "already_registered": {
+      const recipient = await deps.recipients.getMemberRecipient(
+        requireRecipient(notification.recipient_member_id, notification),
+      );
+      return (
+        recipient &&
+        alreadyRegisteredMail(
+          recipient.to,
+          new URL("/login", deps.siteUrl).toString(),
+        )
+      );
+    }
+  }
+}
+
+// 種類と宛先の組み合わせは、データベースの制約(sent_notifications_kind_recipient_check)で決まっている。
+function requireRecipient(
+  value: string | null,
+  notification: NotificationRecord,
+): string {
+  if (!value) {
+    throw new Error(
+      `知らせ ${notification.id}(${notification.kind})に宛先がない`,
+    );
+  }
+  return value;
+}
+
+function logFailure(id: string, error: unknown): void {
+  console.error(`知らせ ${id} の処理に失敗した`, error);
+}

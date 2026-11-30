@@ -1,4 +1,11 @@
+import { existsSync } from "node:fs";
 import { defineConfig } from "vitest/config";
+
+// 手元では、.env.local の値(ローカルの Supabase の URL と鍵)を読む。
+// CI には .env.local がなく、ワークフローが環境変数を渡す。
+if (existsSync(".env.local")) {
+  process.loadEnvFile(".env.local");
+}
 
 export default defineConfig({
   resolve: {
@@ -6,8 +13,29 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   test: {
-    // 単体テストは、テストするファイルの隣に置く
-    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     environment: "node",
+    // 単体テストは、テストするファイルの隣に置く。データベースは、ローカルの Supabase を使う(TST-004)
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+          exclude: ["src/**/*.serial.test.ts"],
+          sequence: { groupOrder: 0 },
+        },
+      },
+      {
+        // すべての記録を扱う処理(定期実行の処理の入口など)のテスト。
+        // ほかのテストが終わってから、1ファイルずつ動かす(TST-023)
+        extends: true,
+        test: {
+          name: "unit-serial",
+          include: ["src/**/*.serial.test.ts"],
+          fileParallelism: false,
+          sequence: { groupOrder: 1 },
+        },
+      },
+    ],
   },
 });

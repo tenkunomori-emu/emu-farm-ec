@@ -1,0 +1,223 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  type Application,
+  createApplication,
+  createAuthUser,
+  createMember,
+  testLinkTokenSecret,
+} from "../../../tests/support/account-fixtures";
+import {
+  backdateAuthUser,
+  createTestSupabase,
+  resetDatabase,
+} from "../../../tests/support/supabase";
+
+import {
+  deleteExpiredApplications,
+  deleteFinishedRegistrationLinks,
+} from "./cleanup";
+import { createLinkToken } from "./link-token";
+import { confirmRegistration } from "./registration";
+
+// 1時間ごとの定期実行の処理(OPS-039)を、ローカルの Supabase に接続して確かめる(TST-004)。
+// すべての記録を扱うため、ほかのテストと同時に動かさず(TST-023)、テストごとに記録を消してから始める。
+// 期限は、記録した日時を過去にして確かめる(TST-025)。
+
+const db = createTestSupabase();
+const hour = 60 * 60 * 1000;
+const deps = { db, now: () => new Date() };
+
+// 作ってから ageMs がたった申し込みを作る。
+async function createAgedApplication(ageMs: number): Promise<Application> {
+  const createdAt = new Date(Date.now() - ageMs);
+  const application = await createApplication(db, { createdAt });
+  await backdateAuthUser(application.authUserId, createdAt);
+  return application;
+}
+
+async function authUserExists(authUserId: string): Promise<boolean> {
+  const { error } = await db.auth.admin.getUserById(authUserId);
+  if (error && error.status !== 404) {
+    throw error;
+  }
+  return error === null;
+}
+
+async function count(
+  table: "expiring_links" | "sent_notifications",
+  id: string,
+): Promise<number> {
+  const { count: rows, error } = await db
+    .from(table)
+    .select("id", { count: "exact", head: true })
+    .eq("id", id);
+  if (error) {
+    throw error;
+  }
+  return rows ?? 0;
+}
+
+async function findKind(email: string): Promise<string | null> {
+  const { data, error } = await db.rpc("account_find_registration_target", {
+    p_email: email,
+  });
+  if (error) {
+    throw error;
+  }
+  return data.kind;
+}
+
+beforeEach(async () => {
+  await resetDatabase();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("deleteExpiredApplications", () => {
+  it("作ってから1時間を過ぎた、確認されなかった申し込みを、リンクと知らせごと消す(AUTH-019)", async () => {
+    const expired = await createAgedApplication(hour + 60 * 1000);
+    const waiting = await createAgedApplication(hour - 60 * 1000);
+
+    expect(await deleteExpiredApplications(deps)).toEqual({
+      deleted: 1,
+      failed: 0,
+    });
+
+    expect(await authUserExists(expired.authUserId)).toBe(false);
+    expect(await count("expiring_links", expired.linkId)).toBe(0);
+    expect(await count("sent_notifications", expired.notificationId)).toBe(0);
+    // 同じメールアドレスで、申し込み直せる。
+    expect(await findKind(expired.email)).toBe("new");
+    // 期限の中の申し込みは、残る。
+    expect(await authUserExists(waiting.authUserId)).toBe(true);
+    expect(await count("expiring_links", waiting.linkId)).toBe(1);
+  });
+
+  it("リンクのないアカウントも、作ってから1時間を過ぎたら消す", async () => {
+    const { authUserId } = await createAuthUser(db);
+    await backdateAuthUser(authUserId, new Date(Date.now() - 2 * hour));
+
+    expect(await deleteExpiredApplications(deps)).toEqual({
+      deleted: 1,
+      failed: 0,
+    });
+    expect(await authUserExists(authUserId)).toBe(false);
+  });
+
+  it("会員のアカウントは、作ってから1時間を過ぎていても、消さない", async () => {
+    const member = await createMember(db);
+    await backdateAuthUser(member.authUserId, new Date(Date.now() - 2 * hour));
+
+    expect(await deleteExpiredApplications(deps)).toEqual({
+      deleted: 0,
+      failed: 0,
+    });
+    expect(await authUserExists(member.authUserId)).toBe(true);
+  });
+
+  it("1回に扱う件数は、上限までにし、残りは、次の回に消す(OPS-031、TST-030)", async () => {
+    const first = await createAgedApplication(4 * hour);
+    const second = await createAgedApplication(3 * hour);
+    const third = await createAgedApplication(2 * hour);
+
+    expect(await deleteExpiredApplications(deps, 2)).toEqual({
+      deleted: 2,
+      failed: 0,
+    });
+    expect(await authUserExists(first.authUserId)).toBe(false);
+    expect(await authUserExists(second.authUserId)).toBe(false);
+    expect(await authUserExists(third.authUserId)).toBe(true);
+
+    expect(await deleteExpiredApplications(deps, 2)).toEqual({
+      deleted: 1,
+      failed: 0,
+    });
+    expect(await authUserExists(third.authUserId)).toBe(false);
+  });
+
+  it("同じ回が同時に2度動いても、失敗にならず、申し込みは消える(TST-029)", async () => {
+    const expired = await createAgedApplication(2 * hour);
+
+    const results = await Promise.all([
+      deleteExpiredApplications(deps),
+      deleteExpiredApplications(deps),
+    ]);
+
+    expect(results.map((result) => result.failed)).toEqual([0, 0]);
+    expect(await authUserExists(expired.authUserId)).toBe(false);
+    expect(await deleteExpiredApplications(deps)).toEqual({
+      deleted: 0,
+      failed: 0,
+    });
+  });
+
+  it("選んだあとに会員になったアカウントは、消えない", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const member = await createMember(db);
+
+    // 選ぶ処理が、会員になる前のアカウントを返した場合を、作る。
+    const staleDeps = {
+      ...deps,
+      db: new Proxy(db, {
+        get(target, property, receiver) {
+          if (property === "rpc") {
+            return async () => ({ data: [member.authUserId], error: null });
+          }
+          return Reflect.get(target, property, receiver);
+        },
+      }),
+    };
+
+    expect(await deleteExpiredApplications(staleDeps)).toEqual({
+      deleted: 0,
+      failed: 1,
+    });
+    expect(await authUserExists(member.authUserId)).toBe(true);
+    expect(await findKind(member.email)).toBe("member");
+  });
+});
+
+describe("deleteFinishedRegistrationLinks", () => {
+  it("使われたリンクと、期限を過ぎたリンクを、知らせごと消し、使えるリンクは残す(AUTH-018)", async () => {
+    const confirmed = await createApplication(db);
+    expect(
+      await confirmRegistration(
+        { db },
+        createLinkToken(testLinkTokenSecret, confirmed.linkId),
+      ),
+    ).toBe("confirmed");
+    const createdAt = new Date(Date.now() - 2 * hour);
+    const expired = await createApplication(db, {
+      createdAt,
+      expiresAt: new Date(createdAt.getTime() + hour),
+    });
+    const usable = await createApplication(db);
+
+    expect(await deleteFinishedRegistrationLinks(deps)).toBe(2);
+
+    expect(await count("expiring_links", confirmed.linkId)).toBe(0);
+    expect(await count("sent_notifications", confirmed.notificationId)).toBe(0);
+    expect(await count("expiring_links", expired.linkId)).toBe(0);
+    expect(await count("expiring_links", usable.linkId)).toBe(1);
+    expect(await count("sent_notifications", usable.notificationId)).toBe(1);
+    // 会員は、残る。
+    expect(await findKind(confirmed.email)).toBe("member");
+  });
+
+  it("1回に扱う件数は、上限までにし、残りは、次の回に消す(OPS-031、TST-030)", async () => {
+    for (const age of [4, 3, 2]) {
+      const createdAt = new Date(Date.now() - age * hour);
+      await createApplication(db, {
+        createdAt,
+        expiresAt: new Date(createdAt.getTime() + hour),
+      });
+    }
+
+    expect(await deleteFinishedRegistrationLinks(deps, 2)).toBe(2);
+    expect(await deleteFinishedRegistrationLinks(deps, 2)).toBe(1);
+    expect(await deleteFinishedRegistrationLinks(deps, 2)).toBe(0);
+  });
+});

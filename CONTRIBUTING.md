@@ -154,11 +154,11 @@ npm ci
 | Lint | `npm run lint` |
 | 書式を整える(Prettier) | `npm run format` |
 | 書式を確認する | `npm run format:check` |
-| 単体テスト | `npm test` |
+| 単体テスト(ローカルの Supabase に接続する。記録をすべて消す) | `npm test` |
 | 結合テスト(Stripe のサンドボックスを呼ぶ) | `npm run test:integration` |
 | E2E テスト(サイトをビルドして起動し、ブラウザで操作する) | `npm run test:e2e` |
 
-結合テストと E2E テストは、`.env.local` の `STRIPE_SECRET_KEY` と `STRIPE_TEST_CONNECTED_ACCOUNT_ID`(開発のサンドボックスの値。「Stripe のサンドボックス」)を使う。E2E テストを初めて実行する前に、`npx playwright install chromium` で、テストに使うブラウザを入れる。
+結合テストと E2E テストは、`.env.local` の `STRIPE_SECRET_KEY` と `STRIPE_TEST_CONNECTED_ACCOUNT_ID`(開発のサンドボックスの値。「Stripe のサンドボックス」)を使う。E2E テストは、`.env.local` の Resend の鍵(下の「メールを送るサービスの鍵」)も使い、Resend のテスト用の宛先 `delivered+e2e-signup@resend.dev` に、登録の確認のメールを送る。`MAIL_ALLOWED_RECIPIENTS` には、自分のメールアドレスと、この宛先をコンマで区切って入れる(基本設計書の OPS-011)。E2E テストを初めて実行する前に、`npx playwright install chromium` で、テストに使うブラウザを入れる。
 
 開発中に、ページの左下に、Next.js が「Issue」の表示を出すことがある。このうち、`<html>` や `<body>` に、サイトのコードにない属性が足された、という表示は、ブラウザの拡張機能がページを書き換えたものである。拡張機能の動かないシークレット ウィンドウで開いて、表示が出ないことを確かめる。サイトのコードで表示を消すことはしない(本当のずれも見えなくなるため)。
 
@@ -171,12 +171,17 @@ npm ci
 | Supabase を起動する(初回は、Docker のイメージを取るため、数分かかる) | `npm run db:start` |
 | Supabase を止める(記録は残る) | `npm run db:stop` |
 | データベースのテスト(pgTAP) | `npm run db:test` |
+| データベースの型を作り直す(マイグレーションを足したとき、変えたとき) | `npm run db:types` |
 
 初回は、起動したあとに、URL と鍵を置くファイル `.env.local` を作る。`.env.example` を `.env.local` の名前で写し、`npx supabase status -o env` の表示から、`PUBLISHABLE_KEY` と `SECRET_KEY` の値を写す。`.env.local` は、コミットしない(`.gitignore` で除いてある)。どの値も、ブラウザに渡さない(名前に `NEXT_PUBLIC_` を付けない。基本設計書の AUTH-005)。
 
-- Supabase の設定は、`supabase/config.toml` に置く。新しい登録を受け付けない設定(`[auth]` の `enable_signup = false`。基本設計書の AUTH-005)は、変えない。
+- Supabase の設定は、`supabase/config.toml` に置く。新しい登録を受け付けない設定(`[auth]` の `enable_signup = false`。基本設計書の AUTH-005)は、変えない。Supabase Auth にメールを送らせない設定(`[auth.hook.send_email]`。基本設計書の AUTH-021)も、変えない。Supabase Auth は、メールを送る代わりに、何もしないデータベースの関数(`auth_send_email_hook`)を呼ぶ。
 - 新しい表、ビュー、シーケンス、関数は、権限(GRANT)を書くまで、データの口から届かない。既定で付く権限を、`supabase/config.toml` の `[api]` の `auto_expose_new_tables = false` と、最初のマイグレーション(`supabase/migrations/` の、名前が `default_privileges` で終わるファイル)で外してあり、届かないことを、`supabase/tests/database/default_privileges.test.sql` が確かめる(設定の値そのものは、確かめない)。この3つは、変えない。使う立場(`anon`、`authenticated`、`service_role`)への GRANT を、その表や関数を作るマイグレーションに書く。使わない立場には、書かない。行ごとの決まり(RLS)やビューの中で呼ぶ関数は、その求めの立場が使う、として扱う(関数の実行の権限は、`public` 以外のスキーマでも、既定では付かない)。
 - データベースのテストは、`supabase/tests/database/` に、`<名前>.test.sql` の名前で置く。
+- 単体テスト(`npm test`)も、データベースは置き換えず、ローカルの Supabase に接続する(基本設計書の TST-004)。Supabase を起動してから実行する。接続先(`SUPABASE_URL`、`TEST_DATABASE_URL`、`TEST_MAILBOX_URL`)がローカルでないときは、テストは何もせずに止まる。
+- `npm test` は、ローカルの Supabase の記録を、すべて消す。すべての記録を扱う処理のテスト(下の「フォルダの決まり」の `*.serial.test.ts`)が、テストごとに消すためである。残したい記録は、ローカルの Supabase に置かない。
+- データベースの型(`src/lib/supabase/database.types.ts`)は、手元の Supabase のデータベースから `npm run db:types` で作り、手で直さない。マイグレーションと同じコミットに入れる。CI の test ジョブが、作り直した型との違いを確かめる。
+- 関数が、null になりうる値を返すときは、`RETURNS TABLE` ではなく、型(`create type`)で返す。データベースの型を作る仕組みは、`RETURNS TABLE` の列を、null にならない型にするため。
 - `SUPABASE_` で始まる環境変数と、`.env.local` などのファイルの値は、`supabase/config.toml` の設定より優先される(Supabase の公式ページ「Migrating to Supabase CLI v3」)。`.env.local` には、`.env.example` にある項目のほかに、`SUPABASE_` で始まる項目を足さない。
 - 手元の Supabase は、決まったポート(54321 など。`supabase/config.toml` にある)を使う。ほかのプロジェクトの手元の Supabase が動いていると、起動できない。そのプロジェクトのフォルダで止めてから、起動する。
 - 手元の Supabase は、同じネットワークのほかの機器からも届き、鍵は、だれの手元でも同じ値である。外のネットワーク(店の Wi-Fi など)では、動かしたままにしない。本番の記録は、置かない(基本設計書の OPS-013)。
@@ -228,10 +233,10 @@ Supabase の Free プランのプロジェクトは、1週間使われないと�
 | 対象 | 設定 |
 |---|---|
 | Supabase(両方のプロジェクト) | リージョンは東京(ap-northeast-1)。Data API は有効にし、新しいテーブルへの API アクセスの自動付与と、RLS の自動有効化は無効にする(RLS は、テーブルを作るマイグレーションで有効にする。ダッシュボードの設定に頼ると、ローカル環境と CI で同じ結果にならないため)。IP address forwarding を有効にする(AUTH-001)。レガシー API キー(anon、service_role)を無効にする(AUTH-005)。無効にしたレガシー API キーの値は、どこにも置かない |
-| Vercel(両方のプロジェクト) | Production Branch は main。Ignored Build Step は「Only build production」。Deployment Protection は、Vercel Authentication を All Deployments に適用する。環境変数 `SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEY`、`SUPABASE_SECRET_KEY`、`APP_ENV` は、Production 環境にだけ設定する(Preview 環境には設定しない) |
-| Vercel(本番のプロジェクト) | 「Auto-assign Custom Production Domains」を無効にする |
-| Vercel(検証のプロジェクト) | Cron Jobs を無効にする(Disable Cron Jobs。cron を含むデプロイを作るまで、この設定は表示されない)。環境変数 `STRIPE_SECRET_KEY` に、検証のサンドボックスのシークレットキーを、Production 環境にだけ設定する。Protection Bypass for Automation のシークレットを1つ作る(「Stripe のサンドボックス」の「検証環境の Webhook」) |
-| GitHub | Environment を3つ作る(`staging`、`production-plan`、`production`)。どれも、デプロイできるブランチを main だけにし、シークレット `SUPABASE_DB_URL` に、その環境の Supabase のセッションプーラーの接続文字列を置く(GitHub Actions は IPv6 で接続できないため、直接接続の接続文字列は使わない)。`production` には、required reviewers を設定し、管理者によるバイパスを無効にする |
+| Vercel(両方のプロジェクト) | Production Branch は main。Ignored Build Step は「Only build production」。Deployment Protection は、Vercel Authentication を All Deployments に適用する。環境変数 `SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEY`、`SUPABASE_SECRET_KEY`、`APP_ENV`、`SITE_URL`、`LINK_TOKEN_SECRET`、`CRON_SECRET` は、Production 環境にだけ設定する(Preview 環境には設定しない)。`SITE_URL` は、そのプロジェクトの変わらない URL。`LINK_TOKEN_SECRET` は `openssl rand -base64 32`、`CRON_SECRET` は `openssl rand -hex 32` で、プロジェクトごとに別の値を作る(OPS-009)。Settings → Security の OIDC Federation は、有効のままにする(無効だと、BotID の確かめが失敗し、申し込みを受け付けない)。Firewall に、回数の制限のルールを1つ作る(AUTH-043): Firewall → Configure → New Rule で、If は「Request Path」「Equals」「/signup」と「Method」「Equals」「POST」、Then は「Rate Limit」(Fixed Window、Time Window は 600 秒、Request Limit は 10、Key は IP)、超えたときの応答は「Too Many Requests (429)」。保存したあと、Review Changes → Publish で反映する。BotID は Basic(既定)のままにし、Deep Analysis は有効にしない |
+| Vercel(本番のプロジェクト) | 「Auto-assign Custom Production Domains」を無効にする。Resend の鍵(`RESEND_API_KEY`)と送り元(`MAIL_FROM`)は、送信元のドメインを確認してから、リリース・運用の工程で設定する。`MAIL_ALLOWED_RECIPIENTS` は設定しない(本番は、どの宛先にも送る。OPS-011) |
+| Vercel(検証のプロジェクト) | Cron Jobs を無効にする(Disable Cron Jobs。cron を含むデプロイを作るまで、この設定は表示されない)。環境変数 `STRIPE_SECRET_KEY` に、検証のサンドボックスのシークレットキーを、Production 環境にだけ設定する。環境変数 `RESEND_API_KEY`(検証の鍵。下の「メールを送るサービスの鍵」)、`MAIL_FROM`(`天空の森エミュー牧場 <onboarding@resend.dev>`)、`MAIL_ALLOWED_RECIPIENTS`(Resend のアカウントのメールアドレス)を、Production 環境にだけ設定する(OPS-011)。Protection Bypass for Automation のシークレットを1つ作る(「Stripe のサンドボックス」の「検証環境の Webhook」) |
+| GitHub | Environment を3つ作る(`staging`、`production-plan`、`production`)。どれも、デプロイできるブランチを main だけにし、シークレット `SUPABASE_DB_URL` に、その環境の Supabase のセッションプーラーの接続文字列を置く(GitHub Actions は IPv6 で接続できないため、直接接続の接続文字列は使わない)。`production` には、required reviewers を設定し、管理者によるバイパスを無効にする。Actions のシークレット `RESEND_API_KEY` に、CI の Resend の鍵を置く(TST-009) |
 
 ### Stripe のサンドボックス
 
@@ -295,6 +300,18 @@ Stripe のダッシュボードの Sandboxes で作る。「Copy live account to
 - 本番のプロジェクトには、シークレットを作らない(ADR-0013)。
 - Webhook の送信先と `STRIPE_WEBHOOK_SECRET` は、Webhook のルートを最初に追加する PR で設定する。受けるイベントの種類は、生産者のアカウントの状態の Webhook を v1 と v2 のどちらの形で受けるかの確認(TST-040、IF-053)で決まるためである。
 
+### メールを送るサービスの鍵
+
+メールを送るサービス(Resend)の鍵は、環境ごとに分ける(基本設計書の OPS-009)。どれも、Resend のダッシュボードの API Keys で作り、Permission は「Sending access」にする。送信元のドメインを確認するまでは、送り元は `onboarding@resend.dev` で、送れる宛先は、Resend のアカウントのメールアドレスと、Resend のテスト用の宛先(`delivered@resend.dev` など)だけである。
+
+| 鍵の名前 | 使う環境 | `RESEND_API_KEY` の置き場所 |
+|---|---|---|
+| `emu-farm-ec-development` | ローカル環境 | `.env.local`(画面とシェルの履歴に出さずに入れる。`read -rs RESEND_KEY && printf 'RESEND_API_KEY=%s\n' "$RESEND_KEY" >> .env.local && unset RESEND_KEY`) |
+| `emu-farm-ec-ci` | CI | GitHub の Actions のシークレット(このリポジトリのブランチからの PR にだけ渡す。TST-009) |
+| `emu-farm-ec-staging` | 検証環境 | Vercel の検証のプロジェクトの Production 環境 |
+
+本番の鍵は、送信元のドメインを確認してから、リリース・運用の工程で作る。
+
 ### フォルダの決まり
 
 | フォルダ | 置くもの |
@@ -303,6 +320,7 @@ Stripe のダッシュボードの Sandboxes で作る。「Copy live account to
 | `src/modules/<モジュール>/` | サーバーの処理。基本設計書の「モジュールの境界」の10個のモジュールごとに、1つのフォルダにする(下の表) |
 | `src/lib/` | どのモジュールのデータも持たない、共通の道具 |
 | `supabase/` | Supabase の設定(`config.toml`。手元の Supabase と、検証と本番のプロジェクトの設定の元(基本設計書の OPS-016))、マイグレーション(`migrations/`)、データベースのテスト(`tests/database/`) |
+| `tests/` | 結合テスト(`integration/`)、E2E テスト(`e2e/`)、テストの道具(`support/`。ローカルの Supabase への接続、テストの記録を作る関数、置き換えたメール送信サービス、ローカルのメールサーバーに届いたメールを調べる関数) |
 | `spikes/` | 方式検証のコード。サイトのコードではなく、型チェック、Lint、書式の確認の対象から外してある |
 
 | フォルダ | モジュール |
@@ -320,6 +338,8 @@ Stripe のダッシュボードの Sandboxes で作る。「Copy live account to
 
 - ほかのモジュールを使うときは、そのモジュールのフォルダの `index.ts` が出すものだけを読み込む(`@/modules/<モジュール>`)。フォルダの中のファイルを、直接読み込まない。データを持つモジュールだけがそのデータを書く決まり(基本設計書の SYS-043)を、読み込みの形でも守るためである。
 - 単体テストは、テストするファイルの隣に、`<ファイル名>.test.ts` の名前で置く。
+- テストは、そのテストが作った記録だけを使う(基本設計書の TST-023)。すべての記録を扱う処理(定期実行の処理など)のテストは、`<ファイル名>.serial.test.ts` の名前で置く。この名前のテストは、ほかのテストと同時に動かず、テストごとに、記録をすべて消してから始める。
+- テストの道具(`tests/support/`)は、テストの記録を作るために、モジュールのフォルダの中のファイルを、直接読み込んでよい。
 
 ## 流れ
 
@@ -337,7 +357,7 @@ Stripe のダッシュボードの Sandboxes で作る。「Copy live account to
    ```
    git push -u origin <ブランチ名>
    ```
-5. GitHubでPRを、下書き(Draft)で作る。テンプレートの項目を書き、`Closes #番号` で Issue と結び付ける。
+5. GitHubでPRを、下書き(Draft)で作る。テンプレートの項目を書き、`Closes #番号` で Issue と結び付ける。マージのあとに行う完了の条件(検証環境で人が確かめる項目など)が残る Issue は、`Refs #番号` で結び付け、残りを終えてから手で閉じる。
 6. 書き終わったら、「Ready for review」を押す。AI がレビューのコメントを書く(下の「AI のレビュー」)。
 7. 指摘を確かめて、直すか、直さない理由を返信する。プッシュしたら、そのコミットでもう一度レビューを受ける(下の「レビュー」)。
 8. 作業する人が判断して、マージする。マージ後、ブランチは削除する。版を確定するPRは、合意してからマージする。作成中の版のPRと、確定した版の中身を直すPRは、議事録で報告すれば、会議の前でもマージしてよい(下の「設計書の確定と合意の記録」)。
