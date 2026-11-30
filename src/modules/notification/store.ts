@@ -16,7 +16,12 @@ type SentNotificationRow =
 
 export type NotificationRecord = Pick<
   SentNotificationRow,
-  "id" | "recipient_member_id" | "recipient_link_id" | "sent_at" | "skipped_at"
+  | "id"
+  | "recipient_member_id"
+  | "recipient_link_id"
+  | "sent_at"
+  | "skipped_at"
+  | "undelivered_at"
 > & { kind: NotificationKind };
 
 export type NotificationStore = {
@@ -27,10 +32,13 @@ export type NotificationStore = {
   markSent(id: string, sentAt: Date): Promise<void>;
   // 送らないと決めた日時を入れる。入れた知らせは、送り直す知らせに選ばれなくなる。
   markSkipped(id: string, skippedAt: Date): Promise<void>;
+  // 届かなかったことが分かった日時を入れる(IF-107)。空のときだけ入れ、何度呼んでも、最初の日時を残す。
+  // 送らないと決めた知らせには入れない(表の決まり sent_notifications_undelivered_check)。
+  markUndelivered(id: string, undeliveredAt: Date): Promise<void>;
 };
 
 const columns =
-  "id, kind, recipient_member_id, recipient_link_id, sent_at, skipped_at";
+  "id, kind, recipient_member_id, recipient_link_id, sent_at, skipped_at, undelivered_at";
 
 // kind の列は text で、値は表の決まり(sent_notifications_kind_check)で限っている。
 // 作った型には決まりが入らないため、読んだときに確かめる。
@@ -48,6 +56,7 @@ function toRecord(
     recipient_link_id: row.recipient_link_id,
     sent_at: row.sent_at,
     skipped_at: row.skipped_at,
+    undelivered_at: row.undelivered_at,
   };
 }
 
@@ -93,6 +102,17 @@ export function createNotificationStore(
         .eq("id", id)
         .is("sent_at", null)
         .is("skipped_at", null);
+      if (error) {
+        throw error;
+      }
+    },
+    async markUndelivered(id, undeliveredAt) {
+      const { error } = await db
+        .from("sent_notifications")
+        .update({ undelivered_at: undeliveredAt.toISOString() })
+        .eq("id", id)
+        .is("skipped_at", null)
+        .is("undelivered_at", null);
       if (error) {
         throw error;
       }

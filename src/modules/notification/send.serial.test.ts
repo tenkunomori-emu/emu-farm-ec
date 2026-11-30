@@ -158,6 +158,25 @@ describe("resendUnsentNotifications", () => {
     ]);
   });
 
+  it("届かなかった知らせは、送り直さない(IF-107)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const application = await createApplication(db);
+    let rejecting = true;
+    const { mailSender, delivered } = fakeMailSender(() =>
+      rejecting ? "recipient_rejected" : null,
+    );
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [application.email],
+    });
+
+    expect(await resendUnsentNotifications(deps)).toEqual(["undelivered"]);
+    rejecting = false;
+    expect(await resendUnsentNotifications(deps)).toEqual([]);
+
+    expect(delivered).toHaveLength(0);
+  });
+
   it("期限を過ぎたリンクのメールは、送り直さない(IF-106)", async () => {
     const createdAt = minutesAgo(120);
     await createApplication(db, {
