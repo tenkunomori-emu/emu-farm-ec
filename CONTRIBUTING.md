@@ -320,9 +320,9 @@ Stripe のダッシュボードの Sandboxes で作る。「Copy live account to
 2. Endpoint URL に、検証では `https://emu-farm-ec-staging.vercel.app/api/webhooks/resend?x-vercel-protection-bypass=<シークレット>` を入れる(上の「Stripe のサンドボックス」の「検証環境の Webhook」と同じシークレット)。本番では `<本番の URL>/api/webhooks/resend` を入れる(本番のプロジェクトには、シークレットを作らない)。
 3. Events は、`email.bounced`、`email.suppressed`、`email.failed` の3つだけを選ぶ。
 4. 作った送信先の署名の鍵(`whsec_` で始まる値)を、Vercel のそのプロジェクトの環境変数 `RESEND_WEBHOOK_SECRET` に、Production 環境にだけ設定する。
-5. Vercel で、検証のプロジェクトを再デプロイする(環境変数は、デプロイのときに読まれるため)。
+5. Vercel で、そのプロジェクトを再デプロイする(環境変数は、デプロイのときに読まれるため)。
 
-本番の送信先と `RESEND_WEBHOOK_SECRET` は、本番の鍵と一緒に、リリース・運用の工程で作る。
+本番の送信先と `RESEND_WEBHOOK_SECRET` は、本番の鍵と一緒に、リリース・運用の工程で、本番のプロジェクトの保護の設定を Standard Protection に変えたあとに作る。公開の前に作ると、知らせは `302` になり、受けられない(ADR-0013 の「影響とリスク」)。
 
 ### フォルダの決まり
 
