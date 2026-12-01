@@ -48,7 +48,8 @@ jobs:
       - run: npm ci
       # ローカル環境と同じ supabase/config.toml とマイグレーションで起動する(TST-004)。
       # テストで使わないサービスは起動しない。メールサーバー(mailpit)は、Supabase Auth がメールを送らないことを確かめるために起動する(AUTH-021)。
-      - run: npx supabase start -x studio,postgres-meta,imgproxy,realtime,edge-runtime,logflare,vector,supavisor
+      # 起動に失敗したときは、片づけてやり直す(scripts/ci-supabase-start.sh)。
+      - run: bash scripts/ci-supabase-start.sh studio,postgres-meta,imgproxy,realtime,edge-runtime,logflare,vector,supavisor
       # マイグレーションから作り直した型が、コミットした型と同じことを確かめる(Supabase の公式ページ「Generate types using GitHub Actions」)。
       - name: データベースの型が最新であることを確認する
         run: |
@@ -93,7 +94,7 @@ jobs:
           cache: npm
       - run: npm ci
       # test ジョブと同じ方法で起動する(TST-013)。
-      - run: npx supabase start -x studio,postgres-meta,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor
+      - run: bash scripts/ci-supabase-start.sh studio,postgres-meta,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor
       # CI で起動した Supabase の URL と鍵を読む。どの環境でも同じ、ローカル用の値である。
       - name: Supabase の URL と鍵を読む
         id: supabase
@@ -130,7 +131,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       # test ジョブと同じ方法で起動する(TST-013)。
-      - run: npx supabase start -x studio,postgres-meta,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor
+      - run: bash scripts/ci-supabase-start.sh studio,postgres-meta,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor
       # CI で起動した Supabase の URL と鍵を読む。どの環境でも同じ、ローカル用の値である。
       - name: Supabase の URL と鍵を読む
         id: supabase
