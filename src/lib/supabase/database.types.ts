@@ -19,6 +19,20 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"login_sessions": {
+                  Row: {
+                    "auth_user_id": string,"created_at": string,"second_factor_verified_at": string | null,"session_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "auth_user_id": string,"created_at"?: string,"second_factor_verified_at"?: string | null,"session_id": string
+                  }
+                  Update: {
+                    "auth_user_id"?: string,"created_at"?: string,"second_factor_verified_at"?: string | null,"session_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"members": {
                   Row: {
                     "auth_user_id": string | null,"created_at": string,"id": string,"terms_agreed_at": string,"withdrawn_at": string | null
@@ -68,6 +82,12 @@ isOneToOne: false
             "account_confirm_registration":
 { Args: { "p_token_hash": string }; Returns: string
                            },
+"account_current_member_id":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"account_end_current_login":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "account_find_registration_target":
 { Args: { "p_email": string }; Returns: Database["public"]['CompositeTypes']["account_registration_target"]
                           SetofOptions: {
@@ -78,6 +98,9 @@ isOneToOne: false
       } },
 "account_list_expired_applications":
 { Args: { "p_limit": number }; Returns: string[]
+                           },
+"account_record_login":
+{ Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
                            },
 "account_record_registration":
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: undefined

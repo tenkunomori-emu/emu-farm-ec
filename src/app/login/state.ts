@@ -1,0 +1,17 @@
+// ログインのフォーム(SCR-024)の状態。ログインできたときは、移り先へ移るため、状態は返さない。
+//   idle: まだ送っていない。
+//   invalid: メールアドレスかパスワードが空である。
+//   failed: メールアドレスかパスワードが違う。または、ログインを受け付けないアカウントである。
+//           どちらも同じ表示にする(基本設計書の AUTH-012)。
+//   rate_limited: 同じ送り元からのログインが続いたため、Supabase の認証が止めた。
+//   rejected: 人のブラウザからの送信と確かめられなかったため、受け付けなかった(AUTH-042、AUTH-044)。
+// email は、入れられたメールアドレスである。画面のスクリプトが動く前に送られて、ページ全体が作り直されたときも、
+// 入れたメールアドレスを、入力欄に戻すために返す。パスワードは返さない。
+export type LoginFormState =
+  | { status: "idle" }
+  | {
+      status: "invalid" | "failed" | "rate_limited" | "rejected";
+      email: string;
+    };
+
+export const initialLoginFormState: LoginFormState = { status: "idle" };

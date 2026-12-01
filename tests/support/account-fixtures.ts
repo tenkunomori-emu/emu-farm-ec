@@ -23,10 +23,11 @@ export function uniqueEmail(): string {
 export async function createAuthUser(
   db: Db,
   email: string = uniqueEmail(),
+  password: string = `pw-${randomUUID()}`,
 ): Promise<{ authUserId: string; email: string }> {
   const { data, error } = await db.auth.admin.createUser({
     email,
-    password: `pw-${randomUUID()}`,
+    password,
     email_confirm: true,
   });
   if (error) {
@@ -79,9 +80,16 @@ export async function createApplication(
 
 export type Member = { authUserId: string; email: string; memberId: string };
 
-// 会員を作る。
-export async function createMember(db: Db): Promise<Member> {
-  const { authUserId, email } = await createAuthUser(db);
+// 会員を作る。ログインを確かめるテストは、パスワードを渡す。
+export async function createMember(
+  db: Db,
+  options: { email?: string; password?: string } = {},
+): Promise<Member> {
+  const { authUserId, email } = await createAuthUser(
+    db,
+    options.email,
+    options.password,
+  );
   const { data, error } = await db
     .from("members")
     .insert({

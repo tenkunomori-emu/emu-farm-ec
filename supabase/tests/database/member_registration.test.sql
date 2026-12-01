@@ -22,8 +22,8 @@ select ok(
   '会員の表は、anon から届かない'
 );
 select ok(
-  not has_table_privilege('authenticated', 'public.members', 'select, insert, update, delete'),
-  '会員の表は、authenticated から届かない'
+  not has_table_privilege('authenticated', 'public.members', 'insert, update, delete'),
+  '会員の表は、authenticated から変えられない(自分の行を読む決まりは、login_sessions.test.sql で確かめる)'
 );
 select ok(
   not has_table_privilege('anon', 'public.expiring_links', 'select, insert, update, delete'),

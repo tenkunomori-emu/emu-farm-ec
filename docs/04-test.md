@@ -139,11 +139,11 @@
 | FR-138 | SYS-037、SYS-041、TRN-039、AUTH-039、SCR-054 |  |  |  |
 | FR-139 | SYS-033、AUTH-019、AUTH-044、SCR-022 | `src/modules/account/registration.test.ts`「新しいメールアドレスでは、アカウントを作り、1時間の期限のリンクと、登録の確認の知らせを記録する(FR-139、FR-140)」 | `tests/integration/member-registration.test.ts`「申し込み、メールのリンクで「登録を完了する」を押すと、会員になり、Supabase の認証で、申し込んだパスワードが使える(FR-139〜FR-141)」 | `tests/e2e/signup.spec.ts`「入力が正しければ、「確認のメールを送りました。」を示し、メールを送る(FR-139、FR-140、FR-142)」 |
 | FR-140 | SYS-033、SYS-040、AUTH-003、IF-084 | `src/modules/account/registration.test.ts`「新しいメールアドレスでは、アカウントを作り、1時間の期限のリンクと、登録の確認の知らせを記録する(FR-139、FR-140)」<br>`src/modules/notification/send.test.ts`「登録の確認のメールを、知らせの id を鍵にして送り、送った日時を入れる」 | `tests/integration/member-registration.test.ts`「申し込み、メールのリンクで「登録を完了する」を押すと、会員になり、Supabase の認証で、申し込んだパスワードが使える(FR-139〜FR-141)」 | `tests/e2e/signup.spec.ts`「入力が正しければ、「確認のメールを送りました。」を示し、メールを送る(FR-139、FR-140、FR-142)」 |
-| FR-141 | SYS-033、ENT-001、AUTH-017、AUTH-019、SCR-023 | `src/modules/account/registration.test.ts`「期限の中のリンクで、会員にし、同意した日時に、申し込んだ日時を入れる(FR-141、FR-212)」 | `tests/integration/member-registration.test.ts`「申し込み、メールのリンクで「登録を完了する」を押すと、会員になり、Supabase の認証で、申し込んだパスワードが使える(FR-139〜FR-141)」 |  |
+| FR-141 | SYS-033、ENT-001、AUTH-017、AUTH-019、SCR-023 | `src/modules/account/registration.test.ts`「期限の中のリンクで、会員にし、同意した日時に、申し込んだ日時を入れる(FR-141、FR-212)」 | `tests/integration/member-registration.test.ts`「申し込み、メールのリンクで「登録を完了する」を押すと、会員になり、Supabase の認証で、申し込んだパスワードが使える(FR-139〜FR-141)」<br>`tests/integration/member-registration.test.ts`「「登録を完了する」を押す前は、サイトにログインできず、押したあとは、ログインでき、ログアウトできる(FR-141、FR-145、AUTH-012)」 |  |
 | FR-142 | SYS-033、AUTH-003、SCR-022 | `src/app/signup/actions.test.ts`「受け付けた応答を返してから、申し込みを処理し、メールを送る(FR-142)」 |  | `tests/e2e/signup.spec.ts`「入力が正しければ、「確認のメールを送りました。」を示し、メールを送る(FR-139、FR-140、FR-142)」 |
 | FR-143 | SYS-033、SYS-040、AUTH-003、AUTH-019、IF-085 |  |  |  |
 | FR-144 | SYS-033、SYS-040、AUTH-003、AUTH-019、IF-086 | `src/modules/account/registration.test.ts`「会員のメールアドレスでは、アカウントを作らず、すでに登録されている知らせを記録する(FR-144)」<br>`src/modules/notification/send.test.ts`「すでに登録されている知らせには、ログインのページへのリンクを入れる」 | `tests/integration/member-registration.test.ts`「会員のメールアドレスで申し込むと、登録の確認のリンクではなく、ログインのページへのリンクのメールが届く(FR-144)」 |  |
-| FR-145 | SYS-033、AUTH-006、AUTH-007、SCR-024、SCR-025 |  |  |  |
+| FR-145 | SYS-033、AUTH-006、AUTH-007、SCR-024、SCR-025 | `src/modules/account/login.test.ts`「会員は、ログインでき、ログインの状態が記録される(FR-145、AUTH-029)」 | `tests/integration/member-registration.test.ts`「「登録を完了する」を押す前は、サイトにログインできず、押したあとは、ログインでき、ログアウトできる(FR-141、FR-145、AUTH-012)」 | `tests/e2e/login.spec.ts`「ログインしていないと、注文の履歴からログインのページへ移り、ログインすると注文の履歴へ戻り、ログアウトできる(FR-145、AUTH-031)」 |
 | FR-146 | SYS-033、AUTH-008、AUTH-011、AUTH-012、SCR-044 |  |  |  |
 | FR-147 | SYS-033、AUTH-007、AUTH-008、AUTH-013、AUTH-022、AUTH-023、SCR-025 |  |  |  |
 | FR-148 | SYS-033、AUTH-007、SCR-033 |  |  |  |
@@ -159,7 +159,7 @@
 | FR-158 | SYS-033、AUTH-009、AUTH-034 |  |  |  |
 | FR-159 | SYS-034、TRN-041、TRN-059、SCR-031 |  |  |  |
 | FR-160 | SYS-034、TRN-041、ENT-005 |  |  |  |
-| FR-161 | SYS-033、TRN-041、TRN-045、ENT-001、AUTH-012、AUTH-031 |  |  |  |
+| FR-161 | SYS-033、TRN-041、TRN-045、ENT-001、AUTH-012、AUTH-031 | `src/modules/account/login.test.ts`「退会した会員は、パスワードの間違いと同じ結果になる(FR-161)」 |  |  |
 | FR-162 | SYS-033、AUTH-034、IF-084 | `src/modules/account/registration.test.ts`「退会した会員のメールアドレスでは、新しい申し込みとして扱う(FR-162)」 |  |  |
 | FR-163 | SYS-035、TRN-045、AUTH-039、SCR-008、SCR-009、SCR-010 |  |  |  |
 | FR-164 | SYS-034、SCR-011、SCR-020 |  |  |  |

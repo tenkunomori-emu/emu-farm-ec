@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 
+import { PasswordInput } from "@/components/password-input";
 import type { RegistrationApplicationError } from "@/modules/account";
 
 import { submitRegistrationApplication } from "./actions";
@@ -12,6 +13,8 @@ import { initialSignupFormState } from "./state";
 // 受け付けたときは、申し込まれたメールアドレスによらず、同じ表示にする(FR-142)。
 // 入力は、状態(useState)で持つ。誤りを返したときに、入れた値を消さないためである
 // (React は、フォームの action が終わると、状態で持たない入力を空に戻す)。
+// 画面のスクリプトが動く前に送られたときは、ページ全体が作り直される。そのときは、入口が返した値を、
+// 最初の値にする(スマートフォンで、読み込みの途中に送られることがあるため)。パスワードは、入れ直してもらう。
 export function SignupForm({
   passwordMinLength,
 }: {
@@ -21,9 +24,15 @@ export function SignupForm({
     submitRegistrationApplication,
     initialSignupFormState,
   );
-  const [email, setEmail] = useState("");
+  const returnedInput =
+    state.status === "invalid" || state.status === "rejected"
+      ? state.input
+      : undefined;
+  const [email, setEmail] = useState(returnedInput?.email ?? "");
   const [password, setPassword] = useState("");
-  const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [agreedToTerms, setAgreedToTerms] = useState(
+    returnedInput?.agreedToTerms ?? false,
+  );
 
   if (state.status === "accepted") {
     return (
@@ -85,10 +94,9 @@ export function SignupForm({
         <label htmlFor="password" className="block font-medium">
           パスワード
         </label>
-        <input
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           autoComplete="new-password"
           required
           value={password}

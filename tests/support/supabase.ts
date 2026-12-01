@@ -46,6 +46,33 @@ export function createTestSupabase(): SupabaseClient<Database> {
   );
 }
 
+// 公開してよい鍵と、利用者のアクセストークンのクライアント。サーバーの処理(src/lib/supabase/user.ts)と同じ立場で呼ぶ。
+export function createTestUserClient(
+  accessToken: string,
+): SupabaseClient<Database> {
+  return createClient<Database>(
+    requireLocalUrl("SUPABASE_URL"),
+    requireEnv("SUPABASE_PUBLISHABLE_KEY"),
+    { accessToken: async () => accessToken },
+  );
+}
+
+// Supabase Auth のアカウントの、ログインの状態の数を数える。Supabase Auth の操作では読めないため、データベースに直接接続して読む。
+export async function countAuthSessions(authUserId: string): Promise<number> {
+  const sql = postgres(requireLocalUrl("TEST_DATABASE_URL"), {
+    max: 1,
+    onnotice: () => {},
+  });
+  try {
+    const [row] = await sql<{ count: number }[]>`
+      select count(*)::integer as count from auth.sessions where user_id = ${authUserId}
+    `;
+    return row.count;
+  } finally {
+    await sql.end();
+  }
+}
+
 // ローカルの Supabase の記録を、すべて消す。
 // すべての記録を扱う処理(定期実行の処理の入口など)のテスト(*.serial.test.ts)が、テストごとに呼ぶ(TST-023)。
 // シークレットキーには、記録を消す権限がない表がある。テストのために権限を足さず、データベースに直接接続して消す。

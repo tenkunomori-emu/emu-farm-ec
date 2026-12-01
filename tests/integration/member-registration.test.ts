@@ -3,6 +3,12 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import {
+  currentMemberId,
+  logIn,
+  type LoginDeps,
+  logOut,
+} from "@/modules/account/login";
+import {
   applyForRegistration,
   confirmRegistration,
   type RegistrationDeps,
@@ -19,7 +25,7 @@ import {
   fakeMailSender,
   testSiteUrl,
 } from "../support/notification";
-import { createTestSupabase } from "../support/supabase";
+import { createTestSupabase, createTestUserClient } from "../support/supabase";
 
 // 会員の登録の申し込みから、メールのリンクで会員になるまでを、「会員とログイン」と「知らせ」をつないで確かめる(基本設計書の TST-002)。
 // データベースは、ローカルの Supabase を使い、メール送信サービスだけを置き換える(TST-013、TST-015)。
@@ -74,6 +80,13 @@ async function canSignIn(email: string, pw: string): Promise<boolean> {
   return error === null;
 }
 
+// サイトのログイン(ログインの状態の記録まで)の道具。Supabase の認証のクライアントは、求めごとに作る(src/lib/supabase/auth.ts と同じ)。
+const loginDeps: LoginDeps = {
+  createAuthClient: () => createTestSupabase(),
+  db,
+  createUserClient: createTestUserClient,
+};
+
 async function findMemberKind(email: string): Promise<string | null> {
   const { data, error } = await db.rpc("account_find_registration_target", {
     p_email: email,
@@ -111,6 +124,33 @@ describe("会員の登録", () => {
     expect(await findMemberKind(email)).toBe("pending");
     expect(await confirmRegistration({ db }, secondToken)).toBe("confirmed");
     expect(await findMemberKind(email)).toBe("member");
+  });
+
+  it("「登録を完了する」を押す前は、サイトにログインできず、押したあとは、ログインでき、ログアウトできる(FR-141、FR-145、AUTH-012)", async () => {
+    const email = uniqueEmail();
+    const token = confirmationToken((await applyAndReceiveMail(email)).text);
+
+    // リンクを開く前(確認を待っている申し込み)は、パスワードが正しくても、パスワードの間違いと同じ結果になる。
+    expect(await logIn(loginDeps, { email, password })).toEqual({
+      status: "failed",
+    });
+
+    expect(await confirmRegistration({ db }, token)).toBe("confirmed");
+
+    const result = await logIn(loginDeps, { email, password });
+    if (result.status !== "logged_in") {
+      throw new Error(`ログインできなかった: ${result.status}`);
+    }
+    const memberId = await currentMemberId(
+      loginDeps,
+      result.tokens.accessToken,
+    );
+    expect(memberId).not.toBeNull();
+
+    await logOut(loginDeps, result.tokens.accessToken);
+    expect(
+      await currentMemberId(loginDeps, result.tokens.accessToken),
+    ).toBeNull();
   });
 
   it("会員のメールアドレスで申し込むと、登録の確認のリンクではなく、ログインのページへのリンクのメールが届く(FR-144)", async () => {

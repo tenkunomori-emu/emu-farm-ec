@@ -16,6 +16,8 @@ if (process.env.NEXT_PUBLIC_VERCEL_ENV) {
     protect: [
       // 会員の登録の申し込み(SCR-022。src/app/signup/actions.ts)
       { path: "/signup", method: "POST" },
+      // ログイン(SCR-024。src/app/login/actions.ts)
+      { path: "/login", method: "POST" },
     ],
   });
 }
