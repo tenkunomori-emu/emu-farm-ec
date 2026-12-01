@@ -19,7 +19,7 @@ import {
 import type { AdminLoginFormState } from "./state";
 
 // 管理者のログイン(SCR-044)の入口(基本設計書の SYS-050)。入力を確かめ、モジュールを呼ぶだけにする。
-// 決まりは、会員のログインの入口(src/app/login/actions.ts)と同じで、違うのは次の3つである。
+// 決まりは、会員のログインの入口(src/app/(shop)/login/actions.ts)と同じで、違うのは次の3つである。
 // - モジュールを、管理者の入口(entrance を admin)として呼ぶ。会員のアカウントは、パスワードの間違いと同じ結果になる(AUTH-011、AUTH-012)。
 // - パスワードを確かめたあとは、ログインの途中である(AUTH-023)。移る先は、2段階認証の確認(SCR-025)だけで、戻るページは受け取らない。
 // - 再設定のあとの印の Cookie は、パスを管理者の入口にして渡している(src/app/password-reset/confirm/actions.ts)。

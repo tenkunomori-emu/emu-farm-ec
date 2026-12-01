@@ -8,7 +8,7 @@ import { PasswordInput } from "@/components/password-input";
 import { submitAdminLogin } from "./actions";
 import { type AdminLoginFormState, initialAdminLoginFormState } from "./state";
 
-// 管理者のログインのフォーム(SCR-044)。作りは、会員のログインのフォーム(src/app/login/login-form.tsx)と同じである。
+// 管理者のログインのフォーム(SCR-044)。作りは、会員のログインのフォーム(src/app/(shop)/login/login-form.tsx)と同じである。
 // 会員の登録へのリンクは置かない(管理者は、会員の登録をしない)。
 // 入力欄の ID には、フォームごとの接頭辞を付ける。Next.js は、前に開いたページを見えない状態で残すため、
 // ページをまたいで ID が重なると、ラベルが見えないページの入力欄を指すためである。

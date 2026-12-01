@@ -14,9 +14,9 @@ import { initBotId } from "botid/client/core";
 if (process.env.NEXT_PUBLIC_VERCEL_ENV) {
   initBotId({
     protect: [
-      // 会員の登録の申し込み(SCR-022。src/app/signup/actions.ts)
+      // 会員の登録の申し込み(SCR-022。src/app/(shop)/signup/actions.ts)
       { path: "/signup", method: "POST" },
-      // ログイン(SCR-024。src/app/login/actions.ts)
+      // ログイン(SCR-024。src/app/(shop)/login/actions.ts)
       { path: "/login", method: "POST" },
       // 管理者のログイン(SCR-044。src/app/admin/login/actions.ts)
       { path: "/admin/login", method: "POST" },
