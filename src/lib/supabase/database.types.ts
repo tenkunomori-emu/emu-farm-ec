@@ -125,7 +125,7 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "account_finish_password_reset":
-{ Args: { "p_email_key": string,"p_marker_hash": string }; Returns: undefined
+{ Args: { "p_auth_user_id": string,"p_email_key": string,"p_marker_hash": string }; Returns: undefined
                            },
 "account_list_expired_applications":
 { Args: { "p_limit": number }; Returns: string[]

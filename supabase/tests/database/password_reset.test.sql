@@ -1,7 +1,7 @@
 -- パスワードの再設定と、ログインの制限(Issue #233)の表と関数を確かめる。
 -- 期限は、記録した日時を過去にして確かめる(TST-025)。
 begin;
-select plan(40);
+select plan(42);
 
 -- 表と関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -28,7 +28,7 @@ from unnest(array[
   'public.account_record_password_reset(uuid, uuid, bytea, timestamptz, uuid)',
   'public.account_check_password_reset_link(bytea)',
   'public.account_claim_password_reset(bytea)',
-  'public.account_finish_password_reset(bytea, bytea)',
+  'public.account_finish_password_reset(uuid, bytea, bytea)',
   'public.account_delete_idle_login_throttles(integer)'
 ]) as f;
 
@@ -181,6 +181,25 @@ select is(
   '一度使ったリンクを確かめると、used'
 );
 
+-- リンクを使ったあと、パスワードを変えるまでの間に、前のパスワードでログインされても、再設定を終えると終わらせる(FR-246)。
+insert into public.login_sessions (session_id, auth_user_id) values
+  ('10000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a1');
+insert into auth.sessions (id, user_id) values
+  ('10000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a1');
+do $$ begin perform public.account_finish_password_reset('00000000-0000-0000-0000-0000000000a1', '\x04', '\xee'); end $$;
+select is(
+  (select count(*)::integer from public.login_sessions where auth_user_id = '00000000-0000-0000-0000-0000000000a1')
+    + (select count(*)::integer from auth.sessions where user_id = '00000000-0000-0000-0000-0000000000a1'),
+  0,
+  '再設定を終えると、リンクを使ったあとにできたログインの状態も終わらせる'
+);
+select is(
+  (select array_agg(session_id) from public.login_sessions),
+  array['10000000-0000-0000-0000-0000000000b1']::uuid[],
+  'ほかの人のログインの状態は、残る'
+);
+delete from public.login_throttles where email_key = '\x04';
+
 -- リンクを出したあとに退会した会員は、再設定できない。
 do $$ begin perform public.account_record_password_reset(
   '00000000-0000-0000-0000-0000000000a1', '20000000-0000-0000-0000-0000000000a3',
@@ -249,7 +268,7 @@ select is(
 
 -- 再設定のあとの印(AUTH-027)。
 do $$ begin perform public.account_record_login_failure('\x03') from generate_series(1, 10); end $$;
-do $$ begin perform public.account_finish_password_reset('\x03', '\xee'); end $$;
+do $$ begin perform public.account_finish_password_reset('00000000-0000-0000-0000-0000000000a1', '\x03', '\xee'); end $$;
 select is(
   (select password_failures from public.login_throttles where email_key = '\x03'),
   0,

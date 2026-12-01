@@ -119,8 +119,10 @@ export type PasswordResetResult =
 // 新しいパスワードを決めたときに呼ぶ(SCR-027)。パスワードの長さは、入口が確かめてから渡す(checkPassword)。
 // 1. リンクを使ったことにし、その人のログインの状態を、すべて終わらせる(FR-150、FR-246、AUTH-031)。
 // 2. パスワードを、Supabase の認証の管理用の操作で変える(AUTH-020)。
-// 3. ログインの制限の数を0に戻し、印を記録する(AUTH-027)。
-// 2が失敗したときは、リンクは使ったままになる。本人は、もう一度申し込む。ログインの状態は終わっているため、安全な側に倒れる。
+// 3. その人のログインの状態を、もう一度すべて終わらせ、ログインの制限の数を0に戻し、印を記録する(FR-246、AUTH-027)。
+//    1と2の間は前のパスワードが使えるため、その間にできたログインの状態も、ここで終わらせる。
+// 2が失敗したときは、パスワードは変わらず、リンクは使ったままになる。本人は、もう一度申し込む。
+// 3が失敗したときは、例外を投げる。パスワードは変わっているが、1と2の間のログインの状態が残ることがあるため、成功とはしない。
 // パスワードは、データベースにも、ログにも残さない(AUTH-020)。
 export async function resetPassword(
   deps: PasswordResetDeps,
@@ -165,6 +167,7 @@ export async function resetPassword(
   const { error: finishError } = await deps.db.rpc(
     "account_finish_password_reset",
     {
+      p_auth_user_id: claim.auth_user_id,
       p_email_key: toByteaHex(
         loginThrottleKey(deps.linkTokenSecret, claim.email.toLowerCase()),
       ),
@@ -172,11 +175,7 @@ export async function resetPassword(
     },
   );
   if (finishError) {
-    // パスワードは変わっている。数を0に戻せなかったときも、本人は、制限が解ければ新しいパスワードでログインできる。
-    console.error(
-      "再設定のあとの、ログインの制限の記録に失敗した",
-      finishError,
-    );
+    throw finishError;
   }
   return { status: "reset", marker };
 }

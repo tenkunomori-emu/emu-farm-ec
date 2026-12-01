@@ -247,14 +247,24 @@ $$;
 
 grant execute on function public.account_claim_password_reset(bytea) to service_role;
 
--- 再設定を終えたら、数を0に戻し、再設定を終えたブラウザの印を記録する(AUTH-027)。
--- パスワードを変えたあとに呼ぶ。
-create function public.account_finish_password_reset(p_email_key bytea, p_marker_hash bytea)
+-- 再設定を終えたら、その人のログインの状態を、もう一度すべて終わらせ(FR-246、AUTH-031)、
+-- 数を0に戻し、再設定を終えたブラウザの印を記録する(AUTH-027)。パスワードを変えたあとに呼ぶ。
+-- リンクを使ったあと、パスワードを変えるまでの間は、前のパスワードが使える。その間に、前のパスワードでログインされたときも、
+-- そのログインの状態を残さないためである。
+-- Supabase の認証のログインの状態(auth.sessions)を消すため、定義した者(postgres)の権限で動かす。
+create function public.account_finish_password_reset(
+  p_auth_user_id uuid,
+  p_email_key bytea,
+  p_marker_hash bytea
+)
 returns void
 language sql
-security invoker
+security definer
 set search_path = ''
 as $$
+  delete from public.login_sessions where auth_user_id = p_auth_user_id;
+  delete from auth.sessions where user_id = p_auth_user_id;
+
   insert into public.login_throttles (email_key, reset_marker_hash, reset_marker_issued_at)
   values (p_email_key, p_marker_hash, now())
   on conflict (email_key) do update
@@ -264,7 +274,7 @@ as $$
       reset_marker_issued_at = excluded.reset_marker_issued_at;
 $$;
 
-grant execute on function public.account_finish_password_reset(bytea, bytea) to service_role;
+grant execute on function public.account_finish_password_reset(uuid, bytea, bytea) to service_role;
 
 -- 役目を終えたログインの制限の記録を消す(AUTH-026、OPS-039)。消した数を返す。
 -- 消すのは、数が0(最後の間違いから30分たったものを含む)で、使える印のない記録である。
