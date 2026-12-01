@@ -33,6 +33,20 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"login_throttles": {
+                  Row: {
+                    "email_key": string,"last_password_failure_at": string | null,"password_failures": number,"reset_marker_hash": string | null,"reset_marker_issued_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "email_key": string,"last_password_failure_at"?: string | null,"password_failures"?: number,"reset_marker_hash"?: string | null,"reset_marker_issued_at"?: string | null
+                  }
+                  Update: {
+                    "email_key"?: string,"last_password_failure_at"?: string | null,"password_failures"?: number,"reset_marker_hash"?: string | null,"reset_marker_issued_at"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"members": {
                   Row: {
                     "auth_user_id": string | null,"created_at": string,"id": string,"terms_agreed_at": string,"withdrawn_at": string | null
@@ -79,11 +93,25 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "account_confirm_registration":
+            "account_check_password_reset_link":
+{ Args: { "p_token_hash": string }; Returns: string
+                           },
+"account_claim_password_reset":
+{ Args: { "p_token_hash": string }; Returns: Database["public"]['CompositeTypes']["account_password_reset_claim"]
+                          SetofOptions: {
+        from: "*"
+        to: "account_password_reset_claim"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"account_confirm_registration":
 { Args: { "p_token_hash": string }; Returns: string
                            },
 "account_current_member_id":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"account_delete_idle_login_throttles":
+{ Args: { "p_limit": number }; Returns: number
                            },
 "account_end_current_login":
 { Args: Record<PropertyKey, never>; Returns: undefined
@@ -96,11 +124,26 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"account_finish_password_reset":
+{ Args: { "p_email_key": string,"p_marker_hash": string }; Returns: undefined
+                           },
 "account_list_expired_applications":
 { Args: { "p_limit": number }; Returns: string[]
                            },
+"account_login_allowed":
+{ Args: { "p_email_key": string,"p_marker_hash": string }; Returns: boolean
+                           },
 "account_record_login":
 { Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
+                           },
+"account_record_login_failure":
+{ Args: { "p_email_key": string }; Returns: undefined
+                           },
+"account_record_login_success":
+{ Args: { "p_email_key": string }; Returns: undefined
+                           },
+"account_record_password_reset":
+{ Args: { "p_auth_user_id": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: boolean
                            },
 "account_record_registration":
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: undefined
@@ -133,7 +176,9 @@ isOneToOne: false
             [_ in never]: never
           }
           CompositeTypes: {
-            "account_registration_target": {
+            "account_password_reset_claim": {
+                        "status": string | null,"auth_user_id": string | null,"email": string | null
+                      },"account_registration_target": {
                         "kind": string | null,"auth_user_id": string | null,"member_id": string | null
                       }
           }
