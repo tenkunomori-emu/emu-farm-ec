@@ -4,6 +4,7 @@ import type { NotificationRecord, NotificationStore } from "./store";
 import {
   alreadyRegisteredMail,
   type Mail,
+  passwordResetMail,
   registrationConfirmationMail,
 } from "./templates";
 
@@ -23,6 +24,9 @@ export type RecipientReader = {
     linkId: string,
   ): Promise<{ to: string; confirmUrl: string } | null>;
   getMemberRecipient(memberId: string): Promise<{ to: string } | null>;
+  getPasswordResetRecipient(
+    linkId: string,
+  ): Promise<{ to: string; resetUrl: string } | null>;
 };
 
 export type NotificationDeps = {
@@ -166,6 +170,12 @@ async function compose(
         recipient &&
         registrationConfirmationMail(recipient.to, recipient.confirmUrl)
       );
+    }
+    case "password_reset": {
+      const recipient = await deps.recipients.getPasswordResetRecipient(
+        requireRecipient(notification.recipient_link_id, notification),
+      );
+      return recipient && passwordResetMail(recipient.to, recipient.resetUrl);
     }
     case "already_registered": {
       const recipient = await deps.recipients.getMemberRecipient(

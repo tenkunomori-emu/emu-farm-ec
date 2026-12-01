@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import {
   getMemberRecipient,
+  getPasswordResetRecipient,
   getRegistrationConfirmationRecipient,
 } from "@/modules/account/notification-recipients";
 import type { MailSender } from "@/modules/notification/mail-sender";
@@ -62,6 +63,8 @@ export function createTestNotificationDeps(
       getRegistrationConfirmationRecipient: (linkId) =>
         getRegistrationConfirmationRecipient(readDeps, linkId),
       getMemberRecipient: (memberId) => getMemberRecipient(readDeps, memberId),
+      getPasswordResetRecipient: (linkId) =>
+        getPasswordResetRecipient(readDeps, linkId),
     },
     recipientPolicy: {
       appEnv: "development",

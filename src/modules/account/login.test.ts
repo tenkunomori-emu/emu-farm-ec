@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import { uniqueEmail } from "../../../tests/support/account-fixtures";
+import {
+  testLinkTokenSecret,
+  uniqueEmail,
+} from "../../../tests/support/account-fixtures";
 import {
   countAuthSessions,
   createTestSupabase,
@@ -32,6 +35,7 @@ const deps: LoginDeps = {
   createAuthClient: () => createTestSupabase(),
   db,
   createUserClient: createTestUserClient,
+  linkTokenSecret: testLinkTokenSecret,
 };
 
 // パスワードの分かるアカウントを作る。

@@ -1,7 +1,8 @@
 import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 import {
   deleteExpiredApplications,
-  deleteFinishedRegistrationLinks,
+  deleteFinishedLinks,
+  deleteIdleLoginThrottles,
 } from "@/modules/account";
 
 // 1時間ごとの定期実行の処理の入口(基本設計書の OPS-030)。だれのリクエストかを確かめ、モジュールを呼ぶだけにする(SYS-050)。
@@ -36,11 +37,22 @@ export async function GET(request: Request): Promise<Response> {
     ok = false;
   }
 
-  // 役目を終えた登録の確認のリンクを消す(OPS-039、AUTH-018)。
+  // 役目を終えた登録の確認とパスワードの再設定のリンクを消す(OPS-039、AUTH-018)。
   try {
-    await deleteFinishedRegistrationLinks();
+    await deleteFinishedLinks();
   } catch (error) {
-    console.error("1時間ごとの処理に失敗した: 登録の確認のリンクの削除", error);
+    console.error("1時間ごとの処理に失敗した: 期限のあるリンクの削除", error);
+    ok = false;
+  }
+
+  // 役目を終えたログインの制限の記録を消す(OPS-039、AUTH-026)。
+  try {
+    await deleteIdleLoginThrottles();
+  } catch (error) {
+    console.error(
+      "1時間ごとの処理に失敗した: ログインの制限の記録の削除",
+      error,
+    );
     ok = false;
   }
 

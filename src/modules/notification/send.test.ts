@@ -244,6 +244,7 @@ describe("sendNotification", () => {
         throw new Error("データベースに接続できない");
       },
       getMemberRecipient: async () => null,
+      getPasswordResetRecipient: async () => null,
     };
 
     expect(await sendNotification(deps, application.notificationId)).toBe(

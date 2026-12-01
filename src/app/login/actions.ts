@@ -11,6 +11,7 @@ import {
   logIn,
   logOut,
   normalizeEmail,
+  RESET_MARKER_COOKIE,
   safeNextPath,
 } from "@/modules/account";
 
@@ -41,17 +42,24 @@ export async function submitLogin(
 
   const requestHeaders = await headers();
   const clientIp = clientIpFrom(requestHeaders);
-  const result = await logIn({ email, password }, clientIp);
+  const cookieStore = await cookies();
+  // パスワードの再設定を終えたブラウザの印(AUTH-027)。あれば、ログインの制限の間も受け付ける。
+  const resetMarker = cookieStore.get(RESET_MARKER_COOKIE)?.value ?? null;
+  const result = await logIn({ email, password, resetMarker }, clientIp);
   if (result.status !== "logged_in") {
     return { status: result.status, email: enteredEmail };
   }
 
-  const cookieStore = await cookies();
   // この画面で前にログインしていたときは、そのログインの状態を終わらせてから、置き換える。
   // 終わらせないと、Cookie から消えたログインの状態の記録が、期限なく残るためである(AUTH-033)。
   const previousAccessToken = cookieStore.get(LOGIN_COOKIE.accessToken)?.value;
   if (previousAccessToken) {
     await logOut(previousAccessToken, clientIp);
+  }
+
+  // 印は、ログインに1回成功すると使えなくなる(AUTH-027)。
+  if (resetMarker !== null) {
+    cookieStore.delete({ name: RESET_MARKER_COOKIE, path: "/login" });
   }
 
   const options = currentLoginCookieOptions();

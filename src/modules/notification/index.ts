@@ -4,6 +4,7 @@ import { requireEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   getMemberRecipient,
+  getPasswordResetRecipient,
   getRegistrationConfirmationRecipient,
 } from "@/modules/account";
 
@@ -23,7 +24,11 @@ function createDeps(): send.NotificationDeps {
       requireEnv("RESEND_API_KEY"),
       requireEnv("MAIL_FROM"),
     ),
-    recipients: { getRegistrationConfirmationRecipient, getMemberRecipient },
+    recipients: {
+      getRegistrationConfirmationRecipient,
+      getMemberRecipient,
+      getPasswordResetRecipient,
+    },
     recipientPolicy: {
       appEnv: process.env.APP_ENV,
       allowedRecipients: parseAllowedRecipients(

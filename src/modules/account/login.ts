@@ -3,6 +3,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { sessionIdOf } from "./login-cookie";
+import {
+  hashResetMarker,
+  isResetMarker,
+  loginThrottleKey,
+  toByteaHex,
+} from "./login-throttle";
 
 // ログイン、ログインの状態の更新、求めのたびの確かめ、ログアウト(FR-145、FR-161。基本設計書の AUTH-029〜AUTH-031)。
 // Supabase の認証は、秘密の鍵で、利用者の IP アドレスを付けて呼ぶ(AUTH-001)。
@@ -17,28 +23,59 @@ export type LoginDeps = {
   db: Db;
   // その人のアクセストークンで、データベースを呼ぶクライアントを作る(src/lib/supabase/user.ts)。
   createUserClient: (accessToken: string) => Db;
+  // ログインの制限の記録の鍵を作る秘密の値(login-throttle.ts)。
+  linkTokenSecret: string;
 };
 
 export type LoginTokens = { accessToken: string; refreshToken: string };
 
-export type LoginInput = { email: string; password: string };
+// resetMarker は、パスワードの再設定を終えたブラウザが持つ印である(AUTH-027)。ないときは、null。
+export type LoginInput = {
+  email: string;
+  password: string;
+  resetMarker?: string | null;
+};
 
 // failed: メールアドレスかパスワードが違う。または、ログインを受け付けないアカウントである。
 // 画面には、どちらも同じ表示を出す(AUTH-012)。
 // rate_limited: Supabase の認証が、同じ送り元からの続けてのログインを止めた。
+// locked: そのメールアドレスで、パスワードの間違いが続いたため、ログインを止めている(AUTH-026)。
+// アカウントがないメールアドレスでも同じに止めるため、登録されているかは分からない。
 export type LoginResult =
   | { status: "logged_in"; tokens: LoginTokens }
   | { status: "failed" }
-  | { status: "rate_limited" };
+  | { status: "rate_limited" }
+  | { status: "locked" };
 
 // メールアドレスとパスワードでログインする(FR-145、AUTH-006)。
 // パスワードを確かめたあと、会員を指していて、退会していないアカウントのときだけ、ログインの状態を記録する(AUTH-029)。
 // 確認を待っている申し込み、退会した会員、会員を指していないアカウントは、Supabase の認証のログインの状態も終わらせ、
 // パスワードの間違いと同じ結果を返す(AUTH-011、AUTH-012、AUTH-019、FR-161)。
+// パスワードの間違いは、入れられたメールアドレスごとに数え、10回続いたら、30分止める(AUTH-026)。
+// 再設定を終えたブラウザの印があれば、止めている間も受け付ける(AUTH-027)。メールアドレスは、正規化してから渡す。
 export async function logIn(
   deps: LoginDeps,
   input: LoginInput,
 ): Promise<LoginResult> {
+  const emailKey = toByteaHex(
+    loginThrottleKey(deps.linkTokenSecret, input.email),
+  );
+  const { data: allowed, error: allowedError } = await deps.db.rpc(
+    "account_login_allowed",
+    {
+      p_email_key: emailKey,
+      p_marker_hash: isResetMarker(input.resetMarker)
+        ? toByteaHex(hashResetMarker(input.resetMarker))
+        : undefined,
+    },
+  );
+  if (allowedError) {
+    throw allowedError;
+  }
+  if (!allowed) {
+    return { status: "locked" };
+  }
+
   const auth = deps.createAuthClient();
   const { data, error } = await auth.auth.signInWithPassword({
     email: input.email,
@@ -50,6 +87,13 @@ export async function logIn(
     }
     // 400: メールアドレスかパスワードが違う(invalid_credentials)。
     if (error.status === 400) {
+      const { error: failureError } = await deps.db.rpc(
+        "account_record_login_failure",
+        { p_email_key: emailKey },
+      );
+      if (failureError) {
+        throw failureError;
+      }
       return { status: "failed" };
     }
     throw error;
@@ -76,6 +120,16 @@ export async function logIn(
       throw recordError;
     }
     return { status: "failed" };
+  }
+
+  // 数を0に戻し、再設定のあとの印を使えなくする(AUTH-026、AUTH-027)。
+  // 戻せなくても、ログインは成り立つ。次の間違いから、30分たっていれば1回目として数える。
+  const { error: successError } = await deps.db.rpc(
+    "account_record_login_success",
+    { p_email_key: emailKey },
+  );
+  if (successError) {
+    console.error("ログインの制限の記録を戻せなかった", successError);
   }
 
   return {
