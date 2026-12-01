@@ -20,6 +20,9 @@ vi.mock("next/headers", () => ({
     set: (name: string, value: string, options: unknown) => {
       mocks.cookies.set(name, { value, options });
     },
+    delete: ({ name }: { name: string }) => {
+      mocks.cookies.delete(name);
+    },
   }),
   headers: async () => new Headers({ "x-forwarded-for": mocks.forwardedFor }),
 }));
@@ -38,8 +41,12 @@ vi.mock("@/modules/account", async () => {
   const registration = await vi.importActual<
     typeof import("@/modules/account/registration")
   >("@/modules/account/registration");
+  const throttle = await vi.importActual<
+    typeof import("@/modules/account/login-throttle")
+  >("@/modules/account/login-throttle");
   return {
     LOGIN_COOKIE: cookie.LOGIN_COOKIE,
+    RESET_MARKER_COOKIE: throttle.RESET_MARKER_COOKIE,
     safeNextPath: cookie.safeNextPath,
     normalizeEmail: registration.normalizeEmail,
     currentLoginCookieOptions: () =>
@@ -93,7 +100,7 @@ describe("submitLogin", () => {
     expect(mocks.logIn).not.toHaveBeenCalled();
   });
 
-  it.each(["failed", "rate_limited"] as const)(
+  it.each(["failed", "rate_limited", "locked"] as const)(
     "ログインできなかったとき(%s)は、Cookie を置かず、入れられたメールアドレスを返す",
     async (status) => {
       mocks.logIn.mockResolvedValue({ status });
@@ -123,7 +130,7 @@ describe("submitLogin", () => {
     ).rejects.toThrow("redirect:/account/orders?page=2");
 
     expect(mocks.logIn).toHaveBeenCalledWith(
-      { email: "user@example.com", password: "password" },
+      { email: "user@example.com", password: "password", resetMarker: null },
       "203.0.113.7",
     );
     const options = {
@@ -138,6 +145,31 @@ describe("submitLogin", () => {
       login_refresh_token: { value: "new-refresh", options },
     });
     expect(mocks.logOut).not.toHaveBeenCalled();
+  });
+
+  it("再設定のあとの印があれば渡し、ログインできたら印の Cookie を消す(AUTH-027)", async () => {
+    mocks.cookies.set("password_reset_marker", {
+      value: "marker",
+      options: {},
+    });
+    mocks.logIn.mockResolvedValue({ status: "logged_in", tokens });
+
+    await expect(
+      submitLogin(
+        initialLoginFormState,
+        form({ email: "user@example.com", password: "password" }),
+      ),
+    ).rejects.toThrow("redirect:/account/orders");
+
+    expect(mocks.logIn).toHaveBeenCalledWith(
+      {
+        email: "user@example.com",
+        password: "password",
+        resetMarker: "marker",
+      },
+      "203.0.113.7",
+    );
+    expect(mocks.cookies.has("password_reset_marker")).toBe(false);
   });
 
   it("ほかのサイトへ移る戻り先は、受け付けず、注文の履歴へ移る", async () => {

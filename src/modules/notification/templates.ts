@@ -27,6 +27,25 @@ export function registrationConfirmationMail(
   };
 }
 
+// パスワードの再設定(IF-087)。
+export function passwordResetMail(to: string, resetUrl: string): Mail {
+  return {
+    to,
+    subject: `【${siteName}】パスワードの再設定`,
+    text: [
+      `${siteName}のパスワードの再設定のお申し込みを受け付けました。`,
+      "",
+      "次のリンクを開き、表示されたページで新しいパスワードを決めてください。",
+      "リンクの期限は、お申し込みから1時間です。リンクは一度だけ使えます。",
+      "",
+      resetUrl,
+      "",
+      "期限を過ぎたときは、ログインのページから、もう一度お申し込みください。",
+      "このメールに心当たりがない場合は、何もせずに削除してください。パスワードは変わりません。",
+    ].join("\n"),
+  };
+}
+
 // すでに登録されている知らせ(IF-086)。
 export function alreadyRegisteredMail(to: string, loginUrl: string): Mail {
   return {

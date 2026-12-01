@@ -46,8 +46,8 @@ grant select, insert, update, delete on public.login_throttles to service_role;
 
 -- ログインを受け付けるかを決める(AUTH-026、AUTH-027)。パスワードを確かめる前に呼ぶ。
 -- 受け付けないのは、10回続けて間違え、最後の間違いから30分たっていないときである。
--- ただし、再設定を終えたブラウザの印が合い、出してから1時間たっていなければ、受け付ける。
-create function public.account_login_allowed(p_email_key bytea, p_marker_hash bytea)
+-- ただし、再設定を終えたブラウザの印が合い、出してから1時間たっていなければ、受け付ける。印のないブラウザは、p_marker_hash を省く。
+create function public.account_login_allowed(p_email_key bytea, p_marker_hash bytea default null)
 returns boolean
 language sql
 stable

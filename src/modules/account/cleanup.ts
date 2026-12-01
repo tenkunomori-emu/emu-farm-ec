@@ -51,16 +51,16 @@ export async function deleteExpiredApplications(
   return result;
 }
 
-// 役目を終えた登録の確認のリンク(使われた、使えなくした、期限を過ぎた)を消す(AUTH-018)。
+// 役目を終えた登録の確認とパスワードの再設定のリンク(使われた、使えなくした、期限を過ぎた)を消す(AUTH-018)。
 // リンクを宛先にした知らせも、一緒に消える。消した数を返す。
-export async function deleteFinishedRegistrationLinks(
+export async function deleteFinishedLinks(
   deps: CleanupDeps,
   limit: number = CLEANUP_LIMIT,
 ): Promise<number> {
   const { data: links, error } = await deps.db
     .from("expiring_links")
     .select("id")
-    .eq("purpose", "registration_confirmation")
+    .in("purpose", ["registration_confirmation", "password_reset"])
     .or(
       `used_at.not.is.null,revoked_at.not.is.null,expires_at.lte.${deps.now().toISOString()}`,
     )
@@ -84,4 +84,19 @@ export async function deleteFinishedRegistrationLinks(
     throw deleteError;
   }
   return links.length;
+}
+
+// 役目を終えたログインの制限の記録(数が0で、使える印がない)を消す(AUTH-026、OPS-039)。消した数を返す。
+export async function deleteIdleLoginThrottles(
+  deps: CleanupDeps,
+  limit: number = CLEANUP_LIMIT,
+): Promise<number> {
+  const { data, error } = await deps.db.rpc(
+    "account_delete_idle_login_throttles",
+    { p_limit: limit },
+  );
+  if (error) {
+    throw error;
+  }
+  return data;
 }

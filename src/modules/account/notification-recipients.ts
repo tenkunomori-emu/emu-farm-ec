@@ -27,11 +27,56 @@ export async function getRegistrationConfirmationRecipient(
   deps: AccountReadDeps,
   linkId: string,
 ): Promise<RegistrationConfirmationRecipient | null> {
+  const recipient = await getLinkRecipient(
+    deps,
+    linkId,
+    "registration_confirmation",
+    "/signup/confirm",
+  );
+  return recipient && { to: recipient.to, confirmUrl: recipient.url };
+}
+
+export type PasswordResetRecipient = { to: string; resetUrl: string };
+
+// パスワードの再設定のメール(IF-087)の宛先と、新しいパスワードを決める(SCR-027)ページのリンク。
+// リンクが使えないときと、退会した会員のときは、null を返す(IF-106)。
+export async function getPasswordResetRecipient(
+  deps: AccountReadDeps,
+  linkId: string,
+): Promise<PasswordResetRecipient | null> {
+  const recipient = await getLinkRecipient(
+    deps,
+    linkId,
+    "password_reset",
+    "/password-reset/confirm",
+  );
+  if (!recipient) {
+    return null;
+  }
+  const { data: member, error } = await deps.db
+    .from("members")
+    .select("id")
+    .eq("auth_user_id", recipient.authUserId)
+    .is("withdrawn_at", null)
+    .maybeSingle();
+  if (error) {
+    throw error;
+  }
+  return member ? { to: recipient.to, resetUrl: recipient.url } : null;
+}
+
+// 使えるリンクの宛先と、リンクの URL。リンクは、必ずアカウントを指す(表の決まり expiring_links_target_check)。
+async function getLinkRecipient(
+  deps: AccountReadDeps,
+  linkId: string,
+  purpose: "registration_confirmation" | "password_reset",
+  path: string,
+): Promise<{ to: string; url: string; authUserId: string } | null> {
   const { data: link, error } = await deps.db
     .from("expiring_links")
     .select("id, auth_user_id")
     .eq("id", linkId)
-    .eq("purpose", "registration_confirmation")
+    .eq("purpose", purpose)
     .is("used_at", null)
     .is("revoked_at", null)
     .gt("expires_at", deps.now().toISOString())
@@ -39,7 +84,6 @@ export async function getRegistrationConfirmationRecipient(
   if (error) {
     throw error;
   }
-  // 登録の確認のリンクは、必ず申し込みのアカウントを指す(表の決まり expiring_links_target_check)。
   if (!link?.auth_user_id) {
     return null;
   }
@@ -49,12 +93,9 @@ export async function getRegistrationConfirmationRecipient(
     return null;
   }
 
-  const confirmUrl = new URL("/signup/confirm", deps.siteUrl);
-  confirmUrl.searchParams.set(
-    "token",
-    createLinkToken(deps.linkTokenSecret, link.id),
-  );
-  return { to, confirmUrl: confirmUrl.toString() };
+  const url = new URL(path, deps.siteUrl);
+  url.searchParams.set("token", createLinkToken(deps.linkTokenSecret, link.id));
+  return { to, url: url.toString(), authUserId: link.auth_user_id };
 }
 
 // 会員への知らせの宛先。退会した会員には、送らない。

@@ -7,6 +7,7 @@ import type { Database } from "@/lib/supabase/database.types";
 const notificationKinds = [
   "registration_confirmation",
   "already_registered",
+  "password_reset",
 ] as const;
 
 export type NotificationKind = (typeof notificationKinds)[number];

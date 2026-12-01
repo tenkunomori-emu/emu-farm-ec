@@ -85,6 +85,7 @@ const loginDeps: LoginDeps = {
   createAuthClient: () => createTestSupabase(),
   db,
   createUserClient: createTestUserClient,
+  linkTokenSecret: testLinkTokenSecret,
 };
 
 async function findMemberKind(email: string): Promise<string | null> {

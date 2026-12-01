@@ -13,10 +13,7 @@ import {
   resetDatabase,
 } from "../../../tests/support/supabase";
 
-import {
-  deleteExpiredApplications,
-  deleteFinishedRegistrationLinks,
-} from "./cleanup";
+import { deleteExpiredApplications, deleteFinishedLinks } from "./cleanup";
 import { createLinkToken } from "./link-token";
 import { confirmRegistration } from "./registration";
 
@@ -180,7 +177,7 @@ describe("deleteExpiredApplications", () => {
   });
 });
 
-describe("deleteFinishedRegistrationLinks", () => {
+describe("deleteFinishedLinks", () => {
   it("使われたリンクと、期限を過ぎたリンクを、知らせごと消し、使えるリンクは残す(AUTH-018)", async () => {
     const confirmed = await createApplication(db);
     expect(
@@ -196,7 +193,7 @@ describe("deleteFinishedRegistrationLinks", () => {
     });
     const usable = await createApplication(db);
 
-    expect(await deleteFinishedRegistrationLinks(deps)).toBe(2);
+    expect(await deleteFinishedLinks(deps)).toBe(2);
 
     expect(await count("expiring_links", confirmed.linkId)).toBe(0);
     expect(await count("sent_notifications", confirmed.notificationId)).toBe(0);
@@ -216,8 +213,8 @@ describe("deleteFinishedRegistrationLinks", () => {
       });
     }
 
-    expect(await deleteFinishedRegistrationLinks(deps, 2)).toBe(2);
-    expect(await deleteFinishedRegistrationLinks(deps, 2)).toBe(1);
-    expect(await deleteFinishedRegistrationLinks(deps, 2)).toBe(0);
+    expect(await deleteFinishedLinks(deps, 2)).toBe(2);
+    expect(await deleteFinishedLinks(deps, 2)).toBe(1);
+    expect(await deleteFinishedLinks(deps, 2)).toBe(0);
   });
 });

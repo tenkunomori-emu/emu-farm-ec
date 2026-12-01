@@ -28,10 +28,7 @@ export type RegistrationApplicationInput = {
 export type RegistrationApplication = { email: string; password: string };
 
 export type RegistrationApplicationError =
-  | "email_invalid"
-  | "password_too_short"
-  | "password_too_long"
-  | "terms_not_agreed";
+  "email_invalid" | PasswordError | "terms_not_agreed";
 
 export type RegistrationApplicationValidation =
   | { ok: true; application: RegistrationApplication }
@@ -40,6 +37,19 @@ export type RegistrationApplicationValidation =
 // メールアドレスは、前後の空白を除き、小文字にそろえて使う(データベースの関数 account_find_registration_target と同じ)。
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
+}
+
+export type PasswordError = "password_too_short" | "password_too_long";
+
+// パスワードの長さを確かめる。会員の登録の申し込みと、パスワードの再設定で、同じ決まりを使う。
+export function checkPassword(password: string): PasswordError | null {
+  if ([...password].length < PASSWORD_MIN_LENGTH) {
+    return "password_too_short";
+  }
+  if (Buffer.byteLength(password, "utf8") > PASSWORD_MAX_BYTES) {
+    return "password_too_long";
+  }
+  return null;
 }
 
 // 申し込みの入力を確かめる。メールアドレスが登録済みかどうかは、ここでは確かめない(FR-142)。
@@ -56,10 +66,9 @@ export function validateRegistrationApplication(
   ) {
     errors.push("email_invalid");
   }
-  if ([...input.password].length < PASSWORD_MIN_LENGTH) {
-    errors.push("password_too_short");
-  } else if (Buffer.byteLength(input.password, "utf8") > PASSWORD_MAX_BYTES) {
-    errors.push("password_too_long");
+  const passwordError = checkPassword(input.password);
+  if (passwordError) {
+    errors.push(passwordError);
   }
   // 購入者向けの利用規約とプライバシーポリシーに同意したときに限り、受け付ける(FR-212)。
   if (!input.agreedToTerms) {

@@ -131,7 +131,7 @@ isOneToOne: false
 { Args: { "p_limit": number }; Returns: string[]
                            },
 "account_login_allowed":
-{ Args: { "p_email_key": string,"p_marker_hash": string }; Returns: boolean
+{ Args: { "p_email_key": string,"p_marker_hash"?: string }; Returns: boolean
                            },
 "account_record_login":
 { Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string

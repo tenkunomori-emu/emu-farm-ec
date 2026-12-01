@@ -75,6 +75,12 @@ export function LoginForm({ next }: { next: string }) {
       </button>
 
       <p className="text-center">
+        <Link href="/password-reset" className="text-blue-700 underline">
+          パスワードを忘れたとき
+        </Link>
+      </p>
+
+      <p className="text-center">
         <Link href="/signup" className="text-blue-700 underline">
           会員の登録はこちら
         </Link>
@@ -91,6 +97,8 @@ function alertMessage(state: LoginFormState): string | null {
       return "メールアドレスとパスワードを入れてください。";
     case "failed":
       return "メールアドレスかパスワードが正しくありません。";
+    case "locked":
+      return "パスワードの間違いが続いたため、このメールアドレスでのログインを30分止めています。パスワードを忘れたときは、再設定してください。";
     case "rate_limited":
     case "rejected":
       return "送信を受け付けられませんでした。時間をおいて、もう一度お試しください。";
