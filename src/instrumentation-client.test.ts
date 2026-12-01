@@ -15,7 +15,7 @@ afterEach(() => {
 
 describe("BotID のブラウザ側の設定", () => {
   it.each(["production", "preview"])(
-    "Vercel の上でビルドしたとき(NEXT_PUBLIC_VERCEL_ENV が %s)は、会員の登録の申し込みの送信を、確かめる対象にする(AUTH-042、AUTH-044)",
+    "Vercel の上でビルドしたとき(NEXT_PUBLIC_VERCEL_ENV が %s)は、会員の登録の申し込みとログインの送信を、確かめる対象にする(AUTH-042、AUTH-044)",
     async (vercelEnv) => {
       vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", vercelEnv);
 
@@ -23,7 +23,10 @@ describe("BotID のブラウザ側の設定", () => {
 
       expect(mocks.initBotId).toHaveBeenCalledTimes(1);
       expect(mocks.initBotId).toHaveBeenCalledWith({
-        protect: [{ path: "/signup", method: "POST" }],
+        protect: [
+          { path: "/signup", method: "POST" },
+          { path: "/login", method: "POST" },
+        ],
       });
     },
   );

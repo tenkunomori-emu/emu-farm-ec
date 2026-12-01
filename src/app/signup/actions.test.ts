@@ -75,7 +75,10 @@ describe("submitRegistrationApplication", () => {
     );
     await runAfterCallbacks();
 
-    expect(state).toEqual({ status: "rejected" });
+    expect(state).toEqual({
+      status: "rejected",
+      input: { email: " User@Example.com ", agreedToTerms: true },
+    });
     expect(mocks.afterCallbacks).toHaveLength(0);
     expect(mocks.applyForRegistration).not.toHaveBeenCalled();
   });
@@ -89,6 +92,7 @@ describe("submitRegistrationApplication", () => {
     expect(state).toEqual({
       status: "invalid",
       errors: ["email_invalid", "password_too_short", "terms_not_agreed"],
+      input: { email: "user", agreedToTerms: false },
     });
     expect(mocks.afterCallbacks).toHaveLength(0);
   });

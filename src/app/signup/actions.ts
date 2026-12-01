@@ -23,17 +23,21 @@ export async function submitRegistrationApplication(
   _previous: SignupFormState,
   formData: FormData,
 ): Promise<SignupFormState> {
+  // 入れられた値(パスワードを除く)は、受け付けなかったときに返し、入力欄に戻す(state.ts)。
+  const input = {
+    email: text(formData.get("email")),
+    agreedToTerms: formData.get("agreedToTerms") === "on",
+  };
   if (!(await isHumanRequest())) {
-    return { status: "rejected" };
+    return { status: "rejected", input };
   }
 
   const validation = validateRegistrationApplication({
-    email: text(formData.get("email")),
+    ...input,
     password: text(formData.get("password")),
-    agreedToTerms: formData.get("agreedToTerms") === "on",
   });
   if (!validation.ok) {
-    return { status: "invalid", errors: validation.errors };
+    return { status: "invalid", errors: validation.errors, input };
   }
 
   const { application } = validation;

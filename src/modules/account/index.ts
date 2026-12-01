@@ -26,6 +26,7 @@ export type {
   RegistrationConfirmation,
 } from "./registration";
 export {
+  normalizeEmail,
   PASSWORD_MIN_LENGTH,
   validateRegistrationApplication,
 } from "./registration";
