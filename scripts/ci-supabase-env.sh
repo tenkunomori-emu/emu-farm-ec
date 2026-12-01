@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CI で起動した Supabase の URL と、公開してよい鍵と、シークレットキーを、ステップの出力(api_url、publishable_key、secret_key)に書く。
-# test、integration、e2e のジョブが、npx supabase start のあとに呼ぶ(.github/workflows/ci.yml)。
+# test、integration、e2e のジョブが、Supabase を起動したあと(scripts/ci-supabase-start.sh)に呼ぶ(.github/workflows/ci.yml)。
 # どの環境でも同じ、ローカル用の値である。
 set -euo pipefail
 
