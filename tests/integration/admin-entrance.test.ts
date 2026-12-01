@@ -36,6 +36,8 @@ const loginDeps: LoginDeps = {
   db,
   createUserClient: createTestUserClient,
   linkTokenSecret: testLinkTokenSecret,
+  now: () => new Date(),
+  newId: randomUUID,
 };
 
 // パスワードでログインできるかを、別のクライアントで確かめる(ログインの状態を、テストのクライアントに残さない)。

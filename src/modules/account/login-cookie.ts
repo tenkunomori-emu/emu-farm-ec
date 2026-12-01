@@ -26,6 +26,10 @@ export const ADMIN_LOGIN_PATH = "/admin/login";
 export const ADMIN_SECOND_FACTOR_PATH = "/admin/second-factor";
 export const ADMIN_HOME_PATH = "/admin";
 
+// 2段階認証の確認(SCR-025)と、2段階認証の手段(SCR-028)の URL。会員と管理者が同じページを使う。
+export const SECOND_FACTOR_PATH = "/second-factor";
+export const SECOND_FACTOR_METHODS_PATH = "/second-factor/methods";
+
 export type LoginCookieEnv = { appEnv: string | undefined; onVercel: boolean };
 
 export type LoginCookieOptions = {

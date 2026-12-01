@@ -136,8 +136,13 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "account_complete_second_factor":
-{ Args: { "p_auth_user_id": string,"p_email_key": string,"p_link_token_hash"?: string,"p_session_id": string }; Returns: string
-                           },
+{ Args: { "p_auth_user_id": string,"p_email_key": string,"p_link_token_hash"?: string,"p_session_id": string }; Returns: Database["public"]['CompositeTypes']["account_second_factor_completion"]
+                          SetofOptions: {
+        from: "*"
+        to: "account_second_factor_completion"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "account_confirm_registration":
 { Args: { "p_token_hash": string }; Returns: string
                            },
@@ -273,6 +278,8 @@ isOneToOne: false
                         "status": string | null,"auth_user_id": string | null,"email": string | null,"account_kind": string | null
                       },"account_registration_target": {
                         "kind": string | null,"auth_user_id": string | null,"member_id": string | null,"admin_id": string | null
+                      },"account_second_factor_completion": {
+                        "status": string | null,"notification_ids": string[] | null
                       },"account_second_factor_link": {
                         "status": string | null,"auth_user_id": string | null
                       },"admin_account": {

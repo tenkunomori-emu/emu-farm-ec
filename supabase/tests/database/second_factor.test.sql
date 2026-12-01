@@ -2,7 +2,7 @@
 -- Supabase の認証の手段(auth.mfa_factors)とログインの状態の aal(auth.sessions)は、行を直接作って確かめる。
 -- ログインしている人の求めは、立場を authenticated にし、アクセストークンの中身(request.jwt.claims)を置いて確かめる。
 begin;
-select plan(39);
+select plan(40);
 
 -- 表と関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -184,8 +184,8 @@ insert into public.login_throttles
 values ('\xa0', 3, now(), '\xee', now());
 
 select is(
-  public.account_complete_second_factor(
-    '10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '\xa0', '\xa2'),
+  (public.account_complete_second_factor(
+    '10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '\xa0', '\xa2')).status,
   'rejected',
   'Supabase の認証のログインの状態が aal2 でないときは、終えない'
 );
@@ -200,8 +200,8 @@ insert into public.login_sessions (session_id, auth_user_id, second_factor_verif
   ('10000000-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-0000000000a1', now());
 
 select is(
-  public.account_complete_second_factor(
-    '10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '\xa0', '\xa2'),
+  (public.account_complete_second_factor(
+    '10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '\xa0', '\xa2')).status,
   'completed',
   'aal2 のログインの途中は、2段階目を終える'
 );
@@ -234,8 +234,8 @@ select is(
   '登録された手段に、登録の知らせ(IF-089)を、管理者を宛先にして記録する(FR-228)'
 );
 select is(
-  public.account_complete_second_factor(
-    '10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '\xa0', '\xa2'),
+  (public.account_complete_second_factor(
+    '10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '\xa0', '\xa2')).status,
   'completed',
   'すでに終えたログインの状態は、completed を返す'
 );
@@ -253,11 +253,18 @@ select is(
 -- 手段の確認のあとに書き込みが失敗した人が、コードの確認で終えたときも、登録の知らせを記録する。
 -- スタッフの手段 b1 は、知らせを記録しないまま確認済みになっているとする。
 update auth.sessions set aal = 'aal2' where id = '10000000-0000-0000-0000-0000000000b1';
+create temporary table completion on commit drop as
+select * from public.account_complete_second_factor(
+  '10000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b1', '\xb0');
 select is(
-  public.account_complete_second_factor(
-    '10000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b1', '\xb0'),
+  (select status from completion),
   'completed',
   'リンクを渡さない、コードの確認でも、2段階目を終える'
+);
+select is(
+  (select notification_ids from completion),
+  (select array_agg(id) from public.sent_notifications where second_factor_id = '40000000-0000-0000-0000-0000000000b1'),
+  '記録した登録の知らせの id を返す(応答のあとにすぐ送るため)'
 );
 select is(
   (select count(*)::integer from public.sent_notifications
@@ -269,8 +276,8 @@ select is(
 -- 2段階認証が要らない会員と、1時間を過ぎたログインの途中は、終えない。
 update auth.sessions set aal = 'aal2' where id = '10000000-0000-0000-0000-0000000000d1';
 select is(
-  public.account_complete_second_factor(
-    '10000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d1', '\xd0'),
+  (public.account_complete_second_factor(
+    '10000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d1', '\xd0')).status,
   'rejected',
   '2段階認証が要らない会員は、終えない'
 );
@@ -279,8 +286,8 @@ insert into auth.sessions (id, user_id, aal) values
 insert into public.login_sessions (session_id, auth_user_id, created_at) values
   ('10000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000b1', now() - interval '61 minutes');
 select is(
-  public.account_complete_second_factor(
-    '10000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000b1', '\xb0'),
+  (public.account_complete_second_factor(
+    '10000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000b1', '\xb0')).status,
   'rejected',
   '1時間を過ぎたログインの途中は、終えない(AUTH-023)'
 );

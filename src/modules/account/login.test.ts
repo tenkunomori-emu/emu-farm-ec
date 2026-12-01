@@ -38,6 +38,8 @@ const deps: LoginDeps = {
   db,
   createUserClient: createTestUserClient,
   linkTokenSecret: testLinkTokenSecret,
+  now: () => new Date(),
+  newId: randomUUID,
 };
 
 // パスワードの分かるアカウントを作る。

@@ -6,6 +6,7 @@ import {
   getMemberRecipient,
   getPasswordResetRecipient,
   getRegistrationConfirmationRecipient,
+  getSecondFactorEnrollmentRecipient,
 } from "@/modules/account";
 import { getAdminRecipient } from "@/modules/admin";
 
@@ -30,6 +31,7 @@ function createDeps(): send.NotificationDeps {
       getMemberRecipient,
       getPasswordResetRecipient,
       getAdminRecipient,
+      getSecondFactorEnrollmentRecipient,
     },
     recipientPolicy: {
       appEnv: process.env.APP_ENV,

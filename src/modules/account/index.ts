@@ -14,11 +14,13 @@ import { loginCookieOptions, type LoginCookieOptions } from "./login-cookie";
 import * as recipients from "./notification-recipients";
 import * as passwordReset from "./password-reset";
 import * as registration from "./registration";
+import * as secondFactor from "./second-factor";
 
 export type {
   MemberRecipient,
   PasswordResetRecipient,
   RegistrationConfirmationRecipient,
+  SecondFactorEnrollmentRecipient,
 } from "./notification-recipients";
 export type {
   PasswordResetAccountKind,
@@ -47,13 +49,20 @@ export {
 } from "./login-throttle";
 export type {
   AccountKind,
+  EnrollmentLink,
   LoginEntrance,
   LoginInput,
   LoginResult,
   LoginStatus,
   LoginTokens,
   RefreshResult,
+  SecondFactorStep,
 } from "./login";
+export type {
+  EnrollmentLinkCheck,
+  EnrollmentStartResult,
+  SecondFactorResult,
+} from "./second-factor";
 export {
   ADMIN_HOME_PATH,
   ADMIN_LOGIN_PATH,
@@ -63,6 +72,8 @@ export {
   LOGIN_PATH,
   needsRefresh,
   safeNextPath,
+  SECOND_FACTOR_METHODS_PATH,
+  SECOND_FACTOR_PATH,
 } from "./login-cookie";
 
 // ログインの状態の Cookie の設定(AUTH-002)。
@@ -80,6 +91,8 @@ function createLoginDeps(clientIp: string | null): login.LoginDeps {
     db: createAdminClient(),
     createUserClient,
     linkTokenSecret: requireLinkTokenSecret(),
+    now: () => new Date(),
+    newId: randomUUID,
   };
 }
 
@@ -117,6 +130,71 @@ export function getLoginStatus(
   accessToken: string,
 ): Promise<login.LoginStatus | null> {
   return login.currentLoginStatus({ createUserClient }, accessToken);
+}
+
+function createSecondFactorDeps(
+  clientIp: string | null,
+): secondFactor.SecondFactorDeps {
+  return {
+    createAuthClient: () => createAuthClient(clientIp),
+    db: createAdminClient(),
+    createUserClient,
+    linkTokenSecret: requireLinkTokenSecret(),
+    now: () => new Date(),
+  };
+}
+
+// 2段階認証の確認(SCR-025)。ログインの途中の人が、認証アプリのコードを入れたときに呼ぶ(FR-147)。
+export function verifySecondFactor(
+  tokens: login.LoginTokens,
+  code: string,
+  clientIp: string | null,
+): Promise<secondFactor.SecondFactorResult> {
+  return secondFactor.verifySecondFactor(
+    createSecondFactorDeps(clientIp),
+    tokens,
+    code,
+  );
+}
+
+// 手段を登録するためのリンクを確かめる(SCR-028 を開いたとき。AUTH-017)。
+export function checkEnrollmentLink(
+  linkToken: string,
+): Promise<secondFactor.EnrollmentLinkCheck> {
+  return secondFactor.checkEnrollmentLink(
+    { db: createAdminClient() },
+    linkToken,
+  );
+}
+
+// 最初の手段の登録を始める(SCR-028、FR-247)。開いたページでボタンを押したときに呼ぶ。
+export function startEnrollment(
+  tokens: login.LoginTokens,
+  linkToken: string,
+  clientIp: string | null,
+): Promise<secondFactor.EnrollmentStartResult> {
+  return secondFactor.startEnrollment(
+    createSecondFactorDeps(clientIp),
+    tokens,
+    linkToken,
+  );
+}
+
+// 最初の手段の登録を終える(SCR-028、FR-247)。
+export function finishEnrollment(
+  tokens: login.LoginTokens,
+  linkToken: string,
+  factorId: string,
+  code: string,
+  clientIp: string | null,
+): Promise<secondFactor.SecondFactorResult> {
+  return secondFactor.finishEnrollment(
+    createSecondFactorDeps(clientIp),
+    tokens,
+    linkToken,
+    factorId,
+    code,
+  );
 }
 
 // ログアウト(AUTH-031)。操作をした画面のログインの状態だけを終わらせる。
@@ -159,6 +237,13 @@ export function getMemberRecipient(memberId: string) {
 
 export function getPasswordResetRecipient(linkId: string) {
   return recipients.getPasswordResetRecipient(createReadDeps(), linkId);
+}
+
+export function getSecondFactorEnrollmentRecipient(linkId: string) {
+  return recipients.getSecondFactorEnrollmentRecipient(
+    createReadDeps(),
+    linkId,
+  );
 }
 
 // パスワードの再設定の申し込みを処理し、送る知らせの id を返す。送る知らせがないときは、null を返す。

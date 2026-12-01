@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { createLinkToken } from "./link-token";
+import { SECOND_FACTOR_METHODS_PATH } from "./login-cookie";
 
 // 「知らせ」が、送るときに宛先と中身を読むための読み取り(基本設計書の IF-057、SYS-043)。
 
@@ -63,11 +64,51 @@ export async function getPasswordResetRecipient(
   return kind ? { to: recipient.to, resetUrl: recipient.url } : null;
 }
 
+export type SecondFactorEnrollmentRecipient = { to: string; enrollUrl: string };
+
+// 2段階認証の手段を登録するためのリンクのメール(IF-088)の宛先と、手段の画面(SCR-028)のリンク。
+// リンクが使えないとき、退会した会員と外したスタッフのとき、すでに確認済みの手段があるときは、null を返す(IF-106)。
+export async function getSecondFactorEnrollmentRecipient(
+  deps: AccountReadDeps,
+  linkId: string,
+): Promise<SecondFactorEnrollmentRecipient | null> {
+  const recipient = await getLinkRecipient(
+    deps,
+    linkId,
+    "second_factor_enrollment",
+    SECOND_FACTOR_METHODS_PATH,
+  );
+  if (!recipient) {
+    return null;
+  }
+  const { data: kind, error } = await deps.db.rpc(
+    "account_active_account_kind",
+    { p_auth_user_id: recipient.authUserId },
+  );
+  if (error) {
+    throw error;
+  }
+  if (!kind) {
+    return null;
+  }
+  const { data: factorCount, error: countError } = await deps.db.rpc(
+    "account_verified_factor_count",
+    { p_auth_user_id: recipient.authUserId },
+  );
+  if (countError) {
+    throw countError;
+  }
+  return factorCount === 0
+    ? { to: recipient.to, enrollUrl: recipient.url }
+    : null;
+}
+
 // 使えるリンクの宛先と、リンクの URL。リンクは、必ずアカウントを指す(表の決まり expiring_links_target_check)。
 async function getLinkRecipient(
   deps: AccountReadDeps,
   linkId: string,
-  purpose: "registration_confirmation" | "password_reset",
+  purpose:
+    "registration_confirmation" | "password_reset" | "second_factor_enrollment",
   path: string,
 ): Promise<{ to: string; url: string; authUserId: string } | null> {
   const { data: link, error } = await deps.db

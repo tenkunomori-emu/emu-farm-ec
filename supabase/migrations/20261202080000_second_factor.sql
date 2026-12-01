@@ -313,15 +313,21 @@ grant execute on function public.account_record_second_factor_failure(bytea) to 
 --     手段の ID で記録の有無を見るため、前の書き込みが失敗したあとでも、取りこぼさず、二重にもならない。
 -- (6) その人のほかのログインの状態の記録のうち、2段階目を終えていないものを消す。Supabase の認証も、
 --     コードが合ったときに、aal2 でないログインの状態を消すためである。2段階目を終えたほかの端末の記録は残す(AUTH-033)。
--- 返す値: completed(終えた。すでに終えていたときも)、rejected(終えない)。
+-- 返す値: status は completed(終えた。すでに終えていたときも)か rejected(終えない)。
+-- notification_ids は、(5) で記録した登録の知らせの id である。Next.js のアプリが、応答のあとにすぐ送る(IF-105)。
 -- auth.sessions と auth.mfa_factors を読むため、定義した者(postgres)の権限で動かす。
+create type public.account_second_factor_completion as (
+  status text,
+  notification_ids uuid[]
+);
+
 create function public.account_complete_second_factor(
   p_session_id uuid,
   p_auth_user_id uuid,
   p_email_key bytea,
   p_link_token_hash bytea default null
 )
-returns text
+returns public.account_second_factor_completion
 language plpgsql
 security definer
 set search_path = ''
@@ -330,10 +336,11 @@ declare
   v_kind text;
   v_member_id uuid;
   v_admin_id uuid;
+  v_notification_ids uuid[];
 begin
   v_kind := public.account_lock_active_account(p_auth_user_id);
   if v_kind is null or not public.account_requires_second_factor(p_auth_user_id) then
-    return 'rejected';
+    return row('rejected', '{}')::public.account_second_factor_completion;
   end if;
 
   perform 1
@@ -344,7 +351,7 @@ begin
   for share;
 
   if not found then
-    return 'rejected';
+    return row('rejected', '{}')::public.account_second_factor_completion;
   end if;
 
   if exists (
@@ -353,7 +360,7 @@ begin
       and auth_user_id = p_auth_user_id
       and second_factor_verified_at is not null
   ) then
-    return 'completed';
+    return row('completed', '{}')::public.account_second_factor_completion;
   end if;
 
   update public.login_sessions
@@ -364,7 +371,7 @@ begin
     and created_at > now() - interval '1 hour';
 
   if not found then
-    return 'rejected';
+    return row('rejected', '{}')::public.account_second_factor_completion;
   end if;
 
   update public.login_throttles
@@ -394,20 +401,23 @@ begin
     from public.admin_find_account(p_auth_user_id) a;
   end if;
 
-  insert into public.sent_notifications (id, kind, recipient_member_id, recipient_admin_id, second_factor_id)
-  select gen_random_uuid(), 'second_factor_registered', v_member_id, v_admin_id, f.id
-  from auth.mfa_factors f
-  where f.user_id = p_auth_user_id
-    and f.status::text = 'verified'
-  order by f.created_at
-  on conflict (second_factor_id) where kind = 'second_factor_registered' do nothing;
+  with recorded as (
+    insert into public.sent_notifications (id, kind, recipient_member_id, recipient_admin_id, second_factor_id)
+    select gen_random_uuid(), 'second_factor_registered', v_member_id, v_admin_id, f.id
+    from auth.mfa_factors f
+    where f.user_id = p_auth_user_id
+      and f.status::text = 'verified'
+    on conflict (second_factor_id) where kind = 'second_factor_registered' do nothing
+    returning id
+  )
+  select coalesce(array_agg(id), '{}') into v_notification_ids from recorded;
 
   delete from public.login_sessions
   where auth_user_id = p_auth_user_id
     and session_id <> p_session_id
     and second_factor_verified_at is null;
 
-  return 'completed';
+  return row('completed', v_notification_ids)::public.account_second_factor_completion;
 end;
 $$;
 
