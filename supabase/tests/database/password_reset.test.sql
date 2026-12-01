@@ -152,8 +152,8 @@ insert into auth.sessions (id, user_id) values
 
 select is(
   public.account_claim_password_reset('\xa2'),
-  row('claimed', '00000000-0000-0000-0000-0000000000a1'::uuid, 'a@example.com')::public.account_password_reset_claim,
-  '使えるリンクは、アカウントとメールアドレスを返す'
+  row('claimed', '00000000-0000-0000-0000-0000000000a1'::uuid, 'a@example.com', 'member')::public.account_password_reset_claim,
+  '使えるリンクは、アカウントとメールアドレスと、アカウントの種類を返す'
 );
 select isnt(
   (select used_at from public.expiring_links where id = '20000000-0000-0000-0000-0000000000a2'),
