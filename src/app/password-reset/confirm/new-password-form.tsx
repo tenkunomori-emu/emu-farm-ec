@@ -41,7 +41,11 @@ export function NewPasswordForm({
           <p>
             新しいパスワードで、ログインしてください。ほかの端末のログインは、すべて終わらせました。
           </p>
-          <LinkButton href="/login">ログインのページへ</LinkButton>
+          <LinkButton
+            href={state.status === "reset" ? state.loginPath : "/login"}
+          >
+            ログインのページへ
+          </LinkButton>
         </Result>
       );
     case "used":

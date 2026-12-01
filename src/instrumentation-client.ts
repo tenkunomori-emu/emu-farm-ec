@@ -18,6 +18,8 @@ if (process.env.NEXT_PUBLIC_VERCEL_ENV) {
       { path: "/signup", method: "POST" },
       // ログイン(SCR-024。src/app/login/actions.ts)
       { path: "/login", method: "POST" },
+      // 管理者のログイン(SCR-044。src/app/admin/login/actions.ts)
+      { path: "/admin/login", method: "POST" },
       // パスワードの再設定の申し込み(SCR-026。src/app/password-reset/actions.ts)
       { path: "/password-reset", method: "POST" },
     ],

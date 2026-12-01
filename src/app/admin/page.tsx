@@ -1,0 +1,31 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+
+import { requireSignedInAdmin } from "@/lib/current-admin";
+
+import { AdminLogoutButton } from "./logout-button";
+
+export const metadata: Metadata = {
+  title: "管理者の画面",
+  robots: { index: false, follow: false },
+};
+
+// 管理者の画面の最初の画面(SCR-046)の枠。中身(まだ確かめていないもの)は、「管理者の機能の残り」で作る。
+// 2段階目を終えた管理者だけが開ける(AUTH-008、AUTH-013)。ログインの途中の管理者は、2段階認証の確認へ、
+// 会員とログインしていない人は、管理者の入口へ移す。
+export default function AdminHomePage() {
+  return (
+    <main className="mx-auto w-full max-w-md flex-1 px-4 py-8">
+      <h1 className="text-2xl font-semibold">管理者の画面</h1>
+      {/* ログインの状態は、求めのたびに確かめるため、Suspense の中で読む(Next.js の Cache Components) */}
+      <Suspense>
+        <AdminHome />
+      </Suspense>
+    </main>
+  );
+}
+
+async function AdminHome() {
+  await requireSignedInAdmin();
+  return <AdminLogoutButton />;
+}

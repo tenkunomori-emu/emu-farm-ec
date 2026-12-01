@@ -1,0 +1,95 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useState } from "react";
+
+import { PasswordInput } from "@/components/password-input";
+
+import { submitAdminLogin } from "./actions";
+import { type AdminLoginFormState, initialAdminLoginFormState } from "./state";
+
+// 管理者のログインのフォーム(SCR-044)。作りは、会員のログインのフォーム(src/app/login/login-form.tsx)と同じである。
+// 会員の登録へのリンクは置かない(管理者は、会員の登録をしない)。
+export function AdminLoginForm() {
+  const [state, formAction, pending] = useActionState(
+    submitAdminLogin,
+    initialAdminLoginFormState,
+  );
+  const [email, setEmail] = useState(
+    state.status === "idle" ? "" : state.email,
+  );
+  const message = alertMessage(state);
+
+  return (
+    <form action={formAction} className="mt-6 space-y-5" noValidate>
+      {message && (
+        <p
+          role="alert"
+          className="rounded border border-red-300 bg-red-50 p-3 text-red-800"
+        >
+          {message}
+        </p>
+      )}
+
+      <div className="space-y-1">
+        <label htmlFor="email" className="block font-medium">
+          メールアドレス
+        </label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          inputMode="email"
+          required
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          className="w-full rounded border border-gray-400 px-3 py-2"
+        />
+      </div>
+
+      <div className="space-y-1">
+        <label htmlFor="password" className="block font-medium">
+          パスワード
+        </label>
+        <PasswordInput
+          id="password"
+          name="password"
+          autoComplete="current-password"
+          required
+          className="w-full rounded border border-gray-400 px-3 py-2"
+        />
+      </div>
+
+      <button
+        type="submit"
+        disabled={pending}
+        className="w-full rounded bg-gray-900 px-4 py-3 font-semibold text-white disabled:opacity-50"
+      >
+        {pending ? "送信しています" : "ログインする"}
+      </button>
+
+      <p className="text-center">
+        <Link href="/password-reset" className="text-blue-700 underline">
+          パスワードを忘れたとき
+        </Link>
+      </p>
+    </form>
+  );
+}
+
+function alertMessage(state: AdminLoginFormState): string | null {
+  switch (state.status) {
+    case "idle":
+      return null;
+    case "invalid":
+      return "メールアドレスとパスワードを入れてください。";
+    case "failed":
+      return "メールアドレスかパスワードが正しくありません。";
+    case "locked":
+      return "パスワードの間違いが続いたため、このメールアドレスでのログインを30分止めています。パスワードを忘れたときは、再設定してください。";
+    case "rate_limited":
+    case "rejected":
+      return "送信を受け付けられませんでした。時間をおいて、もう一度お試しください。";
+  }
+}
