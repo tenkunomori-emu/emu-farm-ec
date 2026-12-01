@@ -147,10 +147,10 @@
 | FR-146 | SYS-033、AUTH-008、AUTH-011、AUTH-012、SCR-044 |  |  |  |
 | FR-147 | SYS-033、AUTH-007、AUTH-008、AUTH-013、AUTH-022、AUTH-023、SCR-025 |  |  |  |
 | FR-148 | SYS-033、AUTH-007、SCR-033 |  |  |  |
-| FR-149 | SYS-033、SYS-040、AUTH-003、AUTH-020、AUTH-027、AUTH-044、IF-087、SCR-026、SCR-027 |  |  |  |
-| FR-150 | SYS-033、AUTH-017、AUTH-018、SCR-027 |  |  |  |
-| FR-151 | SYS-033、AUTH-016、SCR-027 |  |  |  |
-| FR-152 | SYS-033、SCR-026 |  |  |  |
+| FR-149 | SYS-033、SYS-040、AUTH-003、AUTH-020、AUTH-027、AUTH-044、IF-087、SCR-026、SCR-027 | `src/modules/account/password-reset.test.ts`「新しいパスワードでログインでき、前のパスワードではログインできない(FR-149)」<br>`src/modules/account/password-reset.test.ts`「会員のメールアドレスには、再設定のリンクと知らせを記録する(FR-149、IF-087)」 | `tests/integration/password-reset.test.ts`「申し込むと、登録したメールアドレスにリンクが届き、リンクから新しいパスワードを決めて、ログインできる(FR-149)」 | `tests/e2e/password-reset.spec.ts`「ログインのページの「パスワードを忘れたとき」から申し込むと、登録されているかによらず、同じ表示になる(FR-149、FR-152)」 |
+| FR-150 | SYS-033、AUTH-017、AUTH-018、SCR-027 | `src/modules/account/password-reset.test.ts`「リンクは一度だけ使える(FR-150)」 | `tests/integration/password-reset.test.ts`「メールのリンクは一度だけ使え、使ったあとは、もう使えない(FR-150)」 |  |
+| FR-151 | SYS-033、AUTH-016、SCR-027 | `src/modules/account/password-reset.test.ts`「期限を過ぎたリンクでは、パスワードを変えない(FR-151)」 |  |  |
+| FR-152 | SYS-033、SCR-026 | `src/modules/account/password-reset.test.ts`「会員でないメールアドレスには、何も記録しない(FR-152)」<br>`src/app/password-reset/actions.test.ts`「登録されていないメールアドレスでも同じ応答を返し、メールは送らない(FR-152)」 | `tests/integration/password-reset.test.ts`「登録されていないメールアドレスでは、知らせを記録せず、メールは出ない(FR-152)」 | `tests/e2e/password-reset.spec.ts`「ログインのページの「パスワードを忘れたとき」から申し込むと、登録されているかによらず、同じ表示になる(FR-149、FR-152)」 |
 | FR-153 | SYS-033、ENT-002、SCR-030 |  |  |  |
 | FR-154 | SYS-033、ENT-002、SCR-030 |  |  |  |
 | FR-155 | SYS-033、ENT-014、SCR-018 |  |  |  |
@@ -244,7 +244,7 @@
 | FR-243 | SYS-034、TRN-034、SCR-032 |  |  |  |
 | FR-244 | SYS-033、AUTH-024、SCR-004、SCR-028 |  |  |  |
 | FR-245 | SYS-033、AUTH-031 |  |  |  |
-| FR-246 | SYS-033、AUTH-031 |  |  |  |
+| FR-246 | SYS-033、AUTH-031 | `src/modules/account/password-reset.test.ts`「再設定の前からのログインの状態を、すべて終わらせる(FR-246、AUTH-031)」 |  |  |
 | FR-247 | SYS-033、ENT-003、AUTH-016、AUTH-023、SCR-004、SCR-028 |  |  |  |
 | FR-248 | SYS-033、SYS-040、AUTH-003、IF-088 |  |  |  |
 | FR-249 | SYS-033、ENT-003、AUTH-014、AUTH-018 |  |  |  |
