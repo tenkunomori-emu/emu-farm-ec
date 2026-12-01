@@ -238,8 +238,8 @@ begin
   select u.email into strict v_email from auth.users u where u.id = v_link.auth_user_id;
 
   update public.expiring_links set used_at = now() where id = v_link.id;
-  delete from public.login_sessions where auth_user_id = v_link.auth_user_id;
   delete from auth.sessions where user_id = v_link.auth_user_id;
+  delete from public.login_sessions where auth_user_id = v_link.auth_user_id;
 
   return row('claimed', v_link.auth_user_id, v_email)::public.account_password_reset_claim;
 end;
@@ -251,6 +251,9 @@ grant execute on function public.account_claim_password_reset(bytea) to service_
 -- 数を0に戻し、再設定を終えたブラウザの印を記録する(AUTH-027)。パスワードを変えたあとに呼ぶ。
 -- リンクを使ったあと、パスワードを変えるまでの間は、前のパスワードが使える。その間に、前のパスワードでログインされたときも、
 -- そのログインの状態を残さないためである。
+-- 消す順番は、auth.sessions を先にする。ログインの記録(account_record_login)が auth.sessions の行を押さえているときは、
+-- その記録が確定するのを待ってから消すため、そのあとの login_sessions の削除が、確定した記録も消す
+-- (READ COMMITTED では、文ごとに、その時点で確定した行を見る)。
 -- Supabase の認証のログインの状態(auth.sessions)を消すため、定義した者(postgres)の権限で動かす。
 create function public.account_finish_password_reset(
   p_auth_user_id uuid,
@@ -262,8 +265,8 @@ language sql
 security definer
 set search_path = ''
 as $$
-  delete from public.login_sessions where auth_user_id = p_auth_user_id;
   delete from auth.sessions where user_id = p_auth_user_id;
+  delete from public.login_sessions where auth_user_id = p_auth_user_id;
 
   insert into public.login_throttles (email_key, reset_marker_hash, reset_marker_issued_at)
   values (p_email_key, p_marker_hash, now())
@@ -305,8 +308,9 @@ grant execute on function public.account_delete_idle_login_throttles(integer) to
 -- ログインの状態を記録する関数(20261130114600_login_sessions.sql)に、Supabase の認証のログインの状態が
 -- まだあることの確かめを足す(FR-246、AUTH-031)。
 -- 前のパスワードでのログインが、本人の再設定と重なり、account_finish_password_reset が消したあとに記録されると、
--- その記録が残るためである。auth.sessions の行を共有で押さえるため、account_finish_password_reset の削除は、
--- 記録の前か後かのどちらかに決まる。記録の前なら、この関数は rejected を返し、後なら、削除が記録も消す。
+-- その記録が残るためである。auth.sessions の行を共有で押さえるため、account_finish_password_reset の auth.sessions の削除は、
+-- 記録の前か後かのどちらかに決まる。記録の前なら、この関数は rejected を返す。後なら、続く login_sessions の削除が、
+-- 確定した記録も消す(account_finish_password_reset は、auth.sessions を先に消す)。
 -- auth.sessions を読むため、定義した者(postgres)の権限で動かす。create or replace のため、実行の権限はそのまま残る。
 create or replace function public.account_record_login(p_session_id uuid, p_auth_user_id uuid)
 returns text
