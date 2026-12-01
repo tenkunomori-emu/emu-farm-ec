@@ -279,7 +279,7 @@ isOneToOne: false
                       },"account_registration_target": {
                         "kind": string | null,"auth_user_id": string | null,"member_id": string | null,"admin_id": string | null
                       },"account_second_factor_completion": {
-                        "status": string | null,"notification_ids": string[] | null
+                        "status": string | null,"notification_ids": (string)[] | null
                       },"account_second_factor_link": {
                         "status": string | null,"auth_user_id": string | null
                       },"admin_account": {
