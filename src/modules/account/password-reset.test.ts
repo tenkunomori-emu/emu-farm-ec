@@ -34,11 +34,11 @@ const hour = 60 * 60 * 1000;
 const oldPassword = "correct-horse-battery";
 const newPassword = "new-staple-battery";
 
-function requestDeps(now: Date = new Date()): PasswordResetRequestDeps {
+function requestDeps(): PasswordResetRequestDeps {
   return {
     db,
     linkTokenSecret: testLinkTokenSecret,
-    now: () => now,
+    now: () => new Date(),
     newId: randomUUID,
   };
 }
@@ -66,8 +66,8 @@ async function findResetLinks(authUserId: string) {
 }
 
 // 再設定を申し込み、メールのリンクの値を返す。
-async function requestLink(email: string, now: Date = new Date()) {
-  const notificationId = await requestPasswordReset(requestDeps(now), email);
+async function requestLink(email: string) {
+  const notificationId = await requestPasswordReset(requestDeps(), email);
   if (!notificationId) {
     throw new Error("再設定の知らせが記録されなかった");
   }
@@ -84,6 +84,20 @@ async function requestLink(email: string, now: Date = new Date()) {
     linkId: data.recipient_link_id,
     token: createLinkToken(testLinkTokenSecret, data.recipient_link_id),
   };
+}
+
+// リンクを出した日時と期限を、2時間前と1時間前にする(TST-025)。
+async function expireLink(linkId: string): Promise<void> {
+  const { error } = await db
+    .from("expiring_links")
+    .update({
+      created_at: new Date(Date.now() - 2 * hour).toISOString(),
+      expires_at: new Date(Date.now() - hour).toISOString(),
+    })
+    .eq("id", linkId);
+  if (error) {
+    throw error;
+  }
 }
 
 // そのメールアドレスで、パスワードの間違いが10回続いた状態にする。
@@ -158,10 +172,8 @@ describe("checkPasswordResetLink", () => {
 
   it("期限を過ぎたリンクは expired、形の違う値と、ないリンクは not_found を返す(AUTH-016)", async () => {
     const member = await createMember(db, { password: oldPassword });
-    const expired = await requestLink(
-      member.email,
-      new Date(Date.now() - 2 * hour),
-    );
+    const expired = await requestLink(member.email);
+    await expireLink(expired.linkId);
 
     expect(await checkPasswordResetLink({ db }, expired.token)).toBe("expired");
     expect(await checkPasswordResetLink({ db }, "short")).toBe("not_found");
@@ -229,10 +241,8 @@ describe("resetPassword", () => {
 
   it("期限を過ぎたリンクでは、パスワードを変えない(FR-151)", async () => {
     const member = await createMember(db, { password: oldPassword });
-    const link = await requestLink(
-      member.email,
-      new Date(Date.now() - 2 * hour),
-    );
+    const link = await requestLink(member.email);
+    await expireLink(link.linkId);
 
     expect(await resetPassword(resetDeps, link.token, newPassword)).toEqual({
       status: "expired",
