@@ -104,6 +104,35 @@ export async function createMember(
   return { authUserId, email, memberId: data.id };
 }
 
+export type Admin = { authUserId: string; email: string; adminId: string };
+
+// スタッフの管理者を作る。ログインを確かめるテストは、パスワードを渡す。
+// オーナーは、1人だけのため(admins_one_owner_idx)、ほかのテストと同時に動くテストでは作らない。
+// オーナーを作るテストは、すべての記録を扱うテスト(*.serial.test.ts)にする(TST-023)。
+export async function createStaff(
+  db: Db,
+  options: { email?: string; password?: string; removed?: boolean } = {},
+): Promise<Admin> {
+  const { authUserId, email } = await createAuthUser(
+    db,
+    options.email,
+    options.password,
+  );
+  const { data, error } = await db
+    .from("admins")
+    .insert({
+      auth_user_id: authUserId,
+      role: "staff",
+      removed_at: options.removed ? new Date().toISOString() : null,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    throw error;
+  }
+  return { authUserId, email, adminId: data.id };
+}
+
 // すでに登録されている知らせを、送る前のものとして作る。
 export async function createAlreadyRegisteredNotification(
   db: Db,

@@ -8,6 +8,7 @@ const notificationKinds = [
   "registration_confirmation",
   "already_registered",
   "password_reset",
+  "member_registration_refused",
 ] as const;
 
 export type NotificationKind = (typeof notificationKinds)[number];
@@ -20,6 +21,7 @@ export type NotificationRecord = Pick<
   | "id"
   | "recipient_member_id"
   | "recipient_link_id"
+  | "recipient_admin_id"
   | "sent_at"
   | "skipped_at"
   | "undelivered_at"
@@ -39,7 +41,7 @@ export type NotificationStore = {
 };
 
 const columns =
-  "id, kind, recipient_member_id, recipient_link_id, sent_at, skipped_at, undelivered_at";
+  "id, kind, recipient_member_id, recipient_link_id, recipient_admin_id, sent_at, skipped_at, undelivered_at";
 
 // kind の列は text で、値は表の決まり(sent_notifications_kind_check)で限っている。
 // 作った型には決まりが入らないため、読んだときに確かめる。
@@ -55,6 +57,7 @@ function toRecord(
     kind,
     recipient_member_id: row.recipient_member_id,
     recipient_link_id: row.recipient_link_id,
+    recipient_admin_id: row.recipient_admin_id,
     sent_at: row.sent_at,
     skipped_at: row.skipped_at,
     undelivered_at: row.undelivered_at,

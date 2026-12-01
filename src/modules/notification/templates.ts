@@ -46,6 +46,23 @@ export function passwordResetMail(to: string, resetUrl: string): Mail {
   };
 }
 
+// 会員に登録できない知らせ(IF-085)。管理者のアカウントのメールアドレスで、会員の登録が申し込まれたときに送る(FR-143)。
+// 管理者のアカウントは、会員のアカウントとは別のメールアドレスで作る(要件定義書の「アカウントと役割」)。
+export function memberRegistrationRefusedMail(to: string): Mail {
+  return {
+    to,
+    subject: `【${siteName}】会員の登録のお申し込みについて`,
+    text: [
+      `このメールアドレスは、${siteName}の管理者のアカウントに使われているため、会員に登録できません。`,
+      "会員に登録するときは、別のメールアドレスでお申し込みください。",
+      "",
+      "管理者のアカウントは、そのまま使えます。",
+      "",
+      "このメールに心当たりがない場合は、何もせずに削除してください。",
+    ].join("\n"),
+  };
+}
+
 // すでに登録されている知らせ(IF-086)。
 export function alreadyRegisteredMail(to: string, loginUrl: string): Mail {
   return {

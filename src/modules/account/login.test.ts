@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import {
+  createStaff,
   testLinkTokenSecret,
   uniqueEmail,
 } from "../../../tests/support/account-fixtures";
@@ -13,6 +14,7 @@ import {
 } from "../../../tests/support/supabase";
 
 import {
+  currentAdminLoginStatus,
   currentMemberId,
   logIn,
   type LoginDeps,
@@ -142,6 +144,62 @@ describe("logIn", () => {
     expect(result).toEqual({ status: "failed" });
     expect(await findLoginSessions(member.authUserId)).toEqual([]);
     expect(await countAuthSessions(member.authUserId)).toBe(0);
+  });
+});
+
+// 外したスタッフと、1時間を過ぎたログインの途中は、データベースのテスト(supabase/tests/database/admins.test.sql)で確かめる。
+// Supabase の認証のログインの回数の制限を超えないよう、ここでは、入口ごとの分け方だけを確かめる。
+describe("logIn(管理者の入口)", () => {
+  it("管理者は、管理者の入口でパスワードを確かめると、ログインの途中になる(FR-146、AUTH-023、AUTH-029)", async () => {
+    const staff = await createStaff(db, { password });
+
+    const result = await logIn(deps, { email: staff.email, password }, "admin");
+    if (result.status !== "logged_in") {
+      throw new Error(`ログインできなかった: ${result.status}`);
+    }
+
+    const sessions = await findLoginSessions(staff.authUserId);
+    expect(sessions).toEqual([
+      {
+        session_id: sessionIdOf(result.tokens.accessToken),
+        second_factor_verified_at: null,
+      },
+    ]);
+    // 2段階目を終えるまで、管理者の画面は使えない(AUTH-013)。会員としても受け付けない。
+    expect(await currentAdminLoginStatus(deps, result.tokens.accessToken)).toBe(
+      "second_factor_required",
+    );
+    expect(await currentMemberId(deps, result.tokens.accessToken)).toBeNull();
+  });
+
+  it("会員は、管理者の入口から、パスワードが正しくてもログインできない(AUTH-011、AUTH-012)", async () => {
+    const member = await createMember();
+
+    const result = await logIn(
+      deps,
+      { email: member.email, password },
+      "admin",
+    );
+
+    expect(result).toEqual({ status: "failed" });
+    expect(await findLoginSessions(member.authUserId)).toEqual([]);
+    expect(await countAuthSessions(member.authUserId)).toBe(0);
+  });
+
+  it("管理者は、会員の入口から、パスワードが正しくてもログインできない(AUTH-011、AUTH-012)", async () => {
+    const staff = await createStaff(db, { password });
+
+    const result = await logIn(deps, { email: staff.email, password });
+
+    expect(result).toEqual({ status: "failed" });
+    expect(await findLoginSessions(staff.authUserId)).toEqual([]);
+    expect(await countAuthSessions(staff.authUserId)).toBe(0);
+  });
+});
+
+describe("currentAdminLoginStatus", () => {
+  it("署名の正しくないアクセストークンは、管理者のログインの状態ではない", async () => {
+    expect(await currentAdminLoginStatus(deps, "not-a-token")).toBeNull();
   });
 });
 

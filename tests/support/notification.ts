@@ -6,6 +6,7 @@ import {
   getPasswordResetRecipient,
   getRegistrationConfirmationRecipient,
 } from "@/modules/account/notification-recipients";
+import { getAdminRecipient } from "@/modules/admin/recipients";
 import type { MailSender } from "@/modules/notification/mail-sender";
 import type { NotificationDeps } from "@/modules/notification/send";
 import { createNotificationStore } from "@/modules/notification/store";
@@ -65,6 +66,7 @@ export function createTestNotificationDeps(
       getMemberRecipient: (memberId) => getMemberRecipient(readDeps, memberId),
       getPasswordResetRecipient: (linkId) =>
         getPasswordResetRecipient(readDeps, linkId),
+      getAdminRecipient: (adminId) => getAdminRecipient({ db }, adminId),
     },
     recipientPolicy: {
       appEnv: "development",

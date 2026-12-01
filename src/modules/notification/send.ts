@@ -4,6 +4,7 @@ import type { NotificationRecord, NotificationStore } from "./store";
 import {
   alreadyRegisteredMail,
   type Mail,
+  memberRegistrationRefusedMail,
   passwordResetMail,
   registrationConfirmationMail,
 } from "./templates";
@@ -27,6 +28,7 @@ export type RecipientReader = {
   getPasswordResetRecipient(
     linkId: string,
   ): Promise<{ to: string; resetUrl: string } | null>;
+  getAdminRecipient(adminId: string): Promise<{ to: string } | null>;
 };
 
 export type NotificationDeps = {
@@ -188,6 +190,12 @@ async function compose(
           new URL("/login", deps.siteUrl).toString(),
         )
       );
+    }
+    case "member_registration_refused": {
+      const recipient = await deps.recipients.getAdminRecipient(
+        requireRecipient(notification.recipient_admin_id, notification),
+      );
+      return recipient && memberRegistrationRefusedMail(recipient.to);
     }
   }
 }

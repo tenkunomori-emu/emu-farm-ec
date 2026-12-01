@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   createApplication,
   createMember,
+  createStaff,
   testLinkTokenSecret,
   uniqueEmail,
 } from "../../../tests/support/account-fixtures";
@@ -143,6 +144,21 @@ describe("requestPasswordReset", () => {
     expect(links).toHaveLength(1);
   });
 
+  it("管理者のメールアドレスにも、再設定のリンクと知らせを記録する(FR-149)", async () => {
+    const staff = await createStaff(db, { password: oldPassword });
+
+    await requestLink(staff.email);
+
+    expect(await findResetLinks(staff.authUserId)).toHaveLength(1);
+  });
+
+  it("外したスタッフのメールアドレスには、何も記録しない(FR-205)", async () => {
+    const removed = await createStaff(db, { removed: true });
+
+    expect(await requestPasswordReset(requestDeps(), removed.email)).toBeNull();
+    expect(await findResetLinks(removed.authUserId)).toEqual([]);
+  });
+
   it("会員でないメールアドレスには、何も記録しない(FR-152)", async () => {
     const pending = await createApplication(db);
 
@@ -187,6 +203,20 @@ describe("checkPasswordResetLink", () => {
 });
 
 describe("resetPassword", () => {
+  it("再設定した人のアカウントの種類を返す(会員は member、管理者は admin。AUTH-027、SCR-026)", async () => {
+    const member = await createMember(db, { password: oldPassword });
+    const staff = await createStaff(db, { password: oldPassword });
+    const memberLink = await requestLink(member.email);
+    const staffLink = await requestLink(staff.email);
+
+    expect(
+      await resetPassword(resetDeps, memberLink.token, newPassword),
+    ).toMatchObject({ status: "reset", accountKind: "member" });
+    expect(
+      await resetPassword(resetDeps, staffLink.token, newPassword),
+    ).toMatchObject({ status: "reset", accountKind: "admin" });
+  });
+
   it("新しいパスワードでログインでき、前のパスワードではログインできない(FR-149)", async () => {
     const member = await createMember(db, { password: oldPassword });
     const link = await requestLink(member.email);

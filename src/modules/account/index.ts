@@ -21,6 +21,7 @@ export type {
   RegistrationConfirmationRecipient,
 } from "./notification-recipients";
 export type {
+  PasswordResetAccountKind,
   PasswordResetLinkStatus,
   PasswordResetResult,
 } from "./password-reset";
@@ -45,6 +46,8 @@ export {
   RESET_MARKER_MAX_AGE_SECONDS,
 } from "./login-throttle";
 export type {
+  AdminLoginStatus,
+  LoginEntrance,
   LoginInput,
   LoginResult,
   LoginTokens,
@@ -76,12 +79,14 @@ function createLoginDeps(clientIp: string | null): login.LoginDeps {
   };
 }
 
-// メールアドレスとパスワードでログインする(FR-145)。ログインの入口が、入力を確かめてから呼ぶ。
+// メールアドレスとパスワードでログインする(FR-145、FR-146)。ログインの入口が、入力を確かめてから呼ぶ。
+// 管理者の入口は、entrance を admin にする。
 export function logIn(
   input: login.LoginInput,
   clientIp: string | null,
+  entrance: login.LoginEntrance = "member",
 ): Promise<login.LoginResult> {
-  return login.logIn(createLoginDeps(clientIp), input);
+  return login.logIn(createLoginDeps(clientIp), input, entrance);
 }
 
 // アクセストークンを更新する。proxy(src/proxy.ts)が呼ぶ。
@@ -100,6 +105,13 @@ export function getCurrentMemberId(
   accessToken: string,
 ): Promise<string | null> {
   return login.currentMemberId({ createUserClient }, accessToken);
+}
+
+// 管理者のログインの状態(AUTH-013、AUTH-023、AUTH-030)。管理者の画面と、2段階認証の確認の行き先を決める。
+export function getAdminLoginStatus(
+  accessToken: string,
+): Promise<login.AdminLoginStatus | null> {
+  return login.currentAdminLoginStatus({ createUserClient }, accessToken);
 }
 
 // ログアウト(AUTH-031)。操作をした画面のログインの状態だけを終わらせる。
@@ -210,6 +222,10 @@ export function deleteExpiredApplications(): Promise<cleanup.CleanupResult> {
 
 export function deleteFinishedLinks(): Promise<number> {
   return cleanup.deleteFinishedLinks(createCleanupDeps());
+}
+
+export function deleteExpiredPendingLogins(): Promise<number> {
+  return cleanup.deleteExpiredPendingLogins(createCleanupDeps());
 }
 
 export function deleteIdleLoginThrottles(): Promise<number> {

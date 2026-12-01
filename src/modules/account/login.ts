@@ -29,6 +29,9 @@ export type LoginDeps = {
 
 export type LoginTokens = { accessToken: string; refreshToken: string };
 
+// ログインの入口。会員の入口(SCR-024)と、管理者の入口(SCR-044)がある(AUTH-006〜AUTH-008)。
+export type LoginEntrance = "member" | "admin";
+
 // resetMarker は、パスワードの再設定を終えたブラウザが持つ印である(AUTH-027)。ないときは、null。
 export type LoginInput = {
   email: string;
@@ -47,15 +50,18 @@ export type LoginResult =
   | { status: "rate_limited" }
   | { status: "locked" };
 
-// メールアドレスとパスワードでログインする(FR-145、AUTH-006)。
-// パスワードを確かめたあと、会員を指していて、退会していないアカウントのときだけ、ログインの状態を記録する(AUTH-029)。
-// 確認を待っている申し込み、退会した会員、会員を指していないアカウントは、Supabase の認証のログインの状態も終わらせ、
+// メールアドレスとパスワードでログインする(FR-145、FR-146、AUTH-006〜AUTH-008)。
+// パスワードを確かめたあと、入口に合うアカウントのときだけ、ログインの状態を記録する(AUTH-029)。
+// 会員の入口では、会員を指していて、退会していないアカウント。管理者の入口では、管理者を指していて、外されていないアカウント。
+// 管理者のログインの状態は、2段階目を終えるまで、ログインの途中である(AUTH-023)。2段階目は、2段階認証の Issue で作る。
+// 入口に合わないアカウント、確認を待っている申し込み、退会した会員、外したスタッフは、Supabase の認証のログインの状態も終わらせ、
 // パスワードの間違いと同じ結果を返す(AUTH-011、AUTH-012、AUTH-019、FR-161)。
 // パスワードの間違いは、入れられたメールアドレスごとに数え、10回続いたら、30分止める(AUTH-026)。
 // 再設定を終えたブラウザの印があれば、止めている間も受け付ける(AUTH-027)。メールアドレスは、正規化してから渡す。
 export async function logIn(
   deps: LoginDeps,
   input: LoginInput,
+  entrance: LoginEntrance = "member",
 ): Promise<LoginResult> {
   const emailKey = toByteaHex(
     loginThrottleKey(deps.linkTokenSecret, input.email),
@@ -109,7 +115,9 @@ export async function logIn(
   }
 
   const { data: recorded, error: recordError } = await deps.db.rpc(
-    "account_record_login",
+    entrance === "admin"
+      ? "account_record_admin_login"
+      : "account_record_login",
     { p_session_id: sessionId, p_auth_user_id: user.id },
   );
   if (recordError || recorded !== "recorded") {
@@ -195,6 +203,34 @@ export async function currentMemberId(
     throw error;
   }
   return data ?? null;
+}
+
+// 管理者のログインの状態(account_current_admin_login_status)。
+// signed_in: 2段階目を終えた。second_factor_required: ログインの途中で、パスワードを確かめてから1時間たっていない(AUTH-023)。
+// null: 管理者のログインの状態ではない(ログインしていない、会員、1時間を過ぎたログインの途中、外されたスタッフ)。
+export type AdminLoginStatus = "signed_in" | "second_factor_required";
+
+// 管理者の画面(SCR-046)と、2段階認証の確認(SCR-025)の行き先を決めるために、求めのたびに確かめる(AUTH-013、AUTH-030)。
+export async function currentAdminLoginStatus(
+  deps: Pick<LoginDeps, "createUserClient">,
+  accessToken: string,
+): Promise<AdminLoginStatus | null> {
+  const { data, error, status } = await deps
+    .createUserClient(accessToken)
+    .rpc("account_current_admin_login_status");
+  if (error) {
+    if (status === 401) {
+      return null;
+    }
+    throw error;
+  }
+  if (data === null || data === undefined) {
+    return null;
+  }
+  if (data !== "signed_in" && data !== "second_factor_required") {
+    throw new Error(`管理者のログインの状態が分かりません: ${data}`);
+  }
+  return data;
 }
 
 // ログアウト(AUTH-031 の表の「ログアウト」)。操作をした画面のログインの状態だけを終わらせる。

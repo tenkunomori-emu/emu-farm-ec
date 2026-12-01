@@ -7,6 +7,7 @@ import {
   getPasswordResetRecipient,
   getRegistrationConfirmationRecipient,
 } from "@/modules/account";
+import { getAdminRecipient } from "@/modules/admin";
 
 import * as deliveryEvents from "./delivery-events";
 import { createResendMailSender } from "./mail-sender";
@@ -28,6 +29,7 @@ function createDeps(): send.NotificationDeps {
       getRegistrationConfirmationRecipient,
       getMemberRecipient,
       getPasswordResetRecipient,
+      getAdminRecipient,
     },
     recipientPolicy: {
       appEnv: process.env.APP_ENV,
