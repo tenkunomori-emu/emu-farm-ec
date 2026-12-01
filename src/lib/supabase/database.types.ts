@@ -49,14 +49,14 @@ export type Database = {
                   ]
                 },"login_throttles": {
                   Row: {
-                    "email_key": string,"last_password_failure_at": string | null,"password_failures": number,"reset_marker_hash": string | null,"reset_marker_issued_at": string | null
+                    "email_key": string,"last_password_failure_at": string | null,"last_second_factor_failure_at": string | null,"password_failures": number,"reset_marker_hash": string | null,"reset_marker_issued_at": string | null,"second_factor_failures": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "email_key": string,"last_password_failure_at"?: string | null,"password_failures"?: number,"reset_marker_hash"?: string | null,"reset_marker_issued_at"?: string | null
+                    "email_key": string,"last_password_failure_at"?: string | null,"last_second_factor_failure_at"?: string | null,"password_failures"?: number,"reset_marker_hash"?: string | null,"reset_marker_issued_at"?: string | null,"second_factor_failures"?: number
                   }
                   Update: {
-                    "email_key"?: string,"last_password_failure_at"?: string | null,"password_failures"?: number,"reset_marker_hash"?: string | null,"reset_marker_issued_at"?: string | null
+                    "email_key"?: string,"last_password_failure_at"?: string | null,"last_second_factor_failure_at"?: string | null,"password_failures"?: number,"reset_marker_hash"?: string | null,"reset_marker_issued_at"?: string | null,"second_factor_failures"?: number
                   }
                   Relationships: [
                     
@@ -77,14 +77,14 @@ export type Database = {
                   ]
                 },"sent_notifications": {
                   Row: {
-                    "created_at": string,"id": string,"kind": string,"recipient_admin_id": string | null,"recipient_link_id": string | null,"recipient_member_id": string | null,"sent_at": string | null,"skipped_at": string | null,"undelivered_at": string | null
+                    "created_at": string,"id": string,"kind": string,"recipient_admin_id": string | null,"recipient_link_id": string | null,"recipient_member_id": string | null,"second_factor_id": string | null,"sent_at": string | null,"skipped_at": string | null,"undelivered_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id": string,"kind": string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
+                    "created_at"?: string,"id": string,"kind": string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"second_factor_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"kind"?: string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
+                    "created_at"?: string,"id"?: string,"kind"?: string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"second_factor_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -119,6 +119,14 @@ isOneToOne: false
 "account_check_password_reset_link":
 { Args: { "p_token_hash": string }; Returns: string
                            },
+"account_check_second_factor_link":
+{ Args: { "p_token_hash": string }; Returns: Database["public"]['CompositeTypes']["account_second_factor_link"]
+                          SetofOptions: {
+        from: "*"
+        to: "account_second_factor_link"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "account_claim_password_reset":
 { Args: { "p_token_hash": string }; Returns: Database["public"]['CompositeTypes']["account_password_reset_claim"]
                           SetofOptions: {
@@ -127,15 +135,23 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"account_complete_second_factor":
+{ Args: { "p_auth_user_id": string,"p_email_key": string,"p_link_token_hash"?: string,"p_session_id": string }; Returns: string
+                           },
 "account_confirm_registration":
 { Args: { "p_token_hash": string }; Returns: string
                            },
 "account_current_admin_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
-"account_current_admin_login_status":
-{ Args: Record<PropertyKey, never>; Returns: string
-                           },
+"account_current_login_status":
+{ Args: Record<PropertyKey, never>; Returns: Database["public"]['CompositeTypes']["account_login_status"]
+                          SetofOptions: {
+        from: "*"
+        to: "account_login_status"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "account_current_member_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -168,6 +184,9 @@ isOneToOne: false
 "account_login_allowed":
 { Args: { "p_email_key": string,"p_marker_hash"?: string }; Returns: boolean
                            },
+"account_login_is_complete":
+{ Args: { "p_auth_user_id": string,"p_second_factor_verified_at": string }; Returns: boolean
+                           },
 "account_record_admin_login":
 { Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
                            },
@@ -186,8 +205,20 @@ isOneToOne: false
 "account_record_registration":
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: undefined
                            },
+"account_record_second_factor_failure":
+{ Args: { "p_email_key": string }; Returns: undefined
+                           },
+"account_record_second_factor_link":
+{ Args: { "p_auth_user_id": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_session_id": string,"p_token_hash": string }; Returns: boolean
+                           },
 "account_requires_second_factor":
 { Args: { "p_auth_user_id": string }; Returns: boolean
+                           },
+"account_second_factor_allowed":
+{ Args: { "p_email_key": string }; Returns: boolean
+                           },
+"account_verified_factor_count":
+{ Args: { "p_auth_user_id": string }; Returns: number
                            },
 "admin_create_first_owner":
 { Args: { "p_auth_user_id": string }; Returns: string
@@ -214,6 +245,7 @@ isOneToOne: false
 "recipient_admin_id": string | null,
 "recipient_link_id": string | null,
 "recipient_member_id": string | null,
+"second_factor_id": string | null,
 "sent_at": string | null,
 "skipped_at": string | null,
 "undelivered_at": string | null
@@ -235,10 +267,14 @@ isOneToOne: false
             [_ in never]: never
           }
           CompositeTypes: {
-            "account_password_reset_claim": {
+            "account_login_status": {
+                        "status": string | null,"account_kind": string | null
+                      },"account_password_reset_claim": {
                         "status": string | null,"auth_user_id": string | null,"email": string | null,"account_kind": string | null
                       },"account_registration_target": {
                         "kind": string | null,"auth_user_id": string | null,"member_id": string | null,"admin_id": string | null
+                      },"account_second_factor_link": {
+                        "status": string | null,"auth_user_id": string | null
                       },"admin_account": {
                         "admin_id": string | null,"role": string | null,"removed_at": string | null
                       }

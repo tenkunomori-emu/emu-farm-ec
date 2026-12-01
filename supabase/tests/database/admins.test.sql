@@ -1,7 +1,7 @@
 -- 管理者の入口と、最初のオーナー(Issue #234)の表と関数を確かめる。
 -- ログインしている人の求めは、立場を authenticated にし、アクセストークンの中身(request.jwt.claims)を置いて確かめる。
 begin;
-select plan(58);
+select plan(59);
 
 -- 表と関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -50,7 +50,7 @@ select ok(
 )
 from unnest(array[
   'public.account_current_admin_id()',
-  'public.account_current_admin_login_status()'
+  'public.account_current_login_status()'
 ]::regprocedure[]) f;
 select ok(
   not has_function_privilege('anon', 'public.account_requires_second_factor(uuid)', 'execute')
@@ -246,39 +246,51 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000a1", "session_id": "10000000-0000-0000-0000-0000000000a1", "role": "authenticated"}';
 select is(public.account_current_admin_id(), null, 'ログインの途中の管理者は、管理者として受け付けない');
 select is(
-  public.account_current_admin_login_status(),
-  'second_factor_required',
-  'ログインの途中で1時間たっていないときは、second_factor_required を返す'
+  (select row(status, account_kind)::text from public.account_current_login_status()),
+  '(second_factor_required,admin)',
+  'ログインの途中で1時間たっていないときは、second_factor_required と admin を返す'
 );
 select is((select count(*)::integer from public.admins), 0, 'ログインの途中の管理者は、管理者の表を読めない');
 
 -- 1時間を過ぎたログインの途中のオーナー。
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000a1", "session_id": "10000000-0000-0000-0000-0000000000a2", "role": "authenticated"}';
 select is(
-  public.account_current_admin_login_status(),
+  (public.account_current_login_status()).status,
   null,
   'パスワードを確かめてから1時間を過ぎたログインの途中は、受け付けない(AUTH-023)'
 );
 
+-- 2段階目を終えたスタッフの、2段階目の前のアクセストークン(aal1)。2段階目を終えたあとのトークン(aal2)だけを受け付ける(AUTH-030)。
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000b1", "session_id": "10000000-0000-0000-0000-0000000000b1", "role": "authenticated", "aal": "aal1"}';
+select is(public.account_current_admin_id(), null, '2段階目の前のアクセストークン(aal1)では、管理者として受け付けない');
+
 -- 2段階目を終えたスタッフ。
-set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000b1", "session_id": "10000000-0000-0000-0000-0000000000b1", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000b1", "session_id": "10000000-0000-0000-0000-0000000000b1", "role": "authenticated", "aal": "aal2"}';
 select is(
   public.account_current_admin_id(),
   '00000000-0000-0000-0000-0000000000b2'::uuid,
   '2段階目を終えた管理者は、管理者として受け付ける'
 );
-select is(public.account_current_admin_login_status(), 'signed_in', '2段階目を終えた管理者は、signed_in を返す');
+select is(
+  (select row(status, account_kind)::text from public.account_current_login_status()),
+  '(signed_in,admin)',
+  '2段階目を終えた管理者は、signed_in と admin を返す'
+);
 select is((select count(*)::integer from public.admins), 3, '2段階目を終えた管理者は、管理者の表を読める');
 select is(public.account_current_member_id(), null, '管理者は、会員として受け付けない');
 
 -- アクセストークンの人と、ログインの状態のアカウントが違う。
-set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000a1", "session_id": "10000000-0000-0000-0000-0000000000b1", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000a1", "session_id": "10000000-0000-0000-0000-0000000000b1", "role": "authenticated", "aal": "aal2"}';
 select is(public.account_current_admin_id(), null, 'ほかの人のログインの状態は、受け付けない');
 
 -- 会員。
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000d1", "session_id": "10000000-0000-0000-0000-0000000000d1", "role": "authenticated"}';
 select is(public.account_current_admin_id(), null, '会員は、管理者として受け付けない');
-select is(public.account_current_admin_login_status(), null, '会員は、管理者のログインの状態ではない');
+select is(
+  (select row(status, account_kind)::text from public.account_current_login_status()),
+  '(signed_in,member)',
+  '2段階認証が要らない会員は、signed_in と member を返す'
+);
 select is((select count(*)::integer from public.admins), 0, '会員は、管理者の表を読めない');
 select throws_ok(
   $$ insert into public.admins (auth_user_id, role) values ('00000000-0000-0000-0000-0000000000f1', 'staff') $$,

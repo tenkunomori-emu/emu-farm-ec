@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   accessToken: undefined as string | undefined,
-  getAdminLoginStatus: vi.fn(),
+  getLoginStatus: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -31,27 +31,31 @@ vi.mock("@/modules/account", async () => {
     ADMIN_LOGIN_PATH: cookie.ADMIN_LOGIN_PATH,
     ADMIN_SECOND_FACTOR_PATH: cookie.ADMIN_SECOND_FACTOR_PATH,
     LOGIN_COOKIE: cookie.LOGIN_COOKIE,
-    getAdminLoginStatus: mocks.getAdminLoginStatus,
+    getLoginStatus: mocks.getLoginStatus,
   };
 });
 
 import { requirePendingAdmin, requireSignedInAdmin } from "./current-admin";
 
+function admin(status: "signed_in" | "second_factor_required") {
+  return { status, accountKind: "admin" };
+}
+
 beforeEach(() => {
   mocks.accessToken = "access";
-  mocks.getAdminLoginStatus.mockReset();
+  mocks.getLoginStatus.mockReset();
 });
 
 describe("requireSignedInAdmin", () => {
   it("2段階目を終えた管理者だけを通す", async () => {
-    mocks.getAdminLoginStatus.mockResolvedValue("signed_in");
+    mocks.getLoginStatus.mockResolvedValue(admin("signed_in"));
 
     await expect(requireSignedInAdmin()).resolves.toBeUndefined();
-    expect(mocks.getAdminLoginStatus).toHaveBeenCalledWith("access");
+    expect(mocks.getLoginStatus).toHaveBeenCalledWith("access");
   });
 
   it("ログインの途中の管理者は、2段階認証の確認へ移す", async () => {
-    mocks.getAdminLoginStatus.mockResolvedValue("second_factor_required");
+    mocks.getLoginStatus.mockResolvedValue(admin("second_factor_required"));
 
     await expect(requireSignedInAdmin()).rejects.toThrow(
       "redirect:/admin/second-factor",
@@ -59,7 +63,18 @@ describe("requireSignedInAdmin", () => {
   });
 
   it("管理者のログインの状態でない人(会員を含む)は、管理者の入口へ移す", async () => {
-    mocks.getAdminLoginStatus.mockResolvedValue(null);
+    mocks.getLoginStatus.mockResolvedValue(null);
+
+    await expect(requireSignedInAdmin()).rejects.toThrow(
+      "redirect:/admin/login",
+    );
+  });
+
+  it("ログインを終えた会員は、管理者の入口へ移す(AUTH-008)", async () => {
+    mocks.getLoginStatus.mockResolvedValue({
+      status: "signed_in",
+      accountKind: "member",
+    });
 
     await expect(requireSignedInAdmin()).rejects.toThrow(
       "redirect:/admin/login",
@@ -72,25 +87,25 @@ describe("requireSignedInAdmin", () => {
     await expect(requireSignedInAdmin()).rejects.toThrow(
       "redirect:/admin/login",
     );
-    expect(mocks.getAdminLoginStatus).not.toHaveBeenCalled();
+    expect(mocks.getLoginStatus).not.toHaveBeenCalled();
   });
 });
 
 describe("requirePendingAdmin", () => {
   it("ログインの途中の管理者だけを通す", async () => {
-    mocks.getAdminLoginStatus.mockResolvedValue("second_factor_required");
+    mocks.getLoginStatus.mockResolvedValue(admin("second_factor_required"));
 
     await expect(requirePendingAdmin()).resolves.toBeUndefined();
   });
 
   it("2段階目を終えた管理者は、管理者の画面へ移す", async () => {
-    mocks.getAdminLoginStatus.mockResolvedValue("signed_in");
+    mocks.getLoginStatus.mockResolvedValue(admin("signed_in"));
 
     await expect(requirePendingAdmin()).rejects.toThrow(/^redirect:\/admin$/);
   });
 
   it("管理者のログインの状態でない人は、管理者の入口へ移す", async () => {
-    mocks.getAdminLoginStatus.mockResolvedValue(null);
+    mocks.getLoginStatus.mockResolvedValue(null);
 
     await expect(requirePendingAdmin()).rejects.toThrow(
       "redirect:/admin/login",

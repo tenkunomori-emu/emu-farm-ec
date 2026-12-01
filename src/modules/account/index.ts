@@ -46,10 +46,11 @@ export {
   RESET_MARKER_MAX_AGE_SECONDS,
 } from "./login-throttle";
 export type {
-  AdminLoginStatus,
+  AccountKind,
   LoginEntrance,
   LoginInput,
   LoginResult,
+  LoginStatus,
   LoginTokens,
   RefreshResult,
 } from "./login";
@@ -110,11 +111,12 @@ export function getCurrentMemberId(
   return login.currentMemberId({ createUserClient }, accessToken);
 }
 
-// 管理者のログインの状態(AUTH-013、AUTH-023、AUTH-030)。管理者の画面と、2段階認証の確認の行き先を決める。
-export function getAdminLoginStatus(
+// この画面のログインの状態と、アカウントの種類(AUTH-013、AUTH-023、AUTH-030)。
+// 会員と管理者の画面、2段階認証の確認と手段の画面の行き先を決める。
+export function getLoginStatus(
   accessToken: string,
-): Promise<login.AdminLoginStatus | null> {
-  return login.currentAdminLoginStatus({ createUserClient }, accessToken);
+): Promise<login.LoginStatus | null> {
+  return login.currentLoginStatus({ createUserClient }, accessToken);
 }
 
 // ログアウト(AUTH-031)。操作をした画面のログインの状態だけを終わらせる。

@@ -209,32 +209,44 @@ export async function currentMemberId(
   return data ?? null;
 }
 
-// 管理者のログインの状態(account_current_admin_login_status)。
-// signed_in: 2段階目を終えた。second_factor_required: ログインの途中で、パスワードを確かめてから1時間たっていない(AUTH-023)。
-// null: 管理者のログインの状態ではない(ログインしていない、会員、1時間を過ぎたログインの途中、外されたスタッフ)。
-export type AdminLoginStatus = "signed_in" | "second_factor_required";
+// この画面のログインの状態(account_current_login_status)。
+// status: signed_in(ログインを終えた)、second_factor_required(ログインの途中で、パスワードを確かめてから1時間たっていない。AUTH-023)。
+// accountKind: member か admin。
+// null: どちらでもない(ログインしていない、1時間を過ぎたログインの途中、退会した会員、外されたスタッフ)。
+export type LoginStatus = {
+  status: "signed_in" | "second_factor_required";
+  accountKind: AccountKind;
+};
+export type AccountKind = "member" | "admin";
 
-// 管理者の画面(SCR-046)と、2段階認証の確認(SCR-025)の行き先を決めるために、求めのたびに確かめる(AUTH-013、AUTH-030)。
-export async function currentAdminLoginStatus(
+// 会員と管理者の画面、2段階認証の確認(SCR-025)と手段の画面(SCR-028)の行き先を決めるために、
+// 求めのたびに確かめる(AUTH-013、AUTH-030)。「ログインを終えた」の条件は、データベースの1か所で決める。
+export async function currentLoginStatus(
   deps: Pick<LoginDeps, "createUserClient">,
   accessToken: string,
-): Promise<AdminLoginStatus | null> {
+): Promise<LoginStatus | null> {
   const { data, error, status } = await deps
     .createUserClient(accessToken)
-    .rpc("account_current_admin_login_status");
+    .rpc("account_current_login_status");
   if (error) {
     if (status === 401) {
       return null;
     }
     throw error;
   }
-  if (data === null || data === undefined) {
+  // 行がないときは、項目がすべて null の行になる。
+  if (!data || data.status === null) {
     return null;
   }
-  if (data !== "signed_in" && data !== "second_factor_required") {
-    throw new Error(`管理者のログインの状態が分かりません: ${data}`);
+  if (
+    (data.status !== "signed_in" && data.status !== "second_factor_required") ||
+    (data.account_kind !== "member" && data.account_kind !== "admin")
+  ) {
+    throw new Error(
+      `ログインの状態が分かりません: ${data.status} ${data.account_kind}`,
+    );
   }
-  return data;
+  return { status: data.status, accountKind: data.account_kind };
 }
 
 // ログアウト(AUTH-031 の表の「ログアウト」)。操作をした画面のログインの状態だけを終わらせる。
