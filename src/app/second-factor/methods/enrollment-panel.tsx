@@ -96,7 +96,9 @@ function EnrollmentFinishForm({
           QR
           コードを読み取れないときは、認証アプリで「キーを入力」などを選び、次の文字を入れてください。
         </p>
-        <p className="rounded bg-gray-100 p-3 font-mono break-all">{secret}</p>
+        <code className="block rounded bg-gray-100 p-3 break-all">
+          {secret}
+        </code>
       </div>
 
       {message && (
