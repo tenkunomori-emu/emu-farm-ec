@@ -6,11 +6,11 @@ import { useActionState, useState } from "react";
 import { submitPasswordResetRequest } from "./actions";
 import { initialPasswordResetRequestFormState } from "./state";
 
-// パスワードの再設定の申し込みのフォーム(SCR-026)。
+// パスワードの再設定の申し込みのフォーム(SCR-026)。loginPath は、戻り先のログインのページである(page.tsx)。
 // 受け付けたときは、メールアドレスが登録されているかによらず、同じ表示にする(FR-152)。
 // メールアドレスは、状態(useState)で持ち、誤りを返したときに消さない。画面のスクリプトが動く前に送られたときは、
 // 入口が返したメールアドレスを、最初の値にする。
-export function PasswordResetRequestForm() {
+export function PasswordResetRequestForm({ loginPath }: { loginPath: string }) {
   const [state, formAction, pending] = useActionState(
     submitPasswordResetRequest,
     initialPasswordResetRequestFormState,
@@ -32,7 +32,7 @@ export function PasswordResetRequestForm() {
           メールが届かないときは、迷惑メールのフォルダを確かめてください。
         </p>
         <Link
-          href="/login"
+          href={loginPath}
           className="mt-3 block w-full rounded bg-gray-900 px-4 py-3 text-center font-semibold text-white"
         >
           ログインのページへ
@@ -91,7 +91,7 @@ export function PasswordResetRequestForm() {
       </button>
 
       <p className="text-center">
-        <Link href="/login" className="text-blue-700 underline">
+        <Link href={loginPath} className="text-blue-700 underline">
           ログインのページへ戻る
         </Link>
       </p>

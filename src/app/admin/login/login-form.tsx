@@ -70,7 +70,10 @@ export function AdminLoginForm() {
       </button>
 
       <p className="text-center">
-        <Link href="/password-reset" className="text-blue-700 underline">
+        <Link
+          href="/password-reset?from=admin"
+          className="text-blue-700 underline"
+        >
           パスワードを忘れたとき
         </Link>
       </p>
