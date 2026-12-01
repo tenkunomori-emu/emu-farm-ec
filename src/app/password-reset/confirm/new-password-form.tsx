@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId } from "react";
+import { useActionState } from "react";
 
 import { PasswordInput } from "@/components/password-input";
 import type { PasswordResetLinkStatus } from "@/modules/account";
@@ -14,6 +14,8 @@ import {
 
 // 新しいパスワードを決めるフォーム(SCR-027)。リンクの値を hidden に入れ、入口を呼ぶ(AUTH-017)。
 // linkStatus は、ページを開いたときのリンクの状態である。使えないリンクでは、フォームを出さない。
+// 入力欄の ID には、フォームごとの接頭辞を付ける。Next.js は、前に開いたページを見えない状態で残すため、
+// ページをまたいで ID が重なると、ラベルが見えないページの入力欄を指すためである。
 export function NewPasswordForm({
   token,
   linkStatus,
@@ -27,8 +29,6 @@ export function NewPasswordForm({
     submitNewPassword,
     initialNewPasswordFormState,
   );
-  // 入力欄の ID は、ページごとに重ならないよう、React が作る(Next.js は、前に開いたページを見えない状態で残すことがある)。
-  const id = useId();
 
   const status: NewPasswordFormState["status"] =
     state.status === "idle" && linkStatus !== "usable"
@@ -87,27 +87,36 @@ export function NewPasswordForm({
         <form action={formAction} className="mt-6 space-y-5" noValidate>
           <input type="hidden" name="token" value={token} />
           <div className="space-y-1">
-            <label htmlFor={`${id}-password`} className="block font-medium">
+            <label
+              htmlFor="new-password-password"
+              className="block font-medium"
+            >
               新しいパスワード
             </label>
             <PasswordInput
-              id={`${id}-password`}
+              id="new-password-password"
               name="password"
               autoComplete="new-password"
               required
               aria-invalid={error !== null}
               aria-describedby={
                 error
-                  ? `${id}-password-hint ${id}-password-error`
-                  : `${id}-password-hint`
+                  ? "new-password-password-hint new-password-password-error"
+                  : "new-password-password-hint"
               }
               className="w-full rounded border border-gray-400 px-3 py-2"
             />
-            <p id={`${id}-password-hint`} className="text-sm text-gray-600">
+            <p
+              id="new-password-password-hint"
+              className="text-sm text-gray-600"
+            >
               {passwordMinLength}文字以上にしてください。
             </p>
             {error && (
-              <p id={`${id}-password-error`} className="text-sm text-red-700">
+              <p
+                id="new-password-password-error"
+                className="text-sm text-red-700"
+              >
                 {error === "password_too_short"
                   ? "パスワードが短すぎます。"
                   : "パスワードが長すぎます。短くしてください。"}

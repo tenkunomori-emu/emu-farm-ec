@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, useId } from "react";
+import { useActionState, useState } from "react";
 
 import { PasswordInput } from "@/components/password-input";
 
@@ -10,13 +10,13 @@ import { type AdminLoginFormState, initialAdminLoginFormState } from "./state";
 
 // 管理者のログインのフォーム(SCR-044)。作りは、会員のログインのフォーム(src/app/login/login-form.tsx)と同じである。
 // 会員の登録へのリンクは置かない(管理者は、会員の登録をしない)。
+// 入力欄の ID には、フォームごとの接頭辞を付ける。Next.js は、前に開いたページを見えない状態で残すため、
+// ページをまたいで ID が重なると、ラベルが見えないページの入力欄を指すためである。
 export function AdminLoginForm() {
   const [state, formAction, pending] = useActionState(
     submitAdminLogin,
     initialAdminLoginFormState,
   );
-  // 入力欄の ID は、ページごとに重ならないよう、React が作る(Next.js は、前に開いたページを見えない状態で残すことがある)。
-  const id = useId();
   const [email, setEmail] = useState(
     state.status === "idle" ? "" : state.email,
   );
@@ -34,11 +34,11 @@ export function AdminLoginForm() {
       )}
 
       <div className="space-y-1">
-        <label htmlFor={`${id}-email`} className="block font-medium">
+        <label htmlFor="admin-login-email" className="block font-medium">
           メールアドレス
         </label>
         <input
-          id={`${id}-email`}
+          id="admin-login-email"
           name="email"
           type="email"
           autoComplete="email"
@@ -51,11 +51,11 @@ export function AdminLoginForm() {
       </div>
 
       <div className="space-y-1">
-        <label htmlFor={`${id}-password`} className="block font-medium">
+        <label htmlFor="admin-login-password" className="block font-medium">
           パスワード
         </label>
         <PasswordInput
-          id={`${id}-password`}
+          id="admin-login-password"
           name="password"
           autoComplete="current-password"
           required

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, useId } from "react";
+import { useActionState, useState } from "react";
 
 import { PasswordInput } from "@/components/password-input";
 
@@ -13,13 +13,13 @@ import { initialLoginFormState, type LoginFormState } from "./state";
 // メールアドレスは、状態(useState)で持ち、誤りを返したときに消さない。パスワードは、送るたびに空に戻す。
 // 画面のスクリプトが動く前に送られたときは、ページ全体が作り直される。そのときは、入口が返したメールアドレスを、
 // 最初の値にする(スマートフォンで、読み込みの途中に送られることがあるため)。
+// 入力欄の ID には、フォームごとの接頭辞を付ける。Next.js は、前に開いたページを見えない状態で残すため、
+// ページをまたいで ID が重なると、ラベルが見えないページの入力欄を指すためである。
 export function LoginForm({ next }: { next: string }) {
   const [state, formAction, pending] = useActionState(
     submitLogin,
     initialLoginFormState,
   );
-  // 入力欄の ID は、ページごとに重ならないよう、React が作る(Next.js は、前に開いたページを見えない状態で残すことがある)。
-  const id = useId();
   const [email, setEmail] = useState(
     state.status === "idle" ? "" : state.email,
   );
@@ -39,11 +39,11 @@ export function LoginForm({ next }: { next: string }) {
       <input type="hidden" name="next" value={next} />
 
       <div className="space-y-1">
-        <label htmlFor={`${id}-email`} className="block font-medium">
+        <label htmlFor="login-email" className="block font-medium">
           メールアドレス
         </label>
         <input
-          id={`${id}-email`}
+          id="login-email"
           name="email"
           type="email"
           autoComplete="email"
@@ -56,11 +56,11 @@ export function LoginForm({ next }: { next: string }) {
       </div>
 
       <div className="space-y-1">
-        <label htmlFor={`${id}-password`} className="block font-medium">
+        <label htmlFor="login-password" className="block font-medium">
           パスワード
         </label>
         <PasswordInput
-          id={`${id}-password`}
+          id="login-password"
           name="password"
           autoComplete="current-password"
           required

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, useId } from "react";
+import { useActionState, useState } from "react";
 
 import { submitPasswordResetRequest } from "./actions";
 import { initialPasswordResetRequestFormState } from "./state";
@@ -10,13 +10,13 @@ import { initialPasswordResetRequestFormState } from "./state";
 // 受け付けたときは、メールアドレスが登録されているかによらず、同じ表示にする(FR-152)。
 // メールアドレスは、状態(useState)で持ち、誤りを返したときに消さない。画面のスクリプトが動く前に送られたときは、
 // 入口が返したメールアドレスを、最初の値にする。
+// 入力欄の ID には、フォームごとの接頭辞を付ける。Next.js は、前に開いたページを見えない状態で残すため、
+// ページをまたいで ID が重なると、ラベルが見えないページの入力欄を指すためである。
 export function PasswordResetRequestForm({ loginPath }: { loginPath: string }) {
   const [state, formAction, pending] = useActionState(
     submitPasswordResetRequest,
     initialPasswordResetRequestFormState,
   );
-  // 入力欄の ID は、ページごとに重ならないよう、React が作る(Next.js は、前に開いたページを見えない状態で残すことがある)。
-  const id = useId();
   const [email, setEmail] = useState(
     state.status === "invalid" || state.status === "rejected"
       ? state.email
@@ -61,11 +61,11 @@ export function PasswordResetRequestForm({ loginPath }: { loginPath: string }) {
       </p>
 
       <div className="space-y-1">
-        <label htmlFor={`${id}-email`} className="block font-medium">
+        <label htmlFor="password-reset-email" className="block font-medium">
           メールアドレス
         </label>
         <input
-          id={`${id}-email`}
+          id="password-reset-email"
           name="email"
           type="email"
           autoComplete="email"
@@ -74,11 +74,13 @@ export function PasswordResetRequestForm({ loginPath }: { loginPath: string }) {
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           aria-invalid={emailError}
-          aria-describedby={emailError ? `${id}-email-error` : undefined}
+          aria-describedby={
+            emailError ? "password-reset-email-error" : undefined
+          }
           className="w-full rounded border border-gray-400 px-3 py-2"
         />
         {emailError && (
-          <p id={`${id}-email-error`} className="text-sm text-red-700">
+          <p id="password-reset-email-error" className="text-sm text-red-700">
             メールアドレスの形が正しくありません。
           </p>
         )}
