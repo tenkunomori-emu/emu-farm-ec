@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useState, useId } from "react";
 
 import { submitPasswordResetRequest } from "./actions";
 import { initialPasswordResetRequestFormState } from "./state";
@@ -15,6 +15,8 @@ export function PasswordResetRequestForm({ loginPath }: { loginPath: string }) {
     submitPasswordResetRequest,
     initialPasswordResetRequestFormState,
   );
+  // 入力欄の ID は、ページごとに重ならないよう、React が作る(Next.js は、前に開いたページを見えない状態で残すことがある)。
+  const id = useId();
   const [email, setEmail] = useState(
     state.status === "invalid" || state.status === "rejected"
       ? state.email
@@ -59,11 +61,11 @@ export function PasswordResetRequestForm({ loginPath }: { loginPath: string }) {
       </p>
 
       <div className="space-y-1">
-        <label htmlFor="email" className="block font-medium">
+        <label htmlFor={`${id}-email`} className="block font-medium">
           メールアドレス
         </label>
         <input
-          id="email"
+          id={`${id}-email`}
           name="email"
           type="email"
           autoComplete="email"
@@ -72,11 +74,11 @@ export function PasswordResetRequestForm({ loginPath }: { loginPath: string }) {
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           aria-invalid={emailError}
-          aria-describedby={emailError ? "email-error" : undefined}
+          aria-describedby={emailError ? `${id}-email-error` : undefined}
           className="w-full rounded border border-gray-400 px-3 py-2"
         />
         {emailError && (
-          <p id="email-error" className="text-sm text-red-700">
+          <p id={`${id}-email-error`} className="text-sm text-red-700">
             メールアドレスの形が正しくありません。
           </p>
         )}

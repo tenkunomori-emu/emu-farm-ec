@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useState, useId } from "react";
 
 import { PasswordInput } from "@/components/password-input";
 import type { RegistrationApplicationError } from "@/modules/account";
@@ -24,6 +24,8 @@ export function SignupForm({
     submitRegistrationApplication,
     initialSignupFormState,
   );
+  // 入力欄の ID は、ページごとに重ならないよう、React が作る(Next.js は、前に開いたページを見えない状態で残すことがある)。
+  const id = useId();
   const returnedInput =
     state.status === "invalid" || state.status === "rejected"
       ? state.input
@@ -67,11 +69,11 @@ export function SignupForm({
       )}
 
       <div className="space-y-1">
-        <label htmlFor="email" className="block font-medium">
+        <label htmlFor={`${id}-email`} className="block font-medium">
           メールアドレス
         </label>
         <input
-          id="email"
+          id={`${id}-email`}
           name="email"
           type="email"
           autoComplete="email"
@@ -80,22 +82,22 @@ export function SignupForm({
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           aria-invalid={emailError}
-          aria-describedby={emailError ? "email-error" : undefined}
+          aria-describedby={emailError ? `${id}-email-error` : undefined}
           className="w-full rounded border border-gray-400 px-3 py-2"
         />
         {emailError && (
-          <p id="email-error" className="text-sm text-red-700">
+          <p id={`${id}-email-error`} className="text-sm text-red-700">
             {errorMessage("email_invalid")}
           </p>
         )}
       </div>
 
       <div className="space-y-1">
-        <label htmlFor="password" className="block font-medium">
+        <label htmlFor={`${id}-password`} className="block font-medium">
           パスワード
         </label>
         <PasswordInput
-          id="password"
+          id={`${id}-password`}
           name="password"
           autoComplete="new-password"
           required
@@ -104,16 +106,16 @@ export function SignupForm({
           aria-invalid={passwordErrors.length > 0}
           aria-describedby={
             passwordErrors.length > 0
-              ? "password-hint password-error"
-              : "password-hint"
+              ? `${id}-password-hint ${id}-password-error`
+              : `${id}-password-hint`
           }
           className="w-full rounded border border-gray-400 px-3 py-2"
         />
-        <p id="password-hint" className="text-sm text-gray-600">
+        <p id={`${id}-password-hint`} className="text-sm text-gray-600">
           {passwordMinLength}文字以上にしてください。
         </p>
         {passwordErrors.length > 0 && (
-          <p id="password-error" className="text-sm text-red-700">
+          <p id={`${id}-password-error`} className="text-sm text-red-700">
             {passwordErrors.map((error) => errorMessage(error)).join("")}
           </p>
         )}
@@ -122,17 +124,17 @@ export function SignupForm({
       <div className="space-y-1">
         <div className="flex items-start gap-2">
           <input
-            id="agreedToTerms"
+            id={`${id}-agreedToTerms`}
             name="agreedToTerms"
             type="checkbox"
             required
             checked={agreedToTerms}
             onChange={(event) => setAgreedToTerms(event.target.checked)}
             aria-invalid={termsError}
-            aria-describedby={termsError ? "terms-error" : undefined}
+            aria-describedby={termsError ? `${id}-terms-error` : undefined}
             className="mt-1 size-4"
           />
-          <label htmlFor="agreedToTerms">
+          <label htmlFor={`${id}-agreedToTerms`}>
             <Link
               href="/terms"
               target="_blank"
@@ -152,7 +154,7 @@ export function SignupForm({
           </label>
         </div>
         {termsError && (
-          <p id="terms-error" className="text-sm text-red-700">
+          <p id={`${id}-terms-error`} className="text-sm text-red-700">
             {errorMessage("terms_not_agreed")}
           </p>
         )}

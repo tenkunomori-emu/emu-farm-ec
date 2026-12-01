@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useId } from "react";
 
 import { PasswordInput } from "@/components/password-input";
 import type { PasswordResetLinkStatus } from "@/modules/account";
@@ -27,6 +27,8 @@ export function NewPasswordForm({
     submitNewPassword,
     initialNewPasswordFormState,
   );
+  // 入力欄の ID は、ページごとに重ならないよう、React が作る(Next.js は、前に開いたページを見えない状態で残すことがある)。
+  const id = useId();
 
   const status: NewPasswordFormState["status"] =
     state.status === "idle" && linkStatus !== "usable"
@@ -85,25 +87,27 @@ export function NewPasswordForm({
         <form action={formAction} className="mt-6 space-y-5" noValidate>
           <input type="hidden" name="token" value={token} />
           <div className="space-y-1">
-            <label htmlFor="password" className="block font-medium">
+            <label htmlFor={`${id}-password`} className="block font-medium">
               新しいパスワード
             </label>
             <PasswordInput
-              id="password"
+              id={`${id}-password`}
               name="password"
               autoComplete="new-password"
               required
               aria-invalid={error !== null}
               aria-describedby={
-                error ? "password-hint password-error" : "password-hint"
+                error
+                  ? `${id}-password-hint ${id}-password-error`
+                  : `${id}-password-hint`
               }
               className="w-full rounded border border-gray-400 px-3 py-2"
             />
-            <p id="password-hint" className="text-sm text-gray-600">
+            <p id={`${id}-password-hint`} className="text-sm text-gray-600">
               {passwordMinLength}文字以上にしてください。
             </p>
             {error && (
-              <p id="password-error" className="text-sm text-red-700">
+              <p id={`${id}-password-error`} className="text-sm text-red-700">
                 {error === "password_too_short"
                   ? "パスワードが短すぎます。"
                   : "パスワードが長すぎます。短くしてください。"}

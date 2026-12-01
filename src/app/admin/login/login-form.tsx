@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useState, useId } from "react";
 
 import { PasswordInput } from "@/components/password-input";
 
@@ -15,6 +15,8 @@ export function AdminLoginForm() {
     submitAdminLogin,
     initialAdminLoginFormState,
   );
+  // 入力欄の ID は、ページごとに重ならないよう、React が作る(Next.js は、前に開いたページを見えない状態で残すことがある)。
+  const id = useId();
   const [email, setEmail] = useState(
     state.status === "idle" ? "" : state.email,
   );
@@ -32,11 +34,11 @@ export function AdminLoginForm() {
       )}
 
       <div className="space-y-1">
-        <label htmlFor="email" className="block font-medium">
+        <label htmlFor={`${id}-email`} className="block font-medium">
           メールアドレス
         </label>
         <input
-          id="email"
+          id={`${id}-email`}
           name="email"
           type="email"
           autoComplete="email"
@@ -49,11 +51,11 @@ export function AdminLoginForm() {
       </div>
 
       <div className="space-y-1">
-        <label htmlFor="password" className="block font-medium">
+        <label htmlFor={`${id}-password`} className="block font-medium">
           パスワード
         </label>
         <PasswordInput
-          id="password"
+          id={`${id}-password`}
           name="password"
           autoComplete="current-password"
           required
