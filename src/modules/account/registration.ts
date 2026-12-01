@@ -39,6 +39,14 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+// メールアドレスの形を確かめる。正規化したもの(normalizeEmail)を渡す。
+// 形の確かめは、明らかな誤りを除くだけにする。本人のメールアドレスかどうかは、メールのリンクで確かめる(FR-140、FR-149)。
+export function isValidEmail(email: string): boolean {
+  return (
+    email.length <= EMAIL_MAX_LENGTH && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  );
+}
+
 export type PasswordError = "password_too_short" | "password_too_long";
 
 // パスワードの長さを確かめる。会員の登録の申し込みと、パスワードの再設定で、同じ決まりを使う。
@@ -59,11 +67,7 @@ export function validateRegistrationApplication(
   const errors: RegistrationApplicationError[] = [];
   const email = normalizeEmail(input.email);
 
-  // 形の確かめは、明らかな誤りを除くだけにする。本人のメールアドレスかどうかは、登録の確認のメールで確かめる(FR-140)。
-  if (
-    email.length > EMAIL_MAX_LENGTH ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-  ) {
+  if (!isValidEmail(email)) {
     errors.push("email_invalid");
   }
   const passwordError = checkPassword(input.password);

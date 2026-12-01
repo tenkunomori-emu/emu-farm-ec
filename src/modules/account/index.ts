@@ -34,6 +34,7 @@ export type {
 export type { PasswordError } from "./registration";
 export {
   checkPassword,
+  isValidEmail,
   normalizeEmail,
   PASSWORD_MIN_LENGTH,
   validateRegistrationApplication,
