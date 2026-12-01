@@ -363,8 +363,11 @@ describe("ログインの制限", () => {
       password: newPassword,
       resetMarker: result.marker,
     });
-    expect(withMarker.status).toBe("logged_in");
-    // 印は、ログインに1回成功すると使えなくなる。
+    expect(withMarker).toMatchObject({
+      status: "logged_in",
+      resetMarkerUsed: true,
+    });
+    // 会員は、ログインを終えたため、印は使えなくなる。
     expect((await findThrottle(member.email))?.reset_marker_hash).toBeNull();
   });
 });

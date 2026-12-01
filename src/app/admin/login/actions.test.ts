@@ -120,7 +120,11 @@ describe("submitAdminLogin", () => {
   );
 
   it("管理者の入口としてログインし、Cookie を置いて、2段階認証の確認へ移る(AUTH-008、AUTH-023)", async () => {
-    mocks.logIn.mockResolvedValue({ status: "logged_in", tokens });
+    mocks.logIn.mockResolvedValue({
+      status: "logged_in",
+      tokens,
+      resetMarkerUsed: true,
+    });
 
     await expect(
       submitAdminLogin(
@@ -153,40 +157,52 @@ describe("submitAdminLogin", () => {
     expect(mocks.logOut).not.toHaveBeenCalled();
   });
 
-  it("再設定のあとの印があれば渡し、ログインできたら、管理者の入口のパスの印の Cookie を消す(AUTH-027)", async () => {
-    mocks.cookies.set("password_reset_marker", {
-      value: "marker",
-      options: {},
-    });
-    mocks.logIn.mockResolvedValue({ status: "logged_in", tokens });
+  it.each([
+    [false, []],
+    [true, [{ name: "password_reset_marker", path: "/admin/login" }]],
+  ] as const)(
+    "再設定のあとの印があれば渡し、モジュールが印を使えなくしたとき(%s)だけ、管理者の入口のパスの印の Cookie を消す(AUTH-027)",
+    async (resetMarkerUsed, deleted) => {
+      mocks.cookies.set("password_reset_marker", {
+        value: "marker",
+        options: {},
+      });
+      mocks.logIn.mockResolvedValue({
+        status: "logged_in",
+        tokens,
+        resetMarkerUsed,
+      });
 
-    await expect(
-      submitAdminLogin(
-        initialAdminLoginFormState,
-        form({ email: "admin@example.com", password: "password" }),
-      ),
-    ).rejects.toThrow("redirect:/admin/second-factor");
+      await expect(
+        submitAdminLogin(
+          initialAdminLoginFormState,
+          form({ email: "admin@example.com", password: "password" }),
+        ),
+      ).rejects.toThrow("redirect:/admin/second-factor");
 
-    expect(mocks.logIn).toHaveBeenCalledWith(
-      {
-        email: "admin@example.com",
-        password: "password",
-        resetMarker: "marker",
-      },
-      "203.0.113.7",
-      "admin",
-    );
-    expect(mocks.deleted).toEqual([
-      { name: "password_reset_marker", path: "/admin/login" },
-    ]);
-  });
+      expect(mocks.logIn).toHaveBeenCalledWith(
+        {
+          email: "admin@example.com",
+          password: "password",
+          resetMarker: "marker",
+        },
+        "203.0.113.7",
+        "admin",
+      );
+      expect(mocks.deleted).toEqual(deleted);
+    },
+  );
 
   it("この画面で前にログインしていたときは、前のログインの状態を終わらせてから置き換える", async () => {
     mocks.cookies.set("login_access_token", {
       value: "old-access",
       options: {},
     });
-    mocks.logIn.mockResolvedValue({ status: "logged_in", tokens });
+    mocks.logIn.mockResolvedValue({
+      status: "logged_in",
+      tokens,
+      resetMarkerUsed: true,
+    });
 
     await expect(
       submitAdminLogin(

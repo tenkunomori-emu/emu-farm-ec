@@ -539,3 +539,33 @@ begin
   return row('claimed', v_link.auth_user_id, v_email, v_kind)::public.account_password_reset_claim;
 end;
 $$;
+
+-- ログインの制限の記録を、パスワードが合ったときに更新する(AUTH-026、AUTH-027)。
+-- パスワードの間違いの数は、パスワードが合った時点で0に戻す(2段階目のコードの間違いは、AUTH-028 で別に数える)。
+-- 再設定のあとの印は、ログインを終えたときに使えなくする。2段階認証が要る人(account_requires_second_factor)は、
+-- パスワードが合っただけではログインを終えていない(AUTH-023)ため、印を残し、2段階目を終えたときに使えなくする
+-- (2段階認証の Issue で作る)。印は、出してから1時間で使えなくなるため、残しても長くは効かない。
+-- 返す値: 印を使えなくしたら true、残したら false。入口は、true のときだけ、印の Cookie を消す。
+-- 2段階認証が要るかを読むため、定義した者(postgres)の権限で動かす。
+drop function public.account_record_login_success(bytea);
+
+create function public.account_record_login_success(p_email_key bytea, p_auth_user_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_keep_marker boolean := public.account_requires_second_factor(p_auth_user_id);
+begin
+  update public.login_throttles
+  set password_failures = 0,
+      last_password_failure_at = null,
+      reset_marker_hash = case when v_keep_marker then reset_marker_hash end,
+      reset_marker_issued_at = case when v_keep_marker then reset_marker_issued_at end
+  where email_key = p_email_key;
+  return not v_keep_marker;
+end;
+$$;
+
+grant execute on function public.account_record_login_success(bytea, uuid) to service_role;

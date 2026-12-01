@@ -23,6 +23,7 @@ import type { AdminLoginFormState } from "./state";
 // - モジュールを、管理者の入口(entrance を admin)として呼ぶ。会員のアカウントは、パスワードの間違いと同じ結果になる(AUTH-011、AUTH-012)。
 // - パスワードを確かめたあとは、ログインの途中である(AUTH-023)。移る先は、2段階認証の確認(SCR-025)だけで、戻るページは受け取らない。
 // - 再設定のあとの印の Cookie は、パスを管理者の入口にして渡している(src/app/password-reset/confirm/actions.ts)。
+//   パスワードが合っても、ログインを終えていないため、印は消さない(AUTH-027)。
 export async function submitAdminLogin(
   _previous: AdminLoginFormState,
   formData: FormData,
@@ -56,7 +57,9 @@ export async function submitAdminLogin(
     await logOut(previousAccessToken, clientIp);
   }
 
-  if (resetMarker !== null) {
+  // 管理者は、パスワードが合っただけではログインを終えていないため、印は残る(AUTH-023、AUTH-027)。
+  // 2段階目を終えたときに使えなくする(2段階認証の Issue)。使えなくしたときだけ、Cookie を消す。
+  if (resetMarker !== null && result.resetMarkerUsed) {
     cookieStore.delete({ name: RESET_MARKER_COOKIE, path: ADMIN_LOGIN_PATH });
   }
 

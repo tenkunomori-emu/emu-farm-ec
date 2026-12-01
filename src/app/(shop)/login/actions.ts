@@ -57,8 +57,8 @@ export async function submitLogin(
     await logOut(previousAccessToken, clientIp);
   }
 
-  // 印は、ログインに1回成功すると使えなくなる(AUTH-027)。
-  if (resetMarker !== null) {
+  // 印は、ログインを終えると使えなくなる(AUTH-027)。使えなくしたときだけ、Cookie を消す。
+  if (resetMarker !== null && result.resetMarkerUsed) {
     cookieStore.delete({ name: RESET_MARKER_COOKIE, path: "/login" });
   }
 

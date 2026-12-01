@@ -44,8 +44,10 @@ export type LoginInput = {
 // rate_limited: Supabase の認証が、同じ送り元からの続けてのログインを止めた。
 // locked: そのメールアドレスで、パスワードの間違いが続いたため、ログインを止めている(AUTH-026)。
 // アカウントがないメールアドレスでも同じに止めるため、登録されているかは分からない。
+// resetMarkerUsed: 再設定のあとの印を使えなくしたか。true のときだけ、入口は印の Cookie を消す。
+// 2段階認証が要る人は、パスワードが合っただけではログインを終えていないため、印を残す(AUTH-027)。
 export type LoginResult =
-  | { status: "logged_in"; tokens: LoginTokens }
+  | { status: "logged_in"; tokens: LoginTokens; resetMarkerUsed: boolean }
   | { status: "failed" }
   | { status: "rate_limited" }
   | { status: "locked" };
@@ -130,11 +132,12 @@ export async function logIn(
     return { status: "failed" };
   }
 
-  // 数を0に戻し、再設定のあとの印を使えなくする(AUTH-026、AUTH-027)。
+  // 数を0に戻し、ログインを終えた人の、再設定のあとの印を使えなくする(AUTH-026、AUTH-027)。
   // 戻せなくても、ログインは成り立つ。次の間違いから、30分たっていれば1回目として数える。
-  const { error: successError } = await deps.db.rpc(
+  // 印は、データベースに残っているため、Cookie も消さない。
+  const { data: resetMarkerUsed, error: successError } = await deps.db.rpc(
     "account_record_login_success",
-    { p_email_key: emailKey },
+    { p_email_key: emailKey, p_auth_user_id: user.id },
   );
   if (successError) {
     console.error("ログインの制限の記録を戻せなかった", successError);
@@ -142,6 +145,7 @@ export async function logIn(
 
   return {
     status: "logged_in",
+    resetMarkerUsed: !successError && resetMarkerUsed === true,
     tokens: {
       accessToken: session.access_token,
       refreshToken: session.refresh_token,

@@ -116,7 +116,11 @@ describe("submitLogin", () => {
   );
 
   it("ログインできたら、メールアドレスをそろえて渡し、Cookie を置いて、戻るページへ移る(AUTH-002)", async () => {
-    mocks.logIn.mockResolvedValue({ status: "logged_in", tokens });
+    mocks.logIn.mockResolvedValue({
+      status: "logged_in",
+      tokens,
+      resetMarkerUsed: true,
+    });
 
     await expect(
       submitLogin(
@@ -152,7 +156,11 @@ describe("submitLogin", () => {
       value: "marker",
       options: {},
     });
-    mocks.logIn.mockResolvedValue({ status: "logged_in", tokens });
+    mocks.logIn.mockResolvedValue({
+      status: "logged_in",
+      tokens,
+      resetMarkerUsed: true,
+    });
 
     await expect(
       submitLogin(
@@ -173,7 +181,11 @@ describe("submitLogin", () => {
   });
 
   it("ほかのサイトへ移る戻り先は、受け付けず、注文の履歴へ移る", async () => {
-    mocks.logIn.mockResolvedValue({ status: "logged_in", tokens });
+    mocks.logIn.mockResolvedValue({
+      status: "logged_in",
+      tokens,
+      resetMarkerUsed: true,
+    });
 
     await expect(
       submitLogin(
@@ -192,7 +204,11 @@ describe("submitLogin", () => {
       value: "old-access",
       options: {},
     });
-    mocks.logIn.mockResolvedValue({ status: "logged_in", tokens });
+    mocks.logIn.mockResolvedValue({
+      status: "logged_in",
+      tokens,
+      resetMarkerUsed: true,
+    });
 
     await expect(
       submitLogin(

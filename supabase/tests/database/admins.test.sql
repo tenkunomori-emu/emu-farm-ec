@@ -1,7 +1,7 @@
 -- 管理者の入口と、最初のオーナー(Issue #234)の表と関数を確かめる。
 -- ログインしている人の求めは、立場を authenticated にし、アクセストークンの中身(request.jwt.claims)を置いて確かめる。
 begin;
-select plan(56);
+select plan(58);
 
 -- 表と関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -60,6 +60,7 @@ select ok(
 );
 
 -- 用意: オーナー O、スタッフ S、外したスタッフ R、会員 M、確認を待っている申し込み P。
+delete from public.login_throttles;
 delete from public.login_sessions;
 delete from public.sent_notifications;
 delete from public.expiring_links;
@@ -141,6 +142,22 @@ select ok(
   and not public.account_requires_second_factor('00000000-0000-0000-0000-0000000000d1')
   and not public.account_requires_second_factor('00000000-0000-0000-0000-0000000000e1'),
   '外したスタッフ、会員、確認を待っている申し込みには、要らない'
+);
+
+-- 2段階認証が要る人は、パスワードが合っても、ログインを終えていない(AUTH-023)。
+-- 間違いの数は0に戻し、再設定のあとの印は残す(AUTH-026、AUTH-027)。
+insert into public.login_throttles
+  (email_key, password_failures, last_password_failure_at, reset_marker_hash, reset_marker_issued_at)
+values ('\xb1', 10, now(), '\xee', now());
+select is(
+  public.account_record_login_success('\xb1', '00000000-0000-0000-0000-0000000000b1'),
+  false,
+  '管理者のパスワードが合ったときは、印を使えなくしない'
+);
+select ok(
+  (select password_failures = 0 and reset_marker_hash = '\xee' and reset_marker_issued_at is not null
+   from public.login_throttles where email_key = '\xb1'),
+  '管理者のパスワードが合ったときは、間違いの数を0に戻し、印を残す'
 );
 
 -- 申し込まれたメールアドレスを分ける(FR-143)。

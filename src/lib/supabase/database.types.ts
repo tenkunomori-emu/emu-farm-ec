@@ -178,7 +178,7 @@ isOneToOne: false
 { Args: { "p_email_key": string }; Returns: undefined
                            },
 "account_record_login_success":
-{ Args: { "p_email_key": string }; Returns: undefined
+{ Args: { "p_auth_user_id": string,"p_email_key": string }; Returns: boolean
                            },
 "account_record_password_reset":
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: boolean

@@ -157,6 +157,8 @@ describe("logIn(管理者の入口)", () => {
     if (result.status !== "logged_in") {
       throw new Error(`ログインできなかった: ${result.status}`);
     }
+    // ログインを終えていないため、再設定のあとの印は使えなくしない(AUTH-027)。
+    expect(result.resetMarkerUsed).toBe(false);
 
     const sessions = await findLoginSessions(staff.authUserId);
     expect(sessions).toEqual([
