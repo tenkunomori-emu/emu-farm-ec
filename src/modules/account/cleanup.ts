@@ -86,6 +86,23 @@ export async function deleteFinishedLinks(
   return links.length;
 }
 
+// 期限を過ぎたログインの途中(2段階認証が要る人が、パスワードを確かめてから1時間のうちに2段階目を終えなかったもの)を、
+// Supabase の認証のログインの状態と一緒に消す(AUTH-023、AUTH-031)。消した数を返す。
+// 期限を過ぎたログインの途中は、消す前から、求めのたびの確かめで受け付けない。
+export async function deleteExpiredPendingLogins(
+  deps: CleanupDeps,
+  limit: number = CLEANUP_LIMIT,
+): Promise<number> {
+  const { data, error } = await deps.db.rpc(
+    "account_delete_expired_pending_logins",
+    { p_limit: limit },
+  );
+  if (error) {
+    throw error;
+  }
+  return data;
+}
+
 // 役目を終えたログインの制限の記録(数が0で、使える印がない)を消す(AUTH-026、OPS-039)。消した数を返す。
 export async function deleteIdleLoginThrottles(
   deps: CleanupDeps,

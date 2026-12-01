@@ -5,15 +5,22 @@ import {
   createApplication,
   createAuthUser,
   createMember,
+  createStaff,
   testLinkTokenSecret,
 } from "../../../tests/support/account-fixtures";
 import {
   backdateAuthUser,
+  countAuthSessions,
   createTestSupabase,
+  insertLoginSession,
   resetDatabase,
 } from "../../../tests/support/supabase";
 
-import { deleteExpiredApplications, deleteFinishedLinks } from "./cleanup";
+import {
+  deleteExpiredApplications,
+  deleteExpiredPendingLogins,
+  deleteFinishedLinks,
+} from "./cleanup";
 import { createLinkToken } from "./link-token";
 import { confirmRegistration } from "./registration";
 
@@ -115,6 +122,20 @@ describe("deleteExpiredApplications", () => {
     expect(await authUserExists(member.authUserId)).toBe(true);
   });
 
+  it("管理者のアカウントは、外したスタッフのものも含め、作ってから1時間を過ぎていても、消さない(AUTH-019)", async () => {
+    const staff = await createStaff(db);
+    const removed = await createStaff(db, { removed: true });
+    await backdateAuthUser(staff.authUserId, new Date(Date.now() - 2 * hour));
+    await backdateAuthUser(removed.authUserId, new Date(Date.now() - 2 * hour));
+
+    expect(await deleteExpiredApplications(deps)).toEqual({
+      deleted: 0,
+      failed: 0,
+    });
+    expect(await authUserExists(staff.authUserId)).toBe(true);
+    expect(await authUserExists(removed.authUserId)).toBe(true);
+  });
+
   it("1回に扱う件数は、上限までにし、残りは、次の回に消す(OPS-031、TST-030)", async () => {
     const first = await createAgedApplication(4 * hour);
     const second = await createAgedApplication(3 * hour);
@@ -174,6 +195,62 @@ describe("deleteExpiredApplications", () => {
     });
     expect(await authUserExists(member.authUserId)).toBe(true);
     expect(await findKind(member.email)).toBe("member");
+  });
+});
+
+describe("deleteExpiredPendingLogins", () => {
+  async function loginSessionExists(sessionId: string): Promise<boolean> {
+    const { count: rows, error } = await db
+      .from("login_sessions")
+      .select("session_id", { count: "exact", head: true })
+      .eq("session_id", sessionId);
+    if (error) {
+      throw error;
+    }
+    return (rows ?? 0) > 0;
+  }
+
+  it("1時間を過ぎた、管理者のログインの途中を、Supabase の認証のログインの状態と一緒に消す(AUTH-023、AUTH-031)", async () => {
+    const staff = await createStaff(db);
+    const member = await createMember(db);
+    const past = new Date(Date.now() - hour - 60 * 1000);
+    const expired = await insertLoginSession(staff.authUserId, {
+      createdAt: past,
+    });
+    const waiting = await insertLoginSession(staff.authUserId, {
+      createdAt: new Date(),
+    });
+    const verified = await insertLoginSession(staff.authUserId, {
+      createdAt: past,
+      secondFactorVerifiedAt: past,
+    });
+    const memberSession = await insertLoginSession(member.authUserId, {
+      createdAt: past,
+    });
+
+    expect(await deleteExpiredPendingLogins(deps)).toBe(1);
+
+    expect(await loginSessionExists(expired)).toBe(false);
+    expect(await countAuthSessions(staff.authUserId)).toBe(2);
+    // 1時間たっていないログインの途中と、2段階目を終えたログインの状態は、残る。
+    expect(await loginSessionExists(waiting)).toBe(true);
+    expect(await loginSessionExists(verified)).toBe(true);
+    // 2段階認証が要らない会員のログインの状態は、2段階目の日時が空でも、消さない。
+    expect(await loginSessionExists(memberSession)).toBe(true);
+    expect(await countAuthSessions(member.authUserId)).toBe(1);
+  });
+
+  it("1回に扱う件数は、上限までにし、残りは、次の回に消す(OPS-031、TST-030)", async () => {
+    const staff = await createStaff(db);
+    for (const age of [4, 3, 2]) {
+      await insertLoginSession(staff.authUserId, {
+        createdAt: new Date(Date.now() - age * hour),
+      });
+    }
+
+    expect(await deleteExpiredPendingLogins(deps, 2)).toBe(2);
+    expect(await deleteExpiredPendingLogins(deps, 2)).toBe(1);
+    expect(await deleteExpiredPendingLogins(deps, 2)).toBe(0);
   });
 });
 

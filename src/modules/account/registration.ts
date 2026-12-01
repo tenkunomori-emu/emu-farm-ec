@@ -92,14 +92,22 @@ export type RegistrationDeps = {
   newId: () => string;
 };
 
-const targetKinds = ["new", "pending", "member", "withdrawing"] as const;
+const targetKinds = [
+  "new",
+  "pending",
+  "member",
+  "admin",
+  "withdrawing",
+] as const;
 
 // 申し込みを処理し、送る知らせの id を返す。送る知らせがないときは、null を返す。
 // 申し込まれたメールアドレスで、することを分ける(見分けるのは、データベースの記録である。AUTH-003、AUTH-004)。
 //   新しいメールアドレス(退会した会員のものを含む。FR-162): アカウントを作り、登録の確認のリンクと知らせを記録する(FR-140)。
 //   確認を待っている申し込み: 前のアカウントを消してから、新しいメールアドレスと同じことをする(AUTH-019)。
 //   会員: アカウントを作らず、すでに登録されている知らせを記録する(FR-144)。
-//   退会の途中(アカウントを消す前): 何もしない。アカウントは、定期実行の処理が消す(AUTH-038)。
+//   管理者: アカウントを作らず、管理者のアカウントも消さず、会員に登録できない知らせを記録する(FR-143、IF-085)。
+//   退会の途中(アカウントを消す前。外したスタッフのアカウントを消す前を含む): 何もしない。
+//   アカウントは、定期実行の処理が消す(AUTH-035、AUTH-038)。
 // パスワードは、Supabase Auth にだけ渡し、データベースにも、ログにも残さない(AUTH-020)。
 export async function applyForRegistration(
   deps: RegistrationDeps,
@@ -127,6 +135,11 @@ export async function applyForRegistration(
       return await recordAlreadyRegistered(
         deps,
         requireValue(target.member_id),
+      );
+    case "admin":
+      return await recordMemberRegistrationRefused(
+        deps,
+        requireValue(target.admin_id),
       );
     case "withdrawing":
       return null;
@@ -214,6 +227,21 @@ async function recordAlreadyRegistered(
   const { error } = await deps.db.rpc(
     "notification_record_already_registered",
     { p_notification_id: notificationId, p_member_id: memberId },
+  );
+  if (error) {
+    throw error;
+  }
+  return notificationId;
+}
+
+async function recordMemberRegistrationRefused(
+  deps: RegistrationDeps,
+  adminId: string,
+): Promise<string> {
+  const notificationId = deps.newId();
+  const { error } = await deps.db.rpc(
+    "notification_record_member_registration_refused",
+    { p_notification_id: notificationId, p_admin_id: adminId },
   );
   if (error) {
     throw error;

@@ -30,8 +30,8 @@ export type PasswordResetRequestDeps = {
 };
 
 // 再設定の申し込みを処理し、送る知らせの id を返す。送る知らせがないときは、null を返す。
-// 送るのは、退会していない会員のメールアドレスのときだけである。確認を待っている申し込み、新しいメールアドレス、
-// 退会の途中のメールアドレスには、何も送らない。管理者のメールアドレスは、管理者の入口の Issue で足す。
+// 送るのは、退会していない会員と、外されていない管理者のメールアドレスのときだけである(FR-149)。
+// 確認を待っている申し込み、新しいメールアドレス、退会の途中のメールアドレスには、何も送らない。
 // もう一度申し込むと、前のリンクは使えなくなる(AUTH-018)。
 export async function requestPasswordReset(
   deps: PasswordResetRequestDeps,
@@ -44,7 +44,10 @@ export async function requestPasswordReset(
   if (error) {
     throw error;
   }
-  if (target.kind !== "member" || !target.auth_user_id) {
+  if (
+    (target.kind !== "member" && target.kind !== "admin") ||
+    !target.auth_user_id
+  ) {
     return null;
   }
 
@@ -68,7 +71,7 @@ export async function requestPasswordReset(
   if (recordError) {
     throw recordError;
   }
-  // 分けたあとに退会した会員には、記録しない。
+  // 分けたあとに退会した会員と、外されたスタッフには、記録しない。
   return recorded ? notificationId : null;
 }
 
@@ -111,9 +114,12 @@ export type PasswordResetDeps = {
   linkTokenSecret: string;
 };
 
+// 再設定した人のアカウントの種類。再設定を終えたブラウザの印を届ける入口と、ページのリンクの先を決める(AUTH-027、SCR-026)。
+export type PasswordResetAccountKind = "member" | "admin";
+
 // reset: 再設定した。marker は、再設定を終えたブラウザに渡す印である(AUTH-027)。
 export type PasswordResetResult =
-  | { status: "reset"; marker: string }
+  | { status: "reset"; marker: string; accountKind: PasswordResetAccountKind }
   | { status: "used" | "expired" | "not_found" };
 
 // 新しいパスワードを決めたときに呼ぶ(SCR-027)。パスワードの長さは、入口が確かめてから渡す(checkPassword)。
@@ -154,6 +160,12 @@ export async function resetPassword(
   if (!claim.auth_user_id || !claim.email) {
     throw new Error("再設定のリンクを使った結果に、アカウントがありません");
   }
+  const accountKind = claim.account_kind;
+  if (accountKind !== "member" && accountKind !== "admin") {
+    throw new Error(
+      `再設定のリンクを使った結果の、アカウントの種類が分かりません: ${accountKind}`,
+    );
+  }
 
   const { error: updateError } = await deps.db.auth.admin.updateUserById(
     claim.auth_user_id,
@@ -177,5 +189,5 @@ export async function resetPassword(
   if (finishError) {
     throw finishError;
   }
-  return { status: "reset", marker };
+  return { status: "reset", marker, accountKind };
 }

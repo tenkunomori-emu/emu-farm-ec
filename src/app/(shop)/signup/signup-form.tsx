@@ -15,6 +15,8 @@ import { initialSignupFormState } from "./state";
 // (React は、フォームの action が終わると、状態で持たない入力を空に戻す)。
 // 画面のスクリプトが動く前に送られたときは、ページ全体が作り直される。そのときは、入口が返した値を、
 // 最初の値にする(スマートフォンで、読み込みの途中に送られることがあるため)。パスワードは、入れ直してもらう。
+// 入力欄の ID には、フォームごとの接頭辞を付ける。Next.js は、前に開いたページを見えない状態で残すため、
+// ページをまたいで ID が重なると、ラベルが見えないページの入力欄を指すためである。
 export function SignupForm({
   passwordMinLength,
 }: {
@@ -67,11 +69,11 @@ export function SignupForm({
       )}
 
       <div className="space-y-1">
-        <label htmlFor="email" className="block font-medium">
+        <label htmlFor="signup-email" className="block font-medium">
           メールアドレス
         </label>
         <input
-          id="email"
+          id="signup-email"
           name="email"
           type="email"
           autoComplete="email"
@@ -80,22 +82,22 @@ export function SignupForm({
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           aria-invalid={emailError}
-          aria-describedby={emailError ? "email-error" : undefined}
+          aria-describedby={emailError ? "signup-email-error" : undefined}
           className="w-full rounded border border-gray-400 px-3 py-2"
         />
         {emailError && (
-          <p id="email-error" className="text-sm text-red-700">
+          <p id="signup-email-error" className="text-sm text-red-700">
             {errorMessage("email_invalid")}
           </p>
         )}
       </div>
 
       <div className="space-y-1">
-        <label htmlFor="password" className="block font-medium">
+        <label htmlFor="signup-password" className="block font-medium">
           パスワード
         </label>
         <PasswordInput
-          id="password"
+          id="signup-password"
           name="password"
           autoComplete="new-password"
           required
@@ -104,16 +106,16 @@ export function SignupForm({
           aria-invalid={passwordErrors.length > 0}
           aria-describedby={
             passwordErrors.length > 0
-              ? "password-hint password-error"
-              : "password-hint"
+              ? "signup-password-hint signup-password-error"
+              : "signup-password-hint"
           }
           className="w-full rounded border border-gray-400 px-3 py-2"
         />
-        <p id="password-hint" className="text-sm text-gray-600">
+        <p id="signup-password-hint" className="text-sm text-gray-600">
           {passwordMinLength}文字以上にしてください。
         </p>
         {passwordErrors.length > 0 && (
-          <p id="password-error" className="text-sm text-red-700">
+          <p id="signup-password-error" className="text-sm text-red-700">
             {passwordErrors.map((error) => errorMessage(error)).join("")}
           </p>
         )}
@@ -122,17 +124,17 @@ export function SignupForm({
       <div className="space-y-1">
         <div className="flex items-start gap-2">
           <input
-            id="agreedToTerms"
+            id="signup-agreedToTerms"
             name="agreedToTerms"
             type="checkbox"
             required
             checked={agreedToTerms}
             onChange={(event) => setAgreedToTerms(event.target.checked)}
             aria-invalid={termsError}
-            aria-describedby={termsError ? "terms-error" : undefined}
+            aria-describedby={termsError ? "signup-terms-error" : undefined}
             className="mt-1 size-4"
           />
-          <label htmlFor="agreedToTerms">
+          <label htmlFor="signup-agreedToTerms">
             <Link
               href="/terms"
               target="_blank"
@@ -152,7 +154,7 @@ export function SignupForm({
           </label>
         </div>
         {termsError && (
-          <p id="terms-error" className="text-sm text-red-700">
+          <p id="signup-terms-error" className="text-sm text-red-700">
             {errorMessage("terms_not_agreed")}
           </p>
         )}

@@ -1,6 +1,7 @@
 import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 import {
   deleteExpiredApplications,
+  deleteExpiredPendingLogins,
   deleteFinishedLinks,
   deleteIdleLoginThrottles,
 } from "@/modules/account";
@@ -42,6 +43,14 @@ export async function GET(request: Request): Promise<Response> {
     await deleteFinishedLinks();
   } catch (error) {
     console.error("1時間ごとの処理に失敗した: 期限のあるリンクの削除", error);
+    ok = false;
+  }
+
+  // 期限を過ぎたログインの途中を消す(AUTH-023、AUTH-031)。
+  try {
+    await deleteExpiredPendingLogins();
+  } catch (error) {
+    console.error("1時間ごとの処理に失敗した: ログインの途中の削除", error);
     ok = false;
   }
 

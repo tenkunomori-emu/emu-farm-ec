@@ -39,7 +39,7 @@ export async function getRegistrationConfirmationRecipient(
 export type PasswordResetRecipient = { to: string; resetUrl: string };
 
 // パスワードの再設定のメール(IF-087)の宛先と、新しいパスワードを決める(SCR-027)ページのリンク。
-// リンクが使えないときと、退会した会員のときは、null を返す(IF-106)。
+// リンクが使えないとき、退会した会員と外したスタッフのときは、null を返す(IF-106)。
 export async function getPasswordResetRecipient(
   deps: AccountReadDeps,
   linkId: string,
@@ -53,16 +53,14 @@ export async function getPasswordResetRecipient(
   if (!recipient) {
     return null;
   }
-  const { data: member, error } = await deps.db
-    .from("members")
-    .select("id")
-    .eq("auth_user_id", recipient.authUserId)
-    .is("withdrawn_at", null)
-    .maybeSingle();
+  const { data: kind, error } = await deps.db.rpc(
+    "account_active_account_kind",
+    { p_auth_user_id: recipient.authUserId },
+  );
   if (error) {
     throw error;
   }
-  return member ? { to: recipient.to, resetUrl: recipient.url } : null;
+  return kind ? { to: recipient.to, resetUrl: recipient.url } : null;
 }
 
 // 使えるリンクの宛先と、リンクの URL。リンクは、必ずアカウントを指す(表の決まり expiring_links_target_check)。

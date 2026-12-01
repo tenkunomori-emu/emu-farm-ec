@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createAlreadyRegisteredNotification,
   createApplication,
   createMember,
+  createStaff,
   testLinkTokenSecret,
 } from "../../../tests/support/account-fixtures";
 import {
@@ -69,6 +72,44 @@ describe("sendNotification", () => {
     expect(delivered[0].mail.to).toBe(member.email);
     expect(delivered[0].mail.text).toContain(`${testSiteUrl}/login`);
     expect(delivered[0].mail.text).toContain("再設定");
+  });
+
+  it("会員に登録できない知らせは、管理者のメールアドレスに送る(IF-085)", async () => {
+    const staff = await createStaff(db);
+    const id = randomUUID();
+    const recorded = await db.rpc(
+      "notification_record_member_registration_refused",
+      { p_notification_id: id, p_admin_id: staff.adminId },
+    );
+    expect(recorded.error).toBeNull();
+    const { mailSender, delivered } = fakeMailSender();
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [staff.email],
+    });
+
+    expect(await sendNotification(deps, id)).toBe("sent");
+
+    expect(delivered[0].mail.to).toBe(staff.email);
+    expect(delivered[0].mail.text).toContain("会員に登録できません");
+  });
+
+  it("外したスタッフへの、会員に登録できない知らせは、送らない(FR-205、IF-106)", async () => {
+    const staff = await createStaff(db, { removed: true });
+    const id = randomUUID();
+    const recorded = await db.rpc(
+      "notification_record_member_registration_refused",
+      { p_notification_id: id, p_admin_id: staff.adminId },
+    );
+    expect(recorded.error).toBeNull();
+    const { mailSender, delivered } = fakeMailSender();
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [staff.email],
+    });
+
+    expect(await sendNotification(deps, id)).toBe("no_longer_needed");
+    expect(delivered).toHaveLength(0);
   });
 
   it("送った日時があれば、送らない", async () => {
@@ -245,6 +286,7 @@ describe("sendNotification", () => {
       },
       getMemberRecipient: async () => null,
       getPasswordResetRecipient: async () => null,
+      getAdminRecipient: async () => null,
     };
 
     expect(await sendNotification(deps, application.notificationId)).toBe(

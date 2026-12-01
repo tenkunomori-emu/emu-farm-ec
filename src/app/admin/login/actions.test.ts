@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // 入口は、入力を確かめ、モジュールを呼ぶだけである(SYS-050)。ログインの処理は、モジュールの単体テストで確かめる。
-// ここでは、モジュールと Next.js の Cookie を置き換え、入口の決まりを確かめる。
+// ここでは、モジュールと Next.js の Cookie を置き換え、管理者の入口の決まりを確かめる。
 
 const mocks = vi.hoisted(() => ({
   isHumanRequest: vi.fn(),
   logIn: vi.fn(),
   logOut: vi.fn(),
   cookies: new Map<string, { value: string; options: unknown }>(),
+  deleted: [] as { name: string; path?: string }[],
   forwardedFor: "203.0.113.7",
 }));
 
@@ -20,8 +21,9 @@ vi.mock("next/headers", () => ({
     set: (name: string, value: string, options: unknown) => {
       mocks.cookies.set(name, { value, options });
     },
-    delete: ({ name }: { name: string }) => {
-      mocks.cookies.delete(name);
+    delete: (cookie: { name: string; path?: string }) => {
+      mocks.deleted.push(cookie);
+      mocks.cookies.delete(cookie.name);
     },
   }),
   headers: async () => new Headers({ "x-forwarded-for": mocks.forwardedFor }),
@@ -45,9 +47,10 @@ vi.mock("@/modules/account", async () => {
     typeof import("@/modules/account/login-throttle")
   >("@/modules/account/login-throttle");
   return {
+    ADMIN_LOGIN_PATH: cookie.ADMIN_LOGIN_PATH,
+    ADMIN_SECOND_FACTOR_PATH: cookie.ADMIN_SECOND_FACTOR_PATH,
     LOGIN_COOKIE: cookie.LOGIN_COOKIE,
     RESET_MARKER_COOKIE: throttle.RESET_MARKER_COOKIE,
-    safeNextPath: cookie.safeNextPath,
     normalizeEmail: registration.normalizeEmail,
     currentLoginCookieOptions: () =>
       cookie.loginCookieOptions({ appEnv: "production", onVercel: true }),
@@ -56,8 +59,8 @@ vi.mock("@/modules/account", async () => {
   };
 });
 
-import { submitLogin } from "./actions";
-import { initialLoginFormState } from "./state";
+import { submitAdminLogin } from "./actions";
+import { initialAdminLoginFormState } from "./state";
 
 function form(fields: Record<string, string>): FormData {
   const formData = new FormData();
@@ -75,28 +78,29 @@ beforeEach(() => {
   mocks.logIn.mockReset();
   mocks.logOut.mockReset();
   mocks.cookies.clear();
+  mocks.deleted.length = 0;
 });
 
-describe("submitLogin", () => {
+describe("submitAdminLogin", () => {
   it("人のブラウザからの送信と確かめられないときは、ログインを試さない(AUTH-042、AUTH-044)", async () => {
     mocks.isHumanRequest.mockResolvedValue(false);
 
-    const state = await submitLogin(
-      initialLoginFormState,
-      form({ email: "user@example.com", password: "password" }),
+    const state = await submitAdminLogin(
+      initialAdminLoginFormState,
+      form({ email: "admin@example.com", password: "password" }),
     );
 
-    expect(state).toEqual({ status: "rejected", email: "user@example.com" });
+    expect(state).toEqual({ status: "rejected", email: "admin@example.com" });
     expect(mocks.logIn).not.toHaveBeenCalled();
   });
 
   it("メールアドレスかパスワードが空のときは、ログインを試さない", async () => {
-    const state = await submitLogin(
-      initialLoginFormState,
-      form({ email: " ", password: "password" }),
+    const state = await submitAdminLogin(
+      initialAdminLoginFormState,
+      form({ email: "admin@example.com", password: "" }),
     );
 
-    expect(state).toEqual({ status: "invalid", email: " " });
+    expect(state).toEqual({ status: "invalid", email: "admin@example.com" });
     expect(mocks.logIn).not.toHaveBeenCalled();
   });
 
@@ -105,33 +109,39 @@ describe("submitLogin", () => {
     async (status) => {
       mocks.logIn.mockResolvedValue({ status });
 
-      const state = await submitLogin(
-        initialLoginFormState,
-        form({ email: " User@Example.com ", password: "password" }),
+      const state = await submitAdminLogin(
+        initialAdminLoginFormState,
+        form({ email: " Admin@Example.com ", password: "password" }),
       );
 
-      expect(state).toEqual({ status, email: " User@Example.com " });
+      expect(state).toEqual({ status, email: " Admin@Example.com " });
       expect(mocks.cookies.size).toBe(0);
     },
   );
 
-  it("ログインできたら、メールアドレスをそろえて渡し、Cookie を置いて、戻るページへ移る(AUTH-002)", async () => {
-    mocks.logIn.mockResolvedValue({ status: "logged_in", tokens });
+  it("管理者の入口としてログインし、Cookie を置いて、2段階認証の確認へ移る(AUTH-008、AUTH-023)", async () => {
+    mocks.logIn.mockResolvedValue({
+      status: "logged_in",
+      tokens,
+      resetMarkerUsed: true,
+    });
 
     await expect(
-      submitLogin(
-        initialLoginFormState,
+      submitAdminLogin(
+        initialAdminLoginFormState,
         form({
-          email: " User@Example.com ",
+          email: " Admin@Example.com ",
           password: "password",
-          next: "/account/orders?page=2",
+          // 管理者の入口は、戻るページを受け取らない
+          next: "/account/orders",
         }),
       ),
-    ).rejects.toThrow("redirect:/account/orders?page=2");
+    ).rejects.toThrow("redirect:/admin/second-factor");
 
     expect(mocks.logIn).toHaveBeenCalledWith(
-      { email: "user@example.com", password: "password", resetMarker: null },
+      { email: "admin@example.com", password: "password", resetMarker: null },
       "203.0.113.7",
+      "admin",
     );
     const options = {
       httpOnly: true,
@@ -147,59 +157,59 @@ describe("submitLogin", () => {
     expect(mocks.logOut).not.toHaveBeenCalled();
   });
 
-  it("再設定のあとの印があれば渡し、ログインできたら印の Cookie を消す(AUTH-027)", async () => {
-    mocks.cookies.set("password_reset_marker", {
-      value: "marker",
-      options: {},
-    });
-    mocks.logIn.mockResolvedValue({ status: "logged_in", tokens });
+  it.each([
+    [false, []],
+    [true, [{ name: "password_reset_marker", path: "/admin/login" }]],
+  ] as const)(
+    "再設定のあとの印があれば渡し、モジュールが印を使えなくしたとき(%s)だけ、管理者の入口のパスの印の Cookie を消す(AUTH-027)",
+    async (resetMarkerUsed, deleted) => {
+      mocks.cookies.set("password_reset_marker", {
+        value: "marker",
+        options: {},
+      });
+      mocks.logIn.mockResolvedValue({
+        status: "logged_in",
+        tokens,
+        resetMarkerUsed,
+      });
 
-    await expect(
-      submitLogin(
-        initialLoginFormState,
-        form({ email: "user@example.com", password: "password" }),
-      ),
-    ).rejects.toThrow("redirect:/account/orders");
+      await expect(
+        submitAdminLogin(
+          initialAdminLoginFormState,
+          form({ email: "admin@example.com", password: "password" }),
+        ),
+      ).rejects.toThrow("redirect:/admin/second-factor");
 
-    expect(mocks.logIn).toHaveBeenCalledWith(
-      {
-        email: "user@example.com",
-        password: "password",
-        resetMarker: "marker",
-      },
-      "203.0.113.7",
-    );
-    expect(mocks.cookies.has("password_reset_marker")).toBe(false);
-  });
-
-  it("ほかのサイトへ移る戻り先は、受け付けず、注文の履歴へ移る", async () => {
-    mocks.logIn.mockResolvedValue({ status: "logged_in", tokens });
-
-    await expect(
-      submitLogin(
-        initialLoginFormState,
-        form({
-          email: "user@example.com",
+      expect(mocks.logIn).toHaveBeenCalledWith(
+        {
+          email: "admin@example.com",
           password: "password",
-          next: "//evil.example",
-        }),
-      ),
-    ).rejects.toThrow("redirect:/account/orders");
-  });
+          resetMarker: "marker",
+        },
+        "203.0.113.7",
+        "admin",
+      );
+      expect(mocks.deleted).toEqual(deleted);
+    },
+  );
 
   it("この画面で前にログインしていたときは、前のログインの状態を終わらせてから置き換える", async () => {
     mocks.cookies.set("login_access_token", {
       value: "old-access",
       options: {},
     });
-    mocks.logIn.mockResolvedValue({ status: "logged_in", tokens });
+    mocks.logIn.mockResolvedValue({
+      status: "logged_in",
+      tokens,
+      resetMarkerUsed: true,
+    });
 
     await expect(
-      submitLogin(
-        initialLoginFormState,
-        form({ email: "user@example.com", password: "password" }),
+      submitAdminLogin(
+        initialAdminLoginFormState,
+        form({ email: "admin@example.com", password: "password" }),
       ),
-    ).rejects.toThrow("redirect:/account/orders");
+    ).rejects.toThrow("redirect:/admin/second-factor");
 
     expect(mocks.logOut).toHaveBeenCalledWith("old-access", "203.0.113.7");
     expect(mocks.cookies.get("login_access_token")?.value).toBe("new-access");

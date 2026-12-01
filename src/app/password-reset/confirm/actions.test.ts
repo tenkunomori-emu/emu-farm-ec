@@ -26,6 +26,8 @@ vi.mock("@/modules/account", async () => {
     typeof import("@/modules/account/login-throttle")
   >("@/modules/account/login-throttle");
   return {
+    ADMIN_LOGIN_PATH: cookie.ADMIN_LOGIN_PATH,
+    LOGIN_PATH: cookie.LOGIN_PATH,
     checkPassword: registration.checkPassword,
     currentLoginCookieOptions: () =>
       cookie.loginCookieOptions({ appEnv: "production", onVercel: true }),
@@ -77,30 +79,40 @@ describe("submitNewPassword", () => {
     },
   );
 
-  it("再設定できたら、ログインの入口にだけ送る、1時間の印の Cookie を置く(AUTH-027)", async () => {
-    mocks.resetPassword.mockResolvedValue({ status: "reset", marker: "m" });
+  it.each([
+    ["member", "/login"],
+    ["admin", "/admin/login"],
+  ] as const)(
+    "再設定できたら(%s)、その人の入口にだけ送る、1時間の印の Cookie を置き、入口を返す(AUTH-027)",
+    async (accountKind, loginPath) => {
+      mocks.resetPassword.mockResolvedValue({
+        status: "reset",
+        marker: "m",
+        accountKind,
+      });
 
-    const state = await submitNewPassword(
-      initialNewPasswordFormState,
-      form({ token: "token", password: "new-staple-battery" }),
-    );
+      const state = await submitNewPassword(
+        initialNewPasswordFormState,
+        form({ token: "token", password: "new-staple-battery" }),
+      );
 
-    expect(state).toEqual({ status: "reset" });
-    expect(mocks.resetPassword).toHaveBeenCalledWith(
-      "token",
-      "new-staple-battery",
-    );
-    expect(Object.fromEntries(mocks.cookies)).toEqual({
-      password_reset_marker: {
-        value: "m",
-        options: {
-          httpOnly: true,
-          secure: true,
-          sameSite: "lax",
-          path: "/login",
-          maxAge: 60 * 60,
+      expect(state).toEqual({ status: "reset", loginPath });
+      expect(mocks.resetPassword).toHaveBeenCalledWith(
+        "token",
+        "new-staple-battery",
+      );
+      expect(Object.fromEntries(mocks.cookies)).toEqual({
+        password_reset_marker: {
+          value: "m",
+          options: {
+            httpOnly: true,
+            secure: true,
+            sameSite: "lax",
+            path: loginPath,
+            maxAge: 60 * 60,
+          },
         },
-      },
-    });
-  });
+      });
+    },
+  );
 });

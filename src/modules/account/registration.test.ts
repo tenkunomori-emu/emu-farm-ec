@@ -6,6 +6,7 @@ import {
   createApplication,
   createAuthUser,
   createMember,
+  createStaff,
   testLinkTokenSecret,
   uniqueEmail,
 } from "../../../tests/support/account-fixtures";
@@ -233,6 +234,48 @@ describe("applyForRegistration", () => {
     expect(await findLinks(member.authUserId)).toEqual([]);
     // 会員のパスワードは、変わらない。
     expect(await canSignIn(member.email, password)).toBe(false);
+  });
+
+  it("管理者のメールアドレスでは、アカウントを作らず、管理者のアカウントも消さず、会員に登録できない知らせを記録する(FR-143、IF-085)", async () => {
+    const staff = await createStaff(db);
+
+    const notificationId = await applyForRegistration(deps(), {
+      email: staff.email,
+      password,
+    });
+
+    const { data: notification, error } = await db
+      .from("sent_notifications")
+      .select("kind, recipient_admin_id, recipient_member_id, sent_at")
+      .eq("id", notificationId ?? "")
+      .single();
+    expect(error).toBeNull();
+    expect(notification).toEqual({
+      kind: "member_registration_refused",
+      recipient_admin_id: staff.adminId,
+      recipient_member_id: null,
+      sent_at: null,
+    });
+    expect(await findTarget(staff.email)).toMatchObject({
+      kind: "admin",
+      auth_user_id: staff.authUserId,
+      admin_id: staff.adminId,
+    });
+    expect(await findLinks(staff.authUserId)).toEqual([]);
+  });
+
+  it("外したスタッフのアカウントが消される前のメールアドレスでは、何もしない(AUTH-035、AUTH-038)", async () => {
+    const removed = await createStaff(db, { removed: true });
+
+    expect(
+      await applyForRegistration(deps(), { email: removed.email, password }),
+    ).toBeNull();
+
+    expect(await findTarget(removed.email)).toMatchObject({
+      kind: "withdrawing",
+      auth_user_id: removed.authUserId,
+    });
+    expect(await findLinks(removed.authUserId)).toEqual([]);
   });
 
   it("退会した会員のメールアドレスでは、新しい申し込みとして扱う(FR-162)", async () => {

@@ -5,7 +5,21 @@ export type Database = {
   
   "public": {
           Tables: {
-            "expiring_links": {
+            "admins": {
+                  Row: {
+                    "auth_user_id": string | null,"created_at": string,"id": string,"removed_at": string | null,"role": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "auth_user_id"?: string | null,"created_at"?: string,"id"?: string,"removed_at"?: string | null,"role": string
+                  }
+                  Update: {
+                    "auth_user_id"?: string | null,"created_at"?: string,"id"?: string,"removed_at"?: string | null,"role"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"expiring_links": {
                   Row: {
                     "auth_user_id": string | null,"created_at": string,"expires_at": string,"id": string,"purpose": string,"revoked_at": string | null,"token_hash": string,"used_at": string | null
                   }
@@ -63,17 +77,23 @@ export type Database = {
                   ]
                 },"sent_notifications": {
                   Row: {
-                    "created_at": string,"id": string,"kind": string,"recipient_link_id": string | null,"recipient_member_id": string | null,"sent_at": string | null,"skipped_at": string | null,"undelivered_at": string | null
+                    "created_at": string,"id": string,"kind": string,"recipient_admin_id": string | null,"recipient_link_id": string | null,"recipient_member_id": string | null,"sent_at": string | null,"skipped_at": string | null,"undelivered_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id": string,"kind": string,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
+                    "created_at"?: string,"id": string,"kind": string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"kind"?: string,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
+                    "created_at"?: string,"id"?: string,"kind"?: string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "sent_notifications_recipient_admin_id_fkey"
+      columns: ["recipient_admin_id"]
+isOneToOne: false
+      referencedRelation: "admins"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "sent_notifications_recipient_link_id_fkey"
       columns: ["recipient_link_id"]
 isOneToOne: false
@@ -93,7 +113,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "account_check_password_reset_link":
+            "account_active_account_kind":
+{ Args: { "p_auth_user_id": string }; Returns: string
+                           },
+"account_check_password_reset_link":
 { Args: { "p_token_hash": string }; Returns: string
                            },
 "account_claim_password_reset":
@@ -107,8 +130,17 @@ isOneToOne: false
 "account_confirm_registration":
 { Args: { "p_token_hash": string }; Returns: string
                            },
+"account_current_admin_id":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"account_current_admin_login_status":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "account_current_member_id":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"account_delete_expired_pending_logins":
+{ Args: { "p_limit": number }; Returns: number
                            },
 "account_delete_idle_login_throttles":
 { Args: { "p_limit": number }; Returns: number
@@ -130,8 +162,14 @@ isOneToOne: false
 "account_list_expired_applications":
 { Args: { "p_limit": number }; Returns: string[]
                            },
+"account_lock_active_account":
+{ Args: { "p_auth_user_id": string }; Returns: string
+                           },
 "account_login_allowed":
 { Args: { "p_email_key": string,"p_marker_hash"?: string }; Returns: boolean
+                           },
+"account_record_admin_login":
+{ Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
                            },
 "account_record_login":
 { Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
@@ -140,13 +178,30 @@ isOneToOne: false
 { Args: { "p_email_key": string }; Returns: undefined
                            },
 "account_record_login_success":
-{ Args: { "p_email_key": string }; Returns: undefined
+{ Args: { "p_auth_user_id": string,"p_email_key": string }; Returns: boolean
                            },
 "account_record_password_reset":
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: boolean
                            },
 "account_record_registration":
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: undefined
+                           },
+"account_requires_second_factor":
+{ Args: { "p_auth_user_id": string }; Returns: boolean
+                           },
+"admin_create_first_owner":
+{ Args: { "p_auth_user_id": string }; Returns: string
+                           },
+"admin_find_account":
+{ Args: { "p_auth_user_id": string }; Returns: Database["public"]['CompositeTypes']["admin_account"]
+                          SetofOptions: {
+        from: "*"
+        to: "admin_account"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"admin_lock_active_account":
+{ Args: { "p_auth_user_id": string }; Returns: boolean
                            },
 "auth_send_email_hook":
 { Args: { "event": Json }; Returns: Json
@@ -156,6 +211,7 @@ isOneToOne: false
               "created_at": string,
 "id": string,
 "kind": string,
+"recipient_admin_id": string | null,
 "recipient_link_id": string | null,
 "recipient_member_id": string | null,
 "sent_at": string | null,
@@ -170,6 +226,9 @@ isOneToOne: false
       } },
 "notification_record_already_registered":
 { Args: { "p_member_id": string,"p_notification_id": string }; Returns: undefined
+                           },
+"notification_record_member_registration_refused":
+{ Args: { "p_admin_id": string,"p_notification_id": string }; Returns: undefined
                            }
           }
           Enums: {
@@ -177,9 +236,11 @@ isOneToOne: false
           }
           CompositeTypes: {
             "account_password_reset_claim": {
-                        "status": string | null,"auth_user_id": string | null,"email": string | null
+                        "status": string | null,"auth_user_id": string | null,"email": string | null,"account_kind": string | null
                       },"account_registration_target": {
-                        "kind": string | null,"auth_user_id": string | null,"member_id": string | null
+                        "kind": string | null,"auth_user_id": string | null,"member_id": string | null,"admin_id": string | null
+                      },"admin_account": {
+                        "admin_id": string | null,"role": string | null,"removed_at": string | null
                       }
           }
         }

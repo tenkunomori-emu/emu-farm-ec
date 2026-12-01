@@ -20,6 +20,12 @@ export const AFTER_LOGIN_PATH = "/account/orders";
 
 export const LOGIN_PATH = "/login";
 
+// 管理者の入口(SCR-044)、2段階認証の確認(SCR-025)、管理者の画面の最初の画面(SCR-046)の URL。
+// 管理者の入口は、会員が使うページからリンクしない(SCR-044)。
+export const ADMIN_LOGIN_PATH = "/admin/login";
+export const ADMIN_SECOND_FACTOR_PATH = "/admin/second-factor";
+export const ADMIN_HOME_PATH = "/admin";
+
 export type LoginCookieEnv = { appEnv: string | undefined; onVercel: boolean };
 
 export type LoginCookieOptions = {

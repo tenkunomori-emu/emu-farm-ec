@@ -21,7 +21,10 @@ test("ログインのページの「パスワードを忘れたとき」から�
   await expect(page).toHaveURL(/\/password-reset$/);
 
   // 登録されていないメールアドレスで申し込む。メールは出ない。
-  await page.getByLabel("メールアドレス").fill(uniqueEmail());
+  // Next.js は、前に開いたログインのページを、見えない状態で残す。見えている入力欄だけを選ぶため、役割で探す。
+  await page
+    .getByRole("textbox", { name: "メールアドレス" })
+    .fill(uniqueEmail());
   await page.getByRole("button", { name: "再設定のメールを送る" }).click();
 
   await expect(page.getByText("再設定のメールを送りました。")).toBeVisible();

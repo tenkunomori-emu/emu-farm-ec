@@ -5,18 +5,17 @@ import { useActionState, useState } from "react";
 
 import { PasswordInput } from "@/components/password-input";
 
-import { submitLogin } from "./actions";
-import { initialLoginFormState, type LoginFormState } from "./state";
+import { submitAdminLogin } from "./actions";
+import { type AdminLoginFormState, initialAdminLoginFormState } from "./state";
 
-// ログインのフォーム(SCR-024)。ログインできたときは、入口が移り先へ移す。
-// メールアドレスかパスワードが違うときと、ログインを受け付けないアカウントのときは、同じ表示にする(AUTH-012)。
-// メールアドレスは、状態(useState)で持ち、誤りを返したときに消さない。パスワードは、送るたびに空に戻す。
-// 画面のスクリプトが動く前に送られたときは、ページ全体が作り直される。そのときは、入口が返したメールアドレスを、
-// 最初の値にする(スマートフォンで、読み込みの途中に送られることがあるため)。
-export function LoginForm({ next }: { next: string }) {
+// 管理者のログインのフォーム(SCR-044)。作りは、会員のログインのフォーム(src/app/(shop)/login/login-form.tsx)と同じである。
+// 会員の登録へのリンクは置かない(管理者は、会員の登録をしない)。
+// 入力欄の ID には、フォームごとの接頭辞を付ける。Next.js は、前に開いたページを見えない状態で残すため、
+// ページをまたいで ID が重なると、ラベルが見えないページの入力欄を指すためである。
+export function AdminLoginForm() {
   const [state, formAction, pending] = useActionState(
-    submitLogin,
-    initialLoginFormState,
+    submitAdminLogin,
+    initialAdminLoginFormState,
   );
   const [email, setEmail] = useState(
     state.status === "idle" ? "" : state.email,
@@ -34,14 +33,12 @@ export function LoginForm({ next }: { next: string }) {
         </p>
       )}
 
-      <input type="hidden" name="next" value={next} />
-
       <div className="space-y-1">
-        <label htmlFor="email" className="block font-medium">
+        <label htmlFor="admin-login-email" className="block font-medium">
           メールアドレス
         </label>
         <input
-          id="email"
+          id="admin-login-email"
           name="email"
           type="email"
           autoComplete="email"
@@ -54,11 +51,11 @@ export function LoginForm({ next }: { next: string }) {
       </div>
 
       <div className="space-y-1">
-        <label htmlFor="password" className="block font-medium">
+        <label htmlFor="admin-login-password" className="block font-medium">
           パスワード
         </label>
         <PasswordInput
-          id="password"
+          id="admin-login-password"
           name="password"
           autoComplete="current-password"
           required
@@ -75,21 +72,18 @@ export function LoginForm({ next }: { next: string }) {
       </button>
 
       <p className="text-center">
-        <Link href="/password-reset" className="text-blue-700 underline">
+        <Link
+          href="/password-reset?from=admin"
+          className="text-blue-700 underline"
+        >
           パスワードを忘れたとき
-        </Link>
-      </p>
-
-      <p className="text-center">
-        <Link href="/signup" className="text-blue-700 underline">
-          会員の登録はこちら
         </Link>
       </p>
     </form>
   );
 }
 
-function alertMessage(state: LoginFormState): string | null {
+function alertMessage(state: AdminLoginFormState): string | null {
   switch (state.status) {
     case "idle":
       return null;

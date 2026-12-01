@@ -6,11 +6,13 @@ import { useActionState, useState } from "react";
 import { submitPasswordResetRequest } from "./actions";
 import { initialPasswordResetRequestFormState } from "./state";
 
-// パスワードの再設定の申し込みのフォーム(SCR-026)。
+// パスワードの再設定の申し込みのフォーム(SCR-026)。loginPath は、戻り先のログインのページである(page.tsx)。
 // 受け付けたときは、メールアドレスが登録されているかによらず、同じ表示にする(FR-152)。
 // メールアドレスは、状態(useState)で持ち、誤りを返したときに消さない。画面のスクリプトが動く前に送られたときは、
 // 入口が返したメールアドレスを、最初の値にする。
-export function PasswordResetRequestForm() {
+// 入力欄の ID には、フォームごとの接頭辞を付ける。Next.js は、前に開いたページを見えない状態で残すため、
+// ページをまたいで ID が重なると、ラベルが見えないページの入力欄を指すためである。
+export function PasswordResetRequestForm({ loginPath }: { loginPath: string }) {
   const [state, formAction, pending] = useActionState(
     submitPasswordResetRequest,
     initialPasswordResetRequestFormState,
@@ -32,7 +34,7 @@ export function PasswordResetRequestForm() {
           メールが届かないときは、迷惑メールのフォルダを確かめてください。
         </p>
         <Link
-          href="/login"
+          href={loginPath}
           className="mt-3 block w-full rounded bg-gray-900 px-4 py-3 text-center font-semibold text-white"
         >
           ログインのページへ
@@ -59,11 +61,11 @@ export function PasswordResetRequestForm() {
       </p>
 
       <div className="space-y-1">
-        <label htmlFor="email" className="block font-medium">
+        <label htmlFor="password-reset-email" className="block font-medium">
           メールアドレス
         </label>
         <input
-          id="email"
+          id="password-reset-email"
           name="email"
           type="email"
           autoComplete="email"
@@ -72,11 +74,13 @@ export function PasswordResetRequestForm() {
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           aria-invalid={emailError}
-          aria-describedby={emailError ? "email-error" : undefined}
+          aria-describedby={
+            emailError ? "password-reset-email-error" : undefined
+          }
           className="w-full rounded border border-gray-400 px-3 py-2"
         />
         {emailError && (
-          <p id="email-error" className="text-sm text-red-700">
+          <p id="password-reset-email-error" className="text-sm text-red-700">
             メールアドレスの形が正しくありません。
           </p>
         )}
@@ -91,7 +95,7 @@ export function PasswordResetRequestForm() {
       </button>
 
       <p className="text-center">
-        <Link href="/login" className="text-blue-700 underline">
+        <Link href={loginPath} className="text-blue-700 underline">
           ログインのページへ戻る
         </Link>
       </p>

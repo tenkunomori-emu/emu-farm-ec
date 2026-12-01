@@ -1,7 +1,7 @@
 -- パスワードの再設定と、ログインの制限(Issue #233)の表と関数を確かめる。
 -- 期限は、記録した日時を過去にして確かめる(TST-025)。
 begin;
-select plan(43);
+select plan(44);
 
 -- 表と関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -24,7 +24,7 @@ select ok(
 from unnest(array[
   'public.account_login_allowed(bytea, bytea)',
   'public.account_record_login_failure(bytea)',
-  'public.account_record_login_success(bytea)',
+  'public.account_record_login_success(bytea, uuid)',
   'public.account_record_password_reset(uuid, uuid, bytea, timestamptz, uuid)',
   'public.account_check_password_reset_link(bytea)',
   'public.account_claim_password_reset(bytea)',
@@ -152,8 +152,8 @@ insert into auth.sessions (id, user_id) values
 
 select is(
   public.account_claim_password_reset('\xa2'),
-  row('claimed', '00000000-0000-0000-0000-0000000000a1'::uuid, 'a@example.com')::public.account_password_reset_claim,
-  '使えるリンクは、アカウントとメールアドレスを返す'
+  row('claimed', '00000000-0000-0000-0000-0000000000a1'::uuid, 'a@example.com', 'member')::public.account_password_reset_claim,
+  '使えるリンクは、アカウントとメールアドレスと、アカウントの種類を返す'
 );
 select isnt(
   (select used_at from public.expiring_links where id = '20000000-0000-0000-0000-0000000000a2'),
@@ -264,7 +264,7 @@ select is(
 
 -- ログインに成功すると、数を0に戻す。
 do $$ begin perform public.account_record_login_failure('\x01') from generate_series(1, 9); end $$;
-do $$ begin perform public.account_record_login_success('\x01'); end $$;
+do $$ begin perform public.account_record_login_success('\x01', '00000000-0000-0000-0000-0000000000a1'); end $$;
 select is(
   public.account_login_allowed('\x01', null),
   true,
@@ -306,11 +306,15 @@ select is(
 update public.login_throttles
 set reset_marker_issued_at = now()
 where email_key = '\x03';
-do $$ begin perform public.account_record_login_success('\x03'); end $$;
+select is(
+  public.account_record_login_success('\x03', '00000000-0000-0000-0000-0000000000a1'),
+  true,
+  '会員のログインでは、印を使えなくしたことを返す'
+);
 select is(
   (select reset_marker_hash from public.login_throttles where email_key = '\x03'),
   null,
-  'ログインに1回成功すると、印は使えなくなる'
+  '会員は、ログインを終えると、印は使えなくなる'
 );
 
 -- 役目を終えた記録を消す(OPS-039)。

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import postgres from "postgres";
 
@@ -115,4 +117,30 @@ export async function backdateAuthUser(
   } finally {
     await sql.end();
   }
+}
+
+// ログインの状態(ENT-030)を、Supabase の認証のログインの状態と一緒に作る。ログインの途中の期限(AUTH-023)を、
+// 時間がたつのを待たずに確かめるためである(TST-025)。Supabase の認証のログインの回数の制限(supabase/config.toml の
+// sign_in_sign_ups)を使わないよう、ログインはせず、データベースに直接接続して作る。作ったログインの状態の ID を返す。
+export async function insertLoginSession(
+  authUserId: string,
+  options: { createdAt: Date; secondFactorVerifiedAt?: Date | null },
+): Promise<string> {
+  const sessionId = randomUUID();
+  const sql = postgres(requireLocalUrl("TEST_DATABASE_URL"), {
+    max: 1,
+    onnotice: () => {},
+  });
+  try {
+    await sql.begin(async (tx) => {
+      await tx`insert into auth.sessions (id, user_id) values (${sessionId}, ${authUserId})`;
+      await tx`
+        insert into public.login_sessions (session_id, auth_user_id, second_factor_verified_at, created_at)
+        values (${sessionId}, ${authUserId}, ${options.secondFactorVerifiedAt ?? null}, ${options.createdAt})
+      `;
+    });
+  } finally {
+    await sql.end();
+  }
+  return sessionId;
 }
