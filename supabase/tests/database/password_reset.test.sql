@@ -1,7 +1,7 @@
 -- パスワードの再設定と、ログインの制限(Issue #233)の表と関数を確かめる。
 -- 期限は、記録した日時を過去にして確かめる(TST-025)。
 begin;
-select plan(42);
+select plan(43);
 
 -- 表と関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -197,6 +197,11 @@ select is(
   (select array_agg(session_id) from public.login_sessions),
   array['10000000-0000-0000-0000-0000000000b1']::uuid[],
   'ほかの人のログインの状態は、残る'
+);
+select is(
+  public.account_record_login('10000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a1'),
+  'rejected',
+  '再設定を終えたあとに、前のパスワードでのログインを記録しようとしても、記録しない'
 );
 delete from public.login_throttles where email_key = '\x04';
 

@@ -301,3 +301,43 @@ as $$
 $$;
 
 grant execute on function public.account_delete_idle_login_throttles(integer) to service_role;
+
+-- ログインの状態を記録する関数(20261130114600_login_sessions.sql)に、Supabase の認証のログインの状態が
+-- まだあることの確かめを足す(FR-246、AUTH-031)。
+-- 前のパスワードでのログインが、本人の再設定と重なり、account_finish_password_reset が消したあとに記録されると、
+-- その記録が残るためである。auth.sessions の行を共有で押さえるため、account_finish_password_reset の削除は、
+-- 記録の前か後かのどちらかに決まる。記録の前なら、この関数は rejected を返し、後なら、削除が記録も消す。
+-- auth.sessions を読むため、定義した者(postgres)の権限で動かす。create or replace のため、実行の権限はそのまま残る。
+create or replace function public.account_record_login(p_session_id uuid, p_auth_user_id uuid)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform 1
+  from public.members
+  where auth_user_id = p_auth_user_id
+    and withdrawn_at is null
+  for share;
+
+  if not found then
+    return 'rejected';
+  end if;
+
+  perform 1
+  from auth.sessions
+  where id = p_session_id
+    and user_id = p_auth_user_id
+  for share;
+
+  if not found then
+    return 'rejected';
+  end if;
+
+  insert into public.login_sessions (session_id, auth_user_id)
+  values (p_session_id, p_auth_user_id);
+
+  return 'recorded';
+end;
+$$;
