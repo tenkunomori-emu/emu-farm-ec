@@ -15,7 +15,7 @@ afterEach(() => {
 
 describe("BotID のブラウザ側の設定", () => {
   it.each(["production", "preview"])(
-    "Vercel の上でビルドしたとき(NEXT_PUBLIC_VERCEL_ENV が %s)は、会員の登録の申し込み、ログイン、管理者のログイン、パスワードの再設定の申し込みの送信を、確かめる対象にする(AUTH-042、AUTH-044)",
+    "Vercel の上でビルドしたとき(NEXT_PUBLIC_VERCEL_ENV が %s)は、会員の登録の申し込み、ログイン、管理者のログイン、パスワードの再設定の申し込み、2段階認証の確認と手段の登録の送信を、確かめる対象にする(AUTH-042、AUTH-044)",
     async (vercelEnv) => {
       vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", vercelEnv);
 
@@ -28,6 +28,8 @@ describe("BotID のブラウザ側の設定", () => {
           { path: "/login", method: "POST" },
           { path: "/admin/login", method: "POST" },
           { path: "/password-reset", method: "POST" },
+          { path: "/second-factor", method: "POST" },
+          { path: "/second-factor/methods", method: "POST" },
         ],
       });
     },
