@@ -1,6 +1,6 @@
 import { submitAdminLogout } from "./actions";
 
-// 管理者のログアウトのボタン。管理者の画面と、2段階認証の確認のページに置く。
+// 管理者のログアウトのボタン。管理者の画面に置く。ログインの途中の人のログアウトは、src/app/second-factor/logout-button.tsx である。
 export function AdminLogoutButton() {
   return (
     <form action={submitAdminLogout} className="mt-10">

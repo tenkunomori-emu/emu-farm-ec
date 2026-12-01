@@ -22,6 +22,10 @@ if (process.env.NEXT_PUBLIC_VERCEL_ENV) {
       { path: "/admin/login", method: "POST" },
       // パスワードの再設定の申し込み(SCR-026。src/app/password-reset/actions.ts)
       { path: "/password-reset", method: "POST" },
+      // 2段階認証の確認(SCR-025。src/app/second-factor/actions.ts)
+      { path: "/second-factor", method: "POST" },
+      // 2段階認証の手段の、リンクを開いた画面でのパスワードと、最初の登録(SCR-028。src/app/second-factor/methods/actions.ts)
+      { path: "/second-factor/methods", method: "POST" },
     ],
   });
 }

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   isHumanRequest: vi.fn(),
   logIn: vi.fn(),
   logOut: vi.fn(),
+  sendNotification: vi.fn(),
   cookies: new Map<string, { value: string; options: unknown }>(),
   deleted: [] as { name: string; path?: string }[],
   forwardedFor: "203.0.113.7",
@@ -33,6 +34,16 @@ vi.mock("next/navigation", () => ({
     throw new Error(`redirect:${path}`);
   },
 }));
+vi.mock("server-only", () => ({}));
+vi.mock("next/server", () => ({
+  // 応答のあとに行う処理は、すぐに行う。
+  after: (task: () => Promise<void>) => {
+    void task();
+  },
+}));
+vi.mock("@/modules/notification", () => ({
+  sendNotification: mocks.sendNotification,
+}));
 vi.mock("@/lib/bot-check", () => ({
   isHumanRequest: mocks.isHumanRequest,
 }));
@@ -47,9 +58,7 @@ vi.mock("@/modules/account", async () => {
     typeof import("@/modules/account/login-throttle")
   >("@/modules/account/login-throttle");
   return {
-    ADMIN_LOGIN_PATH: cookie.ADMIN_LOGIN_PATH,
-    ADMIN_SECOND_FACTOR_PATH: cookie.ADMIN_SECOND_FACTOR_PATH,
-    LOGIN_COOKIE: cookie.LOGIN_COOKIE,
+    ...cookie,
     RESET_MARKER_COOKIE: throttle.RESET_MARKER_COOKIE,
     normalizeEmail: registration.normalizeEmail,
     currentLoginCookieOptions: () =>
@@ -77,6 +86,7 @@ beforeEach(() => {
   mocks.isHumanRequest.mockResolvedValue(true);
   mocks.logIn.mockReset();
   mocks.logOut.mockReset();
+  mocks.sendNotification.mockReset();
   mocks.cookies.clear();
   mocks.deleted.length = 0;
 });
@@ -124,6 +134,7 @@ describe("submitAdminLogin", () => {
       status: "logged_in",
       tokens,
       resetMarkerUsed: true,
+      secondFactor: "verify",
     });
 
     await expect(
@@ -136,7 +147,7 @@ describe("submitAdminLogin", () => {
           next: "/account/orders",
         }),
       ),
-    ).rejects.toThrow("redirect:/admin/second-factor");
+    ).rejects.toThrow("redirect:/second-factor");
 
     expect(mocks.logIn).toHaveBeenCalledWith(
       { email: "admin@example.com", password: "password", resetMarker: null },
@@ -171,6 +182,7 @@ describe("submitAdminLogin", () => {
         status: "logged_in",
         tokens,
         resetMarkerUsed,
+        secondFactor: "verify",
       });
 
       await expect(
@@ -178,7 +190,7 @@ describe("submitAdminLogin", () => {
           initialAdminLoginFormState,
           form({ email: "admin@example.com", password: "password" }),
         ),
-      ).rejects.toThrow("redirect:/admin/second-factor");
+      ).rejects.toThrow("redirect:/second-factor");
 
       expect(mocks.logIn).toHaveBeenCalledWith(
         {
@@ -193,6 +205,42 @@ describe("submitAdminLogin", () => {
     },
   );
 
+  it("手段のない管理者には、手段を登録するためのリンクのメールを、応答のあとに送る(FR-248)", async () => {
+    mocks.logIn.mockResolvedValue({
+      status: "logged_in",
+      tokens,
+      resetMarkerUsed: false,
+      secondFactor: "enroll",
+      enrollmentLink: { status: "sent", notificationId: "notification-1" },
+    });
+
+    await expect(
+      submitAdminLogin(
+        initialAdminLoginFormState,
+        form({ email: "admin@example.com", password: "password" }),
+      ),
+    ).rejects.toThrow("redirect:/second-factor");
+    expect(mocks.sendNotification).toHaveBeenCalledWith("notification-1");
+  });
+
+  it("手段を登録するためのリンクを記録できなかったときは、2段階認証の確認に、その旨を示す", async () => {
+    mocks.logIn.mockResolvedValue({
+      status: "logged_in",
+      tokens,
+      resetMarkerUsed: false,
+      secondFactor: "enroll",
+      enrollmentLink: { status: "failed" },
+    });
+
+    await expect(
+      submitAdminLogin(
+        initialAdminLoginFormState,
+        form({ email: "admin@example.com", password: "password" }),
+      ),
+    ).rejects.toThrow("redirect:/second-factor?link=failed");
+    expect(mocks.sendNotification).not.toHaveBeenCalled();
+  });
+
   it("この画面で前にログインしていたときは、前のログインの状態を終わらせてから置き換える", async () => {
     mocks.cookies.set("login_access_token", {
       value: "old-access",
@@ -202,6 +250,7 @@ describe("submitAdminLogin", () => {
       status: "logged_in",
       tokens,
       resetMarkerUsed: true,
+      secondFactor: "verify",
     });
 
     await expect(
@@ -209,7 +258,7 @@ describe("submitAdminLogin", () => {
         initialAdminLoginFormState,
         form({ email: "admin@example.com", password: "password" }),
       ),
-    ).rejects.toThrow("redirect:/admin/second-factor");
+    ).rejects.toThrow("redirect:/second-factor");
 
     expect(mocks.logOut).toHaveBeenCalledWith("old-access", "203.0.113.7");
     expect(mocks.cookies.get("login_access_token")?.value).toBe("new-access");

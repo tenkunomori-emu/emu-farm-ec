@@ -14,6 +14,7 @@ import { loginCookieOptions, type LoginCookieOptions } from "./login-cookie";
 import * as recipients from "./notification-recipients";
 import * as passwordReset from "./password-reset";
 import * as registration from "./registration";
+import { authUserIdOf } from "./login-cookie";
 import * as secondFactor from "./second-factor";
 
 export type {
@@ -61,13 +62,14 @@ export type {
 export type {
   EnrollmentLinkCheck,
   EnrollmentStartResult,
+  PendingSecondFactor,
   SecondFactorResult,
 } from "./second-factor";
 export {
   ADMIN_HOME_PATH,
   ADMIN_LOGIN_PATH,
-  ADMIN_SECOND_FACTOR_PATH,
   AFTER_LOGIN_PATH,
+  authUserIdOf,
   LOGIN_COOKIE,
   LOGIN_PATH,
   needsRefresh,
@@ -155,6 +157,45 @@ export function verifySecondFactor(
     tokens,
     code,
   );
+}
+
+// この画面のログインの途中の段階(SCR-025 の表示)。ログインの途中でないときは、null を返す。
+export function getPendingSecondFactor(
+  accessToken: string,
+): Promise<secondFactor.PendingSecondFactor | null> {
+  return secondFactor.getPendingSecondFactor(
+    { db: createAdminClient(), createUserClient },
+    accessToken,
+  );
+}
+
+// 手段を登録するためのリンクを開いた画面(SCR-028)で、パスワードを確かめる(FR-247、FR-248)。
+// 入口は、リンクが指すアカウントの種類で選ぶ。新しいリンクは送らない。
+// リンクが指すアカウントと違うアカウントでログインしたときは、そのログインの状態を終わらせ、パスワードの間違いと
+// 同じ結果を返す。リンクのアカウントでないことを、表示で分からないようにするためである(AUTH-012)。
+export async function logInForEnrollment(
+  input: Omit<login.LoginInput, "fromEnrollmentLink">,
+  linkToken: string,
+  clientIp: string | null,
+): Promise<login.LoginResult | { status: "link_unusable" }> {
+  const link = await checkEnrollmentLink(linkToken);
+  if (link.status !== "usable") {
+    return { status: "link_unusable" };
+  }
+  const deps = createLoginDeps(clientIp);
+  const result = await login.logIn(
+    deps,
+    { ...input, fromEnrollmentLink: true },
+    link.accountKind,
+  );
+  if (
+    result.status === "logged_in" &&
+    authUserIdOf(result.tokens.accessToken) !== link.authUserId
+  ) {
+    await login.logOut(deps, result.tokens.accessToken);
+    return { status: "failed" };
+  }
+  return result;
 }
 
 // 手段を登録するためのリンクを確かめる(SCR-028 を開いたとき。AUTH-017)。

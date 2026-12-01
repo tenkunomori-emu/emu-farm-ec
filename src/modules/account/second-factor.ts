@@ -4,7 +4,7 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import { hashLinkToken } from "./link-token";
 import { currentLoginStatus, type LoginTokens } from "./login";
-import { sessionIdOf } from "./login-cookie";
+import { authUserIdOf, sessionIdOf } from "./login-cookie";
 import { loginThrottleKey, toByteaHex } from "./login-throttle";
 
 // 2段階認証(FR-147、FR-236、FR-247。基本設計書の AUTH-022〜AUTH-030)。
@@ -236,6 +236,37 @@ export async function checkEnrollmentLink(
     authUserId: link.auth_user_id,
     accountKind: kind,
   };
+}
+
+// ログインの途中の人の、2段階目の段階。2段階認証の確認(SCR-025)の表示を決める。
+// needsEnrollment は、確認済みの手段がなく、手段を登録するためのリンク(FR-247)から登録する人である。
+export type PendingSecondFactor = {
+  accountKind: "member" | "admin";
+  needsEnrollment: boolean;
+};
+
+// この画面のログインの途中の段階を返す。ログインの途中でないときは、null を返す。
+export async function getPendingSecondFactor(
+  deps: Pick<SecondFactorDeps, "db" | "createUserClient">,
+  accessToken: string,
+): Promise<PendingSecondFactor | null> {
+  const loginStatus = await currentLoginStatus(deps, accessToken);
+  if (loginStatus?.status !== "second_factor_required") {
+    return null;
+  }
+  // アクセストークンの署名は、上の確かめで、データベースの口が確かめている。
+  const authUserId = authUserIdOf(accessToken);
+  if (!authUserId) {
+    return null;
+  }
+  const { data: count, error } = await deps.db.rpc(
+    "account_verified_factor_count",
+    { p_auth_user_id: authUserId },
+  );
+  if (error) {
+    throw error;
+  }
+  return { accountKind: loginStatus.accountKind, needsEnrollment: count === 0 };
 }
 
 type Pending = {
