@@ -10,7 +10,7 @@ import {
   recordFailure,
   type SecondFactorDeps,
 } from "./second-factor";
-import { secondFactorNames } from "./second-factor-name";
+import { authenticatorNameOf, secondFactorNames } from "./second-factor-name";
 
 // 2段階認証の手段の追加と削除(FR-226、FR-227、FR-228、FR-244、FR-250、FR-251。基本設計書の AUTH-024、AUTH-031)。
 // ログインを終えた人が、手段の画面(SCR-028)で、2つ目以降の手段を登録し、不要になった手段を消す。
@@ -85,7 +85,13 @@ export type RemovalResult =
   | ReauthenticationFailure;
 
 // 手段の画面に示す、確認済みの手段。
-export type FactorSummary = { id: string; name: string; createdAt: string };
+// authenticatorName は、その手段が認証アプリの行に出している発行者の名前。日時を入れる前に登録した手段は null。
+export type FactorSummary = {
+  id: string;
+  name: string;
+  authenticatorName: string | null;
+  createdAt: string;
+};
 
 // 手段の画面(SCR-028)の表示。additionAllowed は、この画面で確かめ直しから10分たっていないことを表す。
 export type SecondFactorMethods = {
@@ -496,6 +502,7 @@ async function listVerifiedFactors(
     .map((f) => ({
       id: f.id,
       name: f.friendly_name ?? "認証アプリ",
+      authenticatorName: authenticatorNameOf(f.friendly_name ?? null),
       createdAt: f.created_at,
     }))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));

@@ -119,6 +119,7 @@ async function SignedInMethods() {
       methods={methods.factors.map((factor) => ({
         id: factor.id,
         name: factor.name,
+        authenticatorName: factor.authenticatorName,
       }))}
       additionAllowed={methods.additionAllowed}
       continuePath={continuePath}

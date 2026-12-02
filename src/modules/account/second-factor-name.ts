@@ -5,6 +5,8 @@
 // 日時はハイフンでつなぐ。
 
 const siteName = "天空の森エミュー牧場";
+const namePrefix = "認証アプリ ";
+const labelPattern = /^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}(?: \(\d+\))?$/;
 
 // 日本時間の「2026-12-02 15-59-37」の形にする。
 export function registrationLabel(date: Date): string {
@@ -34,11 +36,23 @@ export function secondFactorNames(
 ): { friendlyName: string; issuer: string } {
   const base = registrationLabel(now);
   let label = base;
-  for (let n = 2; usedNames.has(`認証アプリ ${label}`); n += 1) {
+  for (let n = 2; usedNames.has(`${namePrefix}${label}`); n += 1) {
     label = `${base} (${n})`;
   }
   return {
-    friendlyName: `認証アプリ ${label}`,
+    friendlyName: `${namePrefix}${label}`,
     issuer: `${siteName} ${label}`,
   };
+}
+
+// 手段の名前から、その手段が認証アプリの行に出している発行者の名前を求める。
+// 発行者の名前に日時を入れる前に登録した手段(名前の形が違う)は、認証アプリの行に日時が出ないため、null を返す。
+export function authenticatorNameOf(
+  friendlyName: string | null,
+): string | null {
+  if (!friendlyName?.startsWith(namePrefix)) {
+    return null;
+  }
+  const label = friendlyName.slice(namePrefix.length);
+  return labelPattern.test(label) ? `${siteName} ${label}` : null;
 }
