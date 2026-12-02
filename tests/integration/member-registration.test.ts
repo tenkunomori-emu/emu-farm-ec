@@ -86,6 +86,8 @@ const loginDeps: LoginDeps = {
   db,
   createUserClient: createTestUserClient,
   linkTokenSecret: testLinkTokenSecret,
+  now: () => new Date(),
+  newId: randomUUID,
 };
 
 async function findMemberKind(email: string): Promise<string | null> {

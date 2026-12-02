@@ -63,6 +63,42 @@ export function memberRegistrationRefusedMail(to: string): Mail {
   };
 }
 
+// 2段階認証の手段を登録するためのリンク(IF-088)。手段を1つも登録していない人のパスワードを確かめたときに送る(FR-248)。
+// ログインした覚えがなければ、リンクを開かずにパスワードを再設定することを書く(FR-252)。
+export function secondFactorEnrollmentMail(
+  to: string,
+  enrollUrl: string,
+): Mail {
+  return {
+    to,
+    subject: `【${siteName}】2段階認証の手段の登録`,
+    text: [
+      `${siteName}へのログインで、パスワードが確かめられました。`,
+      "このアカウントは、ログインに2段階認証が必要です。次のリンクを開き、認証アプリを登録してください。",
+      "リンクの期限は、ログインから1時間です。",
+      "",
+      enrollUrl,
+      "",
+      "ログインした覚えがない場合は、このリンクを開かずに、ログインのページから、すぐにパスワードを再設定してください。",
+      "パスワードが、ほかの人に知られているおそれがあります。",
+    ].join("\n"),
+  };
+}
+
+// 2段階認証の手段の登録の知らせ(IF-089)。手段が登録されたときに、本人に送る(FR-228)。
+export function secondFactorRegisteredMail(to: string): Mail {
+  return {
+    to,
+    subject: `【${siteName}】2段階認証の手段が登録されました`,
+    text: [
+      `${siteName}のアカウントに、2段階認証の手段(認証アプリ)が登録されました。`,
+      "",
+      "登録した覚えがない場合は、ログインのページから、すぐにパスワードを再設定してください。",
+      "パスワードが、ほかの人に知られているおそれがあります。",
+    ].join("\n"),
+  };
+}
+
 // すでに登録されている知らせ(IF-086)。
 export function alreadyRegisteredMail(to: string, loginUrl: string): Mail {
   return {

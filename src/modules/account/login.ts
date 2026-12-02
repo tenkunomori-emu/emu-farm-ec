@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
 
+import { createLinkToken, hashLinkToken } from "./link-token";
 import { sessionIdOf } from "./login-cookie";
 import {
   hashResetMarker,
@@ -23,9 +24,14 @@ export type LoginDeps = {
   db: Db;
   // その人のアクセストークンで、データベースを呼ぶクライアントを作る(src/lib/supabase/user.ts)。
   createUserClient: (accessToken: string) => Db;
-  // ログインの制限の記録の鍵を作る秘密の値(login-throttle.ts)。
+  // ログインの制限の記録の鍵と、手段を登録するためのリンクの値を作る秘密の値(login-throttle.ts、link-token.ts)。
   linkTokenSecret: string;
+  now: () => Date;
+  newId: () => string;
 };
+
+// 手段を登録するためのリンクの期限(AUTH-016、NFR-002)。
+const ENROLLMENT_LINK_LIFETIME_MS = 60 * 60 * 1000;
 
 export type LoginTokens = { accessToken: string; refreshToken: string };
 
@@ -33,11 +39,28 @@ export type LoginTokens = { accessToken: string; refreshToken: string };
 export type LoginEntrance = "member" | "admin";
 
 // resetMarker は、パスワードの再設定を終えたブラウザが持つ印である(AUTH-027)。ないときは、null。
+// fromEnrollmentLink は、手段を登録するためのリンクを開いた画面(SCR-028)で、パスワードを入れたときに true にする。
+// そのときは、新しいリンクを送らない。送ると、開いたリンクが使えなくなるためである(FR-248、FR-249)。
 export type LoginInput = {
   email: string;
   password: string;
   resetMarker?: string | null;
+  fromEnrollmentLink?: boolean;
 };
+
+// パスワードを確かめたあとの2段階目(AUTH-013、AUTH-023、FR-236)。
+// none: 2段階認証が要らない。ログインを終えた。
+// verify: 確認済みの手段がある。2段階認証の確認(SCR-025)でコードを入れる。
+// enroll: 確認済みの手段がない。手段を登録するためのリンク(FR-247)を開いた画面で、手段を登録する。
+export type SecondFactorStep = "none" | "verify" | "enroll";
+
+// 手段を登録するためのリンクのメール(IF-088)。
+// sent: リンクを記録した。notificationId の知らせを、入口が、応答のあとに送る。
+// not_sent: リンクを開いた画面でパスワードを入れたため、送らない(FR-248)。
+// failed: リンクを記録できなかった。ログインの途中は残る。パスワードを入れ直せば、新しいリンクを送る。
+export type EnrollmentLink =
+  | { status: "sent"; notificationId: string }
+  | { status: "not_sent" | "failed" };
 
 // failed: メールアドレスかパスワードが違う。または、ログインを受け付けないアカウントである。
 // 画面には、どちらも同じ表示を出す(AUTH-012)。
@@ -46,8 +69,15 @@ export type LoginInput = {
 // アカウントがないメールアドレスでも同じに止めるため、登録されているかは分からない。
 // resetMarkerUsed: 再設定のあとの印を使えなくしたか。true のときだけ、入口は印の Cookie を消す。
 // 2段階認証が要る人は、パスワードが合っただけではログインを終えていないため、印を残す(AUTH-027)。
+// secondFactor と enrollmentLink は、パスワードを確かめたあとの2段階目である。enrollmentLink は、enroll のときだけある。
 export type LoginResult =
-  | { status: "logged_in"; tokens: LoginTokens; resetMarkerUsed: boolean }
+  | {
+      status: "logged_in";
+      tokens: LoginTokens;
+      resetMarkerUsed: boolean;
+      secondFactor: SecondFactorStep;
+      enrollmentLink?: EnrollmentLink;
+    }
   | { status: "failed" }
   | { status: "rate_limited" }
   | { status: "locked" };
@@ -55,7 +85,9 @@ export type LoginResult =
 // メールアドレスとパスワードでログインする(FR-145、FR-146、AUTH-006〜AUTH-008)。
 // パスワードを確かめたあと、入口に合うアカウントのときだけ、ログインの状態を記録する(AUTH-029)。
 // 会員の入口では、会員を指していて、退会していないアカウント。管理者の入口では、管理者を指していて、外されていないアカウント。
-// 管理者のログインの状態は、2段階目を終えるまで、ログインの途中である(AUTH-023)。2段階目は、2段階認証の Issue で作る。
+// 2段階認証が要る人のログインの状態は、2段階目を終えるまで、ログインの途中である(AUTH-023)。
+// 要るかは、記録したログインの状態を、データベースの1か所(account_current_login_status)で確かめて決める。
+// 確認済みの手段がない人には、手段を登録するためのリンクを記録する(FR-248)。
 // 入口に合わないアカウント、確認を待っている申し込み、退会した会員、外したスタッフは、Supabase の認証のログインの状態も終わらせ、
 // パスワードの間違いと同じ結果を返す(AUTH-011、AUTH-012、AUTH-019、FR-161)。
 // パスワードの間違いは、入れられたメールアドレスごとに数え、10回続いたら、30分止める(AUTH-026)。
@@ -143,14 +175,81 @@ export async function logIn(
     console.error("ログインの制限の記録を戻せなかった", successError);
   }
 
+  const tokens = {
+    accessToken: session.access_token,
+    refreshToken: session.refresh_token,
+  };
+  const loginStatus = await currentLoginStatus(deps, session.access_token);
+  if (!loginStatus) {
+    // 記録した直後のログインの状態を受け付けないのは、同じ時に退会やスタッフを外す書き込みが進んだときである。
+    await endAuthSession(auth, session.access_token);
+    return { status: "failed" };
+  }
+  const resetMarkerWasUsed = !successError && resetMarkerUsed === true;
+  if (loginStatus.status === "signed_in") {
+    return {
+      status: "logged_in",
+      resetMarkerUsed: resetMarkerWasUsed,
+      tokens,
+      secondFactor: "none",
+    };
+  }
+
+  const { data: factorCount, error: countError } = await deps.db.rpc(
+    "account_verified_factor_count",
+    { p_auth_user_id: user.id },
+  );
+  if (countError) {
+    throw countError;
+  }
+  if (factorCount > 0) {
+    return {
+      status: "logged_in",
+      resetMarkerUsed: resetMarkerWasUsed,
+      tokens,
+      secondFactor: "verify",
+    };
+  }
   return {
     status: "logged_in",
-    resetMarkerUsed: !successError && resetMarkerUsed === true,
-    tokens: {
-      accessToken: session.access_token,
-      refreshToken: session.refresh_token,
-    },
+    resetMarkerUsed: resetMarkerWasUsed,
+    tokens,
+    secondFactor: "enroll",
+    enrollmentLink: input.fromEnrollmentLink
+      ? { status: "not_sent" }
+      : await recordEnrollmentLink(deps, sessionId, user.id),
   };
+}
+
+// 手段を登録するためのリンクと、その知らせ(IF-088)を記録する(FR-248、FR-249)。
+// 記録できなくても、ログインの途中は残す。パスワードを入れ直せば、もう一度記録する。
+async function recordEnrollmentLink(
+  deps: LoginDeps,
+  sessionId: string,
+  authUserId: string,
+): Promise<EnrollmentLink> {
+  const linkId = deps.newId();
+  const notificationId = deps.newId();
+  const { data: recorded, error } = await deps.db.rpc(
+    "account_record_second_factor_link",
+    {
+      p_session_id: sessionId,
+      p_auth_user_id: authUserId,
+      p_link_id: linkId,
+      p_token_hash: toByteaHex(
+        hashLinkToken(createLinkToken(deps.linkTokenSecret, linkId)),
+      ),
+      p_expires_at: new Date(
+        deps.now().getTime() + ENROLLMENT_LINK_LIFETIME_MS,
+      ).toISOString(),
+      p_notification_id: notificationId,
+    },
+  );
+  if (error) {
+    console.error("手段を登録するためのリンクを記録できなかった", error);
+    return { status: "failed" };
+  }
+  return recorded ? { status: "sent", notificationId } : { status: "failed" };
 }
 
 // refreshed: 新しいトークンを返す。ログインの状態の ID は変わらない。
@@ -209,32 +308,44 @@ export async function currentMemberId(
   return data ?? null;
 }
 
-// 管理者のログインの状態(account_current_admin_login_status)。
-// signed_in: 2段階目を終えた。second_factor_required: ログインの途中で、パスワードを確かめてから1時間たっていない(AUTH-023)。
-// null: 管理者のログインの状態ではない(ログインしていない、会員、1時間を過ぎたログインの途中、外されたスタッフ)。
-export type AdminLoginStatus = "signed_in" | "second_factor_required";
+// この画面のログインの状態(account_current_login_status)。
+// status: signed_in(ログインを終えた)、second_factor_required(ログインの途中で、パスワードを確かめてから1時間たっていない。AUTH-023)。
+// accountKind: member か admin。
+// null: どちらでもない(ログインしていない、1時間を過ぎたログインの途中、退会した会員、外されたスタッフ)。
+export type LoginStatus = {
+  status: "signed_in" | "second_factor_required";
+  accountKind: AccountKind;
+};
+export type AccountKind = "member" | "admin";
 
-// 管理者の画面(SCR-046)と、2段階認証の確認(SCR-025)の行き先を決めるために、求めのたびに確かめる(AUTH-013、AUTH-030)。
-export async function currentAdminLoginStatus(
+// 会員と管理者の画面、2段階認証の確認(SCR-025)と手段の画面(SCR-028)の行き先を決めるために、
+// 求めのたびに確かめる(AUTH-013、AUTH-030)。「ログインを終えた」の条件は、データベースの1か所で決める。
+export async function currentLoginStatus(
   deps: Pick<LoginDeps, "createUserClient">,
   accessToken: string,
-): Promise<AdminLoginStatus | null> {
+): Promise<LoginStatus | null> {
   const { data, error, status } = await deps
     .createUserClient(accessToken)
-    .rpc("account_current_admin_login_status");
+    .rpc("account_current_login_status");
   if (error) {
     if (status === 401) {
       return null;
     }
     throw error;
   }
-  if (data === null || data === undefined) {
+  // 行がないときは、項目がすべて null の行になる。
+  if (!data || data.status === null) {
     return null;
   }
-  if (data !== "signed_in" && data !== "second_factor_required") {
-    throw new Error(`管理者のログインの状態が分かりません: ${data}`);
+  if (
+    (data.status !== "signed_in" && data.status !== "second_factor_required") ||
+    (data.account_kind !== "member" && data.account_kind !== "admin")
+  ) {
+    throw new Error(
+      `ログインの状態が分かりません: ${data.status} ${data.account_kind}`,
+    );
   }
-  return data;
+  return { status: data.status, accountKind: data.account_kind };
 }
 
 // ログアウト(AUTH-031 の表の「ログアウト」)。操作をした画面のログインの状態だけを終わらせる。

@@ -51,7 +51,8 @@ export async function deleteExpiredApplications(
   return result;
 }
 
-// 役目を終えた登録の確認とパスワードの再設定のリンク(使われた、使えなくした、期限を過ぎた)を消す(AUTH-018)。
+// 役目を終えた登録の確認、パスワードの再設定、2段階認証の手段の登録のリンク(使われた、使えなくした、期限を過ぎた)を
+// 消す(AUTH-018)。
 // リンクを宛先にした知らせも、一緒に消える。消した数を返す。
 export async function deleteFinishedLinks(
   deps: CleanupDeps,
@@ -60,7 +61,11 @@ export async function deleteFinishedLinks(
   const { data: links, error } = await deps.db
     .from("expiring_links")
     .select("id")
-    .in("purpose", ["registration_confirmation", "password_reset"])
+    .in("purpose", [
+      "registration_confirmation",
+      "password_reset",
+      "second_factor_enrollment",
+    ])
     .or(
       `used_at.not.is.null,revoked_at.not.is.null,expires_at.lte.${deps.now().toISOString()}`,
     )

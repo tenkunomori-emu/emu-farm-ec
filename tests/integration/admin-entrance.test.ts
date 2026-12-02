@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import {
-  currentAdminLoginStatus,
+  currentLoginStatus,
   currentMemberId,
   logIn,
   type LoginDeps,
@@ -36,6 +36,8 @@ const loginDeps: LoginDeps = {
   db,
   createUserClient: createTestUserClient,
   linkTokenSecret: testLinkTokenSecret,
+  now: () => new Date(),
+  newId: randomUUID,
 };
 
 // パスワードでログインできるかを、別のクライアントで確かめる(ログインの状態を、テストのクライアントに残さない)。
@@ -61,15 +63,15 @@ describe("管理者の入口", () => {
     }
     // 2段階目を終えるまでは、ログインの途中で、管理者の画面は開けない(AUTH-013)。
     expect(
-      await currentAdminLoginStatus(loginDeps, result.tokens.accessToken),
-    ).toBe("second_factor_required");
+      await currentLoginStatus(loginDeps, result.tokens.accessToken),
+    ).toEqual({ status: "second_factor_required", accountKind: "admin" });
     expect(
       await currentMemberId(loginDeps, result.tokens.accessToken),
     ).toBeNull();
 
     await logOut(loginDeps, result.tokens.accessToken);
     expect(
-      await currentAdminLoginStatus(loginDeps, result.tokens.accessToken),
+      await currentLoginStatus(loginDeps, result.tokens.accessToken),
     ).toBeNull();
 
     expect(

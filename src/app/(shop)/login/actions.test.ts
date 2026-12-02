@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   isHumanRequest: vi.fn(),
   logIn: vi.fn(),
   logOut: vi.fn(),
+  sendNotification: vi.fn(),
   cookies: new Map<string, { value: string; options: unknown }>(),
   forwardedFor: "203.0.113.7",
 }));
@@ -31,6 +32,16 @@ vi.mock("next/navigation", () => ({
     throw new Error(`redirect:${path}`);
   },
 }));
+vi.mock("server-only", () => ({}));
+vi.mock("next/server", () => ({
+  // 応答のあとに行う処理は、すぐに行う。
+  after: (task: () => Promise<void>) => {
+    void task();
+  },
+}));
+vi.mock("@/modules/notification", () => ({
+  sendNotification: mocks.sendNotification,
+}));
 vi.mock("@/lib/bot-check", () => ({
   isHumanRequest: mocks.isHumanRequest,
 }));
@@ -45,9 +56,8 @@ vi.mock("@/modules/account", async () => {
     typeof import("@/modules/account/login-throttle")
   >("@/modules/account/login-throttle");
   return {
-    LOGIN_COOKIE: cookie.LOGIN_COOKIE,
+    ...cookie,
     RESET_MARKER_COOKIE: throttle.RESET_MARKER_COOKIE,
-    safeNextPath: cookie.safeNextPath,
     normalizeEmail: registration.normalizeEmail,
     currentLoginCookieOptions: () =>
       cookie.loginCookieOptions({ appEnv: "production", onVercel: true }),
@@ -74,6 +84,7 @@ beforeEach(() => {
   mocks.isHumanRequest.mockResolvedValue(true);
   mocks.logIn.mockReset();
   mocks.logOut.mockReset();
+  mocks.sendNotification.mockReset();
   mocks.cookies.clear();
 });
 
@@ -120,6 +131,7 @@ describe("submitLogin", () => {
       status: "logged_in",
       tokens,
       resetMarkerUsed: true,
+      secondFactor: "none",
     });
 
     await expect(
@@ -160,6 +172,7 @@ describe("submitLogin", () => {
       status: "logged_in",
       tokens,
       resetMarkerUsed: true,
+      secondFactor: "none",
     });
 
     await expect(
@@ -180,11 +193,35 @@ describe("submitLogin", () => {
     expect(mocks.cookies.has("password_reset_marker")).toBe(false);
   });
 
+  it("2段階認証が要る会員は、2段階認証の確認へ移り、戻るページを渡す(AUTH-013、AUTH-023)", async () => {
+    mocks.logIn.mockResolvedValue({
+      status: "logged_in",
+      tokens,
+      resetMarkerUsed: false,
+      secondFactor: "verify",
+    });
+
+    await expect(
+      submitLogin(
+        initialLoginFormState,
+        form({
+          email: "user@example.com",
+          password: "password",
+          next: "/account/orders?page=2",
+        }),
+      ),
+    ).rejects.toThrow(
+      "redirect:/second-factor?next=%2Faccount%2Forders%3Fpage%3D2",
+    );
+    expect(mocks.cookies.get("login_access_token")?.value).toBe("new-access");
+  });
+
   it("ほかのサイトへ移る戻り先は、受け付けず、注文の履歴へ移る", async () => {
     mocks.logIn.mockResolvedValue({
       status: "logged_in",
       tokens,
       resetMarkerUsed: true,
+      secondFactor: "none",
     });
 
     await expect(
@@ -208,6 +245,7 @@ describe("submitLogin", () => {
       status: "logged_in",
       tokens,
       resetMarkerUsed: true,
+      secondFactor: "none",
     });
 
     await expect(

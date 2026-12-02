@@ -36,6 +36,8 @@ const loginDeps: LoginDeps = {
   db,
   createUserClient: createTestUserClient,
   linkTokenSecret: testLinkTokenSecret,
+  now: () => new Date(),
+  newId: randomUUID,
 };
 
 const requestDeps = {

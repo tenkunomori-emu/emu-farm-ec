@@ -7,6 +7,8 @@ import {
   memberRegistrationRefusedMail,
   passwordResetMail,
   registrationConfirmationMail,
+  secondFactorEnrollmentMail,
+  secondFactorRegisteredMail,
 } from "./templates";
 
 // 知らせを送る(基本設計書の SYS-040、SYS-047)。
@@ -29,6 +31,9 @@ export type RecipientReader = {
     linkId: string,
   ): Promise<{ to: string; resetUrl: string } | null>;
   getAdminRecipient(adminId: string): Promise<{ to: string } | null>;
+  getSecondFactorEnrollmentRecipient(
+    linkId: string,
+  ): Promise<{ to: string; enrollUrl: string } | null>;
 };
 
 export type NotificationDeps = {
@@ -196,6 +201,28 @@ async function compose(
         requireRecipient(notification.recipient_admin_id, notification),
       );
       return recipient && memberRegistrationRefusedMail(recipient.to);
+    }
+    case "second_factor_enrollment": {
+      const recipient =
+        await deps.recipients.getSecondFactorEnrollmentRecipient(
+          requireRecipient(notification.recipient_link_id, notification),
+        );
+      return (
+        recipient &&
+        secondFactorEnrollmentMail(recipient.to, recipient.enrollUrl)
+      );
+    }
+    case "second_factor_registered": {
+      // 宛先は、会員か管理者のどちらか1つだけである(表の決まり sent_notifications_recipient_check と
+      // sent_notifications_kind_recipient_check)。
+      const recipient = notification.recipient_member_id
+        ? await deps.recipients.getMemberRecipient(
+            notification.recipient_member_id,
+          )
+        : await deps.recipients.getAdminRecipient(
+            requireRecipient(notification.recipient_admin_id, notification),
+          );
+      return recipient && secondFactorRegisteredMail(recipient.to);
     }
   }
 }

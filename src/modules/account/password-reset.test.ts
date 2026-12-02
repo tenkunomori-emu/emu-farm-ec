@@ -51,6 +51,8 @@ const loginDeps: LoginDeps = {
   db,
   createUserClient: createTestUserClient,
   linkTokenSecret: testLinkTokenSecret,
+  now: () => new Date(),
+  newId: randomUUID,
 };
 
 async function findResetLinks(authUserId: string) {

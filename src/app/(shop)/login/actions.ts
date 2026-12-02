@@ -6,7 +6,11 @@ import { redirect } from "next/navigation";
 import { isHumanRequest } from "@/lib/bot-check";
 import { clientIpFrom } from "@/lib/client-ip";
 import {
-  currentLoginCookieOptions,
+  pathAfterPassword,
+  sendAfterResponse,
+  setLoginCookies,
+} from "@/lib/login-flow";
+import {
   LOGIN_COOKIE,
   logIn,
   logOut,
@@ -23,7 +27,9 @@ import type { LoginFormState } from "./state";
 // 同じ送り元から続く送信は、この入口に届く前に、Vercel のファイアウォールが止める(AUTH-043)。
 //
 // ログインできたら、ログインの状態を Cookie に持たせ(AUTH-002)、ログインの前に開こうとしたページか、
-// 注文の履歴(SCR-029)に移る。
+// 注文の履歴(SCR-029)に移る。2段階認証が要る会員(生産者の役割)は、2段階認証の確認(SCR-025)に移り、
+// 戻るページは、2段階目を終えたあとに使う(AUTH-013、AUTH-023)。確認済みの手段がない会員には、
+// 手段を登録するためのリンク(IF-088)を、応答を返したあとに送る(FR-248)。
 export async function submitLogin(
   _previous: LoginFormState,
   formData: FormData,
@@ -62,14 +68,12 @@ export async function submitLogin(
     cookieStore.delete({ name: RESET_MARKER_COOKIE, path: "/login" });
   }
 
-  const options = currentLoginCookieOptions();
-  cookieStore.set(LOGIN_COOKIE.accessToken, result.tokens.accessToken, options);
-  cookieStore.set(
-    LOGIN_COOKIE.refreshToken,
-    result.tokens.refreshToken,
-    options,
-  );
-  redirect(safeNextPath(text(formData.get("next"))));
+  setLoginCookies(cookieStore, result.tokens);
+  if (result.enrollmentLink?.status === "sent") {
+    sendAfterResponse([result.enrollmentLink.notificationId]);
+  }
+  const next = safeNextPath(text(formData.get("next")));
+  redirect(pathAfterPassword(result, next, next));
 }
 
 function text(value: FormDataEntryValue | null): string {

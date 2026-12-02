@@ -14,7 +14,7 @@ import {
 } from "../../../tests/support/supabase";
 
 import {
-  currentAdminLoginStatus,
+  currentLoginStatus,
   currentMemberId,
   logIn,
   type LoginDeps,
@@ -38,6 +38,8 @@ const deps: LoginDeps = {
   db,
   createUserClient: createTestUserClient,
   linkTokenSecret: testLinkTokenSecret,
+  now: () => new Date(),
+  newId: randomUUID,
 };
 
 // パスワードの分かるアカウントを作る。
@@ -168,9 +170,10 @@ describe("logIn(管理者の入口)", () => {
       },
     ]);
     // 2段階目を終えるまで、管理者の画面は使えない(AUTH-013)。会員としても受け付けない。
-    expect(await currentAdminLoginStatus(deps, result.tokens.accessToken)).toBe(
-      "second_factor_required",
-    );
+    expect(await currentLoginStatus(deps, result.tokens.accessToken)).toEqual({
+      status: "second_factor_required",
+      accountKind: "admin",
+    });
     expect(await currentMemberId(deps, result.tokens.accessToken)).toBeNull();
   });
 
@@ -199,9 +202,9 @@ describe("logIn(管理者の入口)", () => {
   });
 });
 
-describe("currentAdminLoginStatus", () => {
-  it("署名の正しくないアクセストークンは、管理者のログインの状態ではない", async () => {
-    expect(await currentAdminLoginStatus(deps, "not-a-token")).toBeNull();
+describe("currentLoginStatus", () => {
+  it("署名の正しくないアクセストークンは、ログインの状態ではない", async () => {
+    expect(await currentLoginStatus(deps, "not-a-token")).toBeNull();
   });
 });
 
