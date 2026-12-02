@@ -26,7 +26,11 @@ import {
 // 削除は、パスワードと、残す手段のコードを入れる1回の操作で行い、手段が2つ以上あるときだけ示す。
 // 手段が1つだけの人には、2つ目の登録を勧める(FR-227)。
 
-export type MethodView = { id: string; name: string; registeredAt: string };
+export type MethodView = {
+  id: string;
+  name: string;
+  authenticatorName: string | null;
+};
 
 export function MethodsPanel({
   methods,
@@ -54,7 +58,9 @@ export function MethodsPanel({
             <li key={method.id} className="rounded border border-gray-300 p-3">
               <p className="font-medium">{method.name}</p>
               <p className="text-sm text-gray-700">
-                登録: {method.registeredAt}
+                {method.authenticatorName
+                  ? `認証アプリでの表示: ${method.authenticatorName}`
+                  : "この手段は、認証アプリの行に登録の日時が出ません。"}
               </p>
               {removable && <RemovalForm factorId={method.id} />}
             </li>

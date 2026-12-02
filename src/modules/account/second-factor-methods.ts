@@ -6,11 +6,11 @@ import {
   authWithSession,
   CODE_PATTERN,
   type Db,
-  formatJst,
   isAllowed,
   recordFailure,
   type SecondFactorDeps,
 } from "./second-factor";
+import { authenticatorNameOf, secondFactorNames } from "./second-factor-name";
 
 // 2段階認証の手段の追加と削除(FR-226、FR-227、FR-228、FR-244、FR-250、FR-251。基本設計書の AUTH-024、AUTH-031)。
 // ログインを終えた人が、手段の画面(SCR-028)で、2つ目以降の手段を登録し、不要になった手段を消す。
@@ -85,7 +85,13 @@ export type RemovalResult =
   | ReauthenticationFailure;
 
 // 手段の画面に示す、確認済みの手段。
-export type FactorSummary = { id: string; name: string; createdAt: string };
+// authenticatorName は、その手段が認証アプリの行に出している発行者の名前。日時を入れる前に登録した手段は null。
+export type FactorSummary = {
+  id: string;
+  name: string;
+  authenticatorName: string | null;
+  createdAt: string;
+};
 
 // 手段の画面(SCR-028)の表示。additionAllowed は、この画面で確かめ直しから10分たっていないことを表す。
 export type SecondFactorMethods = {
@@ -182,22 +188,19 @@ export async function startAddition(
     }
   }
 
-  // 同じ人の手段で、名前が重なると、登録は誤りになる。日時(秒まで)を入れ、それでも今の手段の名前と重なるとき
-  // (前の手段を登録したのと同じ秒に始めたとき)は、番号を足す。
+  // 今の手段の名前と重ならない名前と、認証アプリの行に出る発行者の名前を作る。
   const usedNames = new Set(
     factors.all
       .filter((factor) => factor.status === "verified")
-      .map((factor) => factor.friendly_name),
+      .map((factor) => factor.friendly_name)
+      .filter((name): name is string => typeof name === "string"),
   );
-  const baseName = `認証アプリ ${formatJst(deps.now())}`;
-  let friendlyName = baseName;
-  for (let n = 2; usedNames.has(friendlyName); n += 1) {
-    friendlyName = `${baseName} (${n})`;
-  }
+  const { friendlyName, issuer } = secondFactorNames(deps.now(), usedNames);
 
   const { data: enrolled, error: enrollError } = await auth.auth.mfa.enroll({
     factorType: "totp",
     friendlyName,
+    issuer,
   });
   if (enrollError) {
     if (enrollError.status === 429) {
@@ -499,6 +502,7 @@ async function listVerifiedFactors(
     .map((f) => ({
       id: f.id,
       name: f.friendly_name ?? "認証アプリ",
+      authenticatorName: authenticatorNameOf(f.friendly_name ?? null),
       createdAt: f.created_at,
     }))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));

@@ -6,6 +6,7 @@ import { hashLinkToken } from "./link-token";
 import { currentLoginStatus, type LoginTokens } from "./login";
 import { authUserIdOf, sessionIdOf } from "./login-cookie";
 import { loginThrottleKey, toByteaHex } from "./login-throttle";
+import { secondFactorNames } from "./second-factor-name";
 
 // 2段階認証(FR-147、FR-236、FR-247。基本設計書の AUTH-022〜AUTH-030)。
 // ログインの途中(AUTH-023)の人の、2段階目の確認(SCR-025)と、確認済みの手段がない人の最初の登録(SCR-028)を行う。
@@ -147,10 +148,12 @@ export async function startEnrollment(
     }
   }
 
+  // 最初の登録では、確認済みの手段はなく、未確認の手段は上で消したため、重なる名前はない。
+  const { friendlyName, issuer } = secondFactorNames(deps.now(), new Set());
   const { data: enrolled, error: enrollError } = await auth.auth.mfa.enroll({
     factorType: "totp",
-    // 同じ人の手段で、名前が重なると、登録は誤りになる。日時を入れて、重ならないようにする。
-    friendlyName: `認証アプリ ${formatJst(deps.now())}`,
+    friendlyName,
+    issuer,
   });
   if (enrollError) {
     if (enrollError.status === 429) {
@@ -450,17 +453,4 @@ async function complete(
     notificationIds: data.notification_ids ?? [],
     resetMarkerUsed: true,
   };
-}
-
-// 手段の名前に入れる日時(日本の時刻)。
-export function formatJst(date: Date): string {
-  return new Intl.DateTimeFormat("ja-JP", {
-    timeZone: "Asia/Tokyo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).format(date);
 }
