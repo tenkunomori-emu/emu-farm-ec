@@ -26,7 +26,7 @@ import {
 // 削除は、パスワードと、残す手段のコードを入れる1回の操作で行い、手段が2つ以上あるときだけ示す。
 // 手段が1つだけの人には、2つ目の登録を勧める(FR-227)。
 
-export type MethodView = { id: string; name: string; registeredAt: string };
+export type MethodView = { id: string; name: string };
 
 export function MethodsPanel({
   methods,
@@ -49,13 +49,13 @@ export function MethodsPanel({
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">登録している手段</h2>
+        <p className="text-sm text-gray-700">
+          手段の名前の日時は、認証アプリの行の「天空の森エミュー牧場」のあとの日時と同じです。
+        </p>
         <ul className="space-y-4">
           {methods.map((method) => (
             <li key={method.id} className="rounded border border-gray-300 p-3">
               <p className="font-medium">{method.name}</p>
-              <p className="text-sm text-gray-700">
-                登録: {method.registeredAt}
-              </p>
               {removable && <RemovalForm factorId={method.id} />}
             </li>
           ))}

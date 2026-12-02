@@ -119,18 +119,9 @@ async function SignedInMethods() {
       methods={methods.factors.map((factor) => ({
         id: factor.id,
         name: factor.name,
-        registeredAt: formatJst(factor.createdAt),
       }))}
       additionAllowed={methods.additionAllowed}
       continuePath={continuePath}
     />
   );
-}
-
-function formatJst(iso: string): string {
-  return new Intl.DateTimeFormat("ja-JP", {
-    timeZone: "Asia/Tokyo",
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(iso));
 }
