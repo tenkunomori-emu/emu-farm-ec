@@ -281,6 +281,65 @@ describe("deleteFinishedLinks", () => {
     expect(await findKind(confirmed.email)).toBe("member");
   });
 
+  it("2段階認証の手段の登録のリンクも、使われたもの、使えなくしたもの、期限を過ぎたものを、知らせ(IF-088)ごと消し、使えるリンクは残す(AUTH-018)", async () => {
+    const now = Date.now();
+    const cases = {
+      used: { usedAt: new Date(now).toISOString() },
+      revoked: { revokedAt: new Date(now).toISOString() },
+      expired: {
+        createdAt: new Date(now - 2 * hour).toISOString(),
+        expiresAt: new Date(now - hour).toISOString(),
+      },
+      usable: {},
+    } as const;
+    const links: Record<string, { linkId: string; notificationId: string }> =
+      {};
+    for (const [name, options] of Object.entries(cases)) {
+      // 使える状態のリンクは、同じアカウントで1つだけのため、リンクごとに管理者を作る。
+      const staff = await createStaff(db);
+      const linkId = crypto.randomUUID();
+      const notificationId = crypto.randomUUID();
+      const link = await db.from("expiring_links").insert({
+        id: linkId,
+        purpose: "second_factor_enrollment",
+        auth_user_id: staff.authUserId,
+        token_hash: `\\x${linkId.replace(/-/g, "")}`,
+        created_at: "createdAt" in options ? options.createdAt : undefined,
+        expires_at:
+          "expiresAt" in options
+            ? options.expiresAt
+            : new Date(now + hour).toISOString(),
+        used_at: "usedAt" in options ? options.usedAt : null,
+        revoked_at: "revokedAt" in options ? options.revokedAt : null,
+      });
+      if (link.error) {
+        throw link.error;
+      }
+      const notification = await db.from("sent_notifications").insert({
+        id: notificationId,
+        kind: "second_factor_enrollment",
+        recipient_link_id: linkId,
+      });
+      if (notification.error) {
+        throw notification.error;
+      }
+      links[name] = { linkId, notificationId };
+    }
+
+    expect(await deleteFinishedLinks(deps)).toBe(3);
+
+    for (const name of ["used", "revoked", "expired"]) {
+      expect(await count("expiring_links", links[name].linkId)).toBe(0);
+      expect(
+        await count("sent_notifications", links[name].notificationId),
+      ).toBe(0);
+    }
+    expect(await count("expiring_links", links.usable.linkId)).toBe(1);
+    expect(await count("sent_notifications", links.usable.notificationId)).toBe(
+      1,
+    );
+  });
+
   it("1回に扱う件数は、上限までにし、残りは、次の回に消す(OPS-031、TST-030)", async () => {
     for (const age of [4, 3, 2]) {
       const createdAt = new Date(Date.now() - age * hour);

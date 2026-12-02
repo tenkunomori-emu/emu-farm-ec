@@ -213,7 +213,8 @@ async function compose(
       );
     }
     case "second_factor_registered": {
-      // 宛先は、会員か管理者のどちらか1つである(表の決まり sent_notifications_kind_recipient_check)。
+      // 宛先は、会員か管理者のどちらか1つだけである(表の決まり sent_notifications_recipient_check と
+      // sent_notifications_kind_recipient_check)。
       const recipient = notification.recipient_member_id
         ? await deps.recipients.getMemberRecipient(
             notification.recipient_member_id,

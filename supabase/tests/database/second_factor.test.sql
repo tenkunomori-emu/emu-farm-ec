@@ -2,7 +2,7 @@
 -- Supabase の認証の手段(auth.mfa_factors)とログインの状態の aal(auth.sessions)は、行を直接作って確かめる。
 -- ログインしている人の求めは、立場を authenticated にし、アクセストークンの中身(request.jwt.claims)を置いて確かめる。
 begin;
-select plan(40);
+select plan(41);
 
 -- 表と関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -248,6 +248,16 @@ select is(
   public.account_check_second_factor_link('\xa2')::text,
   '(used,)',
   '使ったリンクは、used を返す'
+);
+
+-- 登録の知らせの宛先は、会員か管理者のどちらか1つだけである(sent_notifications_recipient_check)。
+select throws_ok(
+  $$ insert into public.sent_notifications (id, kind, recipient_member_id, recipient_admin_id, second_factor_id)
+     values (gen_random_uuid(), 'second_factor_registered', '00000000-0000-0000-0000-0000000000d2',
+             '00000000-0000-0000-0000-0000000000a2', gen_random_uuid()) $$,
+  '23514',
+  null,
+  '登録の知らせに、会員と管理者の両方を宛先にできない'
 );
 
 -- 手段の確認のあとに書き込みが失敗した人が、コードの確認で終えたときも、登録の知らせを記録する。
