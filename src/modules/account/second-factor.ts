@@ -14,7 +14,7 @@ import { loginThrottleKey, toByteaHex } from "./login-throttle";
 // そのあと、2段階目を終えたことを、データベースの1つの書き込み(account_complete_second_factor)で記録する。
 // 作りの決定は、議事録_2026_1202 の【2段階認証の作り(Issue #248)】にある。
 
-type Db = SupabaseClient<Database>;
+export type Db = SupabaseClient<Database>;
 
 export type SecondFactorDeps = {
   // 求めごとに、新しい Supabase の認証のクライアントを作る(src/lib/supabase/auth.ts)。
@@ -28,7 +28,7 @@ export type SecondFactorDeps = {
 };
 
 // 認証アプリのコードは、6桁の数字である(AUTH-022)。形の違う値は、Supabase の認証に送らず、間違いとして数えない。
-const CODE_PATTERN = /^\d{6}$/;
+export const CODE_PATTERN = /^\d{6}$/;
 
 // リンクの値は、HMAC-SHA256 を base64url で表した43文字である(link-token.ts)。
 const LINK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -333,7 +333,7 @@ async function findPendingWithLink(
   return { status: "ok", ...pending };
 }
 
-async function isAllowed(
+export async function isAllowed(
   deps: SecondFactorDeps,
   emailKey: string,
 ): Promise<boolean> {
@@ -347,7 +347,7 @@ async function isAllowed(
 }
 
 // コードの間違いを1回数える(AUTH-028)。数えたあとに止める数に届いたときは、locked を返す。
-async function recordFailure(
+export async function recordFailure(
   deps: SecondFactorDeps,
   emailKey: string,
 ): Promise<SecondFactorResult> {
@@ -363,7 +363,7 @@ async function recordFailure(
 }
 
 // Supabase の認証を、その人のログインの途中のトークンで呼ぶクライアントを作る。
-async function authWithSession(
+export async function authWithSession(
   deps: SecondFactorDeps,
   tokens: LoginTokens,
 ): Promise<Db> {
@@ -453,7 +453,7 @@ async function complete(
 }
 
 // 手段の名前に入れる日時(日本の時刻)。
-function formatJst(date: Date): string {
+export function formatJst(date: Date): string {
   return new Intl.DateTimeFormat("ja-JP", {
     timeZone: "Asia/Tokyo",
     year: "numeric",

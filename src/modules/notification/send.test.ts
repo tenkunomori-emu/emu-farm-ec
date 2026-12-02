@@ -112,6 +112,42 @@ describe("sendNotification", () => {
     expect(delivered).toHaveLength(0);
   });
 
+  it("2段階認証の手段の登録と削除の知らせは、本人のメールアドレスに、別々の文面で送る(IF-089、FR-228)", async () => {
+    const staff = await createStaff(db);
+    const member = await createMember(db);
+    const registeredId = randomUUID();
+    const removedId = randomUUID();
+    const inserted = await db.from("sent_notifications").insert([
+      {
+        id: registeredId,
+        kind: "second_factor_registered",
+        recipient_admin_id: staff.adminId,
+        second_factor_id: randomUUID(),
+      },
+      {
+        id: removedId,
+        kind: "second_factor_removed",
+        recipient_member_id: member.memberId,
+        second_factor_id: randomUUID(),
+      },
+    ]);
+    expect(inserted.error).toBeNull();
+    const { mailSender, delivered } = fakeMailSender();
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [staff.email, member.email],
+    });
+
+    expect(await sendNotification(deps, registeredId)).toBe("sent");
+    expect(await sendNotification(deps, removedId)).toBe("sent");
+
+    expect(delivered[0].mail.to).toBe(staff.email);
+    expect(delivered[0].mail.subject).toContain("登録されました");
+    expect(delivered[1].mail.to).toBe(member.email);
+    expect(delivered[1].mail.subject).toContain("削除されました");
+    expect(delivered[1].mail.text).toContain("再設定");
+  });
+
   it("送った日時があれば、送らない", async () => {
     const application = await createApplication(db);
     const { mailSender, delivered } = fakeMailSender();

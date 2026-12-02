@@ -99,6 +99,21 @@ export function secondFactorRegisteredMail(to: string): Mail {
   };
 }
 
+// 2段階認証の手段の削除の知らせ(IF-089)。本人が手段を消したときに、本人に送る(FR-228)。
+// 消した覚えがなければ、登録した覚えのない手段が残っているおそれがあるため、パスワードの再設定を求める。
+export function secondFactorRemovedMail(to: string): Mail {
+  return {
+    to,
+    subject: `【${siteName}】2段階認証の手段が削除されました`,
+    text: [
+      `${siteName}のアカウントから、2段階認証の手段(認証アプリ)が1つ削除されました。`,
+      "",
+      "削除した覚えがない場合は、ログインのページから、すぐにパスワードを再設定してください。",
+      "パスワードが、ほかの人に知られているおそれがあります。",
+    ].join("\n"),
+  };
+}
+
 // すでに登録されている知らせ(IF-086)。
 export function alreadyRegisteredMail(to: string, loginUrl: string): Mail {
   return {
