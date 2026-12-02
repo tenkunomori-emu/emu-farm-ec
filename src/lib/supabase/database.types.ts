@@ -233,7 +233,7 @@ isOneToOne: false
 { Args: { "p_auth_user_id": string,"p_email_key": string,"p_session_id": string }; Returns: boolean
                            },
 "account_record_registered_factor_notifications":
-{ Args: { "p_auth_user_id": string }; Returns: string[]
+{ Args: { "p_auth_user_id": string }; Returns: (string)[]
                            },
 "account_record_registration":
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: undefined
