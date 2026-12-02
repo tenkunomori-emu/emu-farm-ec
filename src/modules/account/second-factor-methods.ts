@@ -182,10 +182,22 @@ export async function startAddition(
     }
   }
 
+  // 同じ人の手段で、名前が重なると、登録は誤りになる。日時(秒まで)を入れ、それでも今の手段の名前と重なるとき
+  // (前の手段を登録したのと同じ秒に始めたとき)は、番号を足す。
+  const usedNames = new Set(
+    factors.all
+      .filter((factor) => factor.status === "verified")
+      .map((factor) => factor.friendly_name),
+  );
+  const baseName = `認証アプリ ${formatJst(deps.now())}`;
+  let friendlyName = baseName;
+  for (let n = 2; usedNames.has(friendlyName); n += 1) {
+    friendlyName = `${baseName} (${n})`;
+  }
+
   const { data: enrolled, error: enrollError } = await auth.auth.mfa.enroll({
     factorType: "totp",
-    // 同じ人の手段で、名前が重なると、登録は誤りになる。日時を入れて、重ならないようにする。
-    friendlyName: `認証アプリ ${formatJst(deps.now())}`,
+    friendlyName,
   });
   if (enrollError) {
     if (enrollError.status === 429) {

@@ -56,20 +56,16 @@ const loginDeps: LoginDeps = {
   newId: randomUUID,
 };
 
-// 手段の名前には、登録した日時(秒まで)を入れる。同じ人の手段の名前が重なると、Supabase の認証は登録を誤りにするため、
-// テストでは、呼ぶたびに前より1秒以上あとの日時を返す時計を使う(人の操作では、同じ秒に2つの手段を登録しない)。
-let lastNow = 0;
-function nextSecond(): Date {
-  lastNow = Math.max(Date.now(), lastNow + 1000);
-  return new Date(lastNow);
-}
+// 時計を止め、どの手段も同じ秒に登録したことにする。手段の名前には登録した日時(秒まで)を入れるため、
+// 名前が重ならないように番号を足すことを、あわせて確かめる。
+const startedAt = new Date();
 
 const deps: SecondFactorDeps = {
   createAuthClient: () => createTestSupabase(),
   db,
   createUserClient: createTestUserClient,
   linkTokenSecret: testLinkTokenSecret,
-  now: nextSecond,
+  now: () => startedAt,
 };
 
 type SignedIn = { tokens: LoginTokens; factorId: string; secret: string };
@@ -321,7 +317,12 @@ describe("2段階認証の手段の削除", () => {
       ),
     ).toEqual({ status: "last_factor" });
 
+    // 1つ目の手段と同じ秒に追加を始めても、手段の名前は重ならない(名前が重なると、Supabase の認証は登録を誤りにする)。
     const second = await addFactor(first);
+    const names = (
+      await getSecondFactorMethods(deps, second.tokens.accessToken)
+    )?.factors.map((f) => f.name);
+    expect(names?.[1]).toBe(`${names?.[0]} (2)`);
 
     // ほかの画面で、どちらの手段でもログインを終えられる。ここでは、1つ目の手段のコードで終える。
     const otherLogin = await logInAsAdmin(staff.email);
