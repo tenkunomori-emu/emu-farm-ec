@@ -187,6 +187,12 @@ test("2つ目の手段を足すと、どちらの手段でもログインでき�
   // 手段が2つになると、2つ目の登録を勧める表示は消える(FR-227)。
   const methods = page.getByRole("listitem").filter({ hasText: "認証アプリ" });
   await expect(methods).toHaveCount(2);
+
+  // 管理者の画面から、手段の画面に戻れる。
+  await page.getByRole("link", { name: "サイトに戻る" }).click();
+  await page.getByRole("link", { name: "2段階認証の手段" }).click();
+  await expect(page).toHaveURL(/\/second-factor\/methods$/);
+  await expect(methods).toHaveCount(2);
   await expect(page.getByText("2つ目の手段(別のスマートフォン")).toHaveCount(0);
 
   // 別の端末で、2つ目の手段のコードでログインし、ログアウトして、1つ目の手段のコードでもログインする。

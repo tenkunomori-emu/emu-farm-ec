@@ -413,5 +413,7 @@ describe("2段階認証の手段の削除", () => {
     expect(delivered[0].mail.subject).toContain(
       "2段階認証の手段が削除されました",
     );
+    // 残った手段が他人のものだと、本人は再設定のあともログインできないため、管理者への連絡を案内する(FR-234、FR-235)。
+    expect(delivered[0].mail.text).toContain("管理者に連絡してください");
   });
 });
