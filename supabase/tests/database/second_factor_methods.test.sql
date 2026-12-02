@@ -1,7 +1,7 @@
 -- 2段階認証の手段の追加と削除(Issue #249)の表と関数を確かめる。
 -- Supabase の認証の手段(auth.mfa_factors)とログインの状態(auth.sessions の aal と factor_id)は、行を直接作って確かめる。
 begin;
-select plan(34);
+select plan(36);
 
 -- 関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -170,9 +170,24 @@ select is(
 select is(
   (public.account_remove_second_factor('10000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b1',
     '40000000-0000-0000-0000-0000000000f1', '\xb1')).status,
-  'verified_with_target',
+  'not_verified_with_remaining',
   'この画面が最後に確かめた手段は、消さない'
 );
+update auth.sessions set factor_id = null where id = '10000000-0000-0000-0000-0000000000b1';
+select is(
+  (public.account_remove_second_factor('10000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b1',
+    '40000000-0000-0000-0000-0000000000f2', '\xb1')).status,
+  'not_verified_with_remaining',
+  'この画面が最後に確かめた手段がないときは、消さない'
+);
+update auth.sessions set factor_id = '40000000-0000-0000-0000-0000000000a1' where id = '10000000-0000-0000-0000-0000000000b1';
+select is(
+  (public.account_remove_second_factor('10000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b1',
+    '40000000-0000-0000-0000-0000000000f2', '\xb1')).status,
+  'not_verified_with_remaining',
+  'この画面が最後に確かめた手段が、本人の確認済みの手段でないときは、消さない'
+);
+update auth.sessions set factor_id = '40000000-0000-0000-0000-0000000000f1' where id = '10000000-0000-0000-0000-0000000000b1';
 select is(
   (public.account_remove_second_factor('10000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b1',
     '40000000-0000-0000-0000-0000000000a1', '\xb1')).status,

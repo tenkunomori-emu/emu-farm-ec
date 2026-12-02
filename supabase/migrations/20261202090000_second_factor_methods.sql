@@ -318,7 +318,7 @@ grant execute on function public.account_finish_second_factor_addition(uuid, uui
 -- 手段の行を消しても、ログインの状態の aal は下がらない(aal は mfa_amr_claims から求められ、手段の行と結び付いていない)。
 -- (1) その人の手段の書き込みを、ほかの削除と順に並べる(同じ人の削除が同時に進まないようにする)。
 -- (2) この画面がログインを終えていること、消す手段が確認済みで本人のものであること、確認済みの手段が2つ以上あること、
---     この画面のログインの状態が最後に確かめた手段(auth.sessions.factor_id)が消す手段ではないことを確かめる。
+--     この画面のログインの状態が最後に確かめた手段(auth.sessions.factor_id)が、本人の確認済みの手段で、消す手段ではないことを確かめる。
 --     最後の条件は、残す手段のコードで確かめたこと(残る手段を本人が今持っていること)を、データベースでも確かめるためである。
 -- (3) 手段の行を消す(その手段の challenge は、外部キーで消える)。
 -- (4) この画面を除く、その人のログインの状態を、Supabase の認証の記録とサイトの記録の両方から消す
@@ -326,7 +326,7 @@ grant execute on function public.account_finish_second_factor_addition(uuid, uui
 -- (5) 2段階目の数を0に戻す(AUTH-028。コードが合ったため)。
 -- (6) 削除の知らせ(IF-089)を記録する。
 -- 返す値: status は removed(消した)、rejected(この画面のログインを終えていない)、not_found(消す手段がない)、
--- last_factor(確認済みの手段が1つだけ)、verified_with_target(この画面が最後に確かめた手段を消そうとした)。
+-- last_factor(確認済みの手段が1つだけ)、not_verified_with_remaining(この画面が最後に確かめた手段が、残す手段でない)。
 -- notification_ids は、removed のときに記録した削除の知らせの id である。
 -- auth.sessions と auth.mfa_factors を書き換えるため、定義した者(postgres)の権限で動かす。
 create function public.account_remove_second_factor(
@@ -369,8 +369,16 @@ begin
   from auth.sessions
   where id = p_session_id;
 
-  if v_session_factor_id is not distinct from p_factor_id then
-    return row('verified_with_target', '{}')::public.account_second_factor_completion;
+  if v_session_factor_id is null
+    or v_session_factor_id = p_factor_id
+    or not exists (
+      select 1 from auth.mfa_factors
+      where id = v_session_factor_id
+        and user_id = p_auth_user_id
+        and status::text = 'verified'
+    )
+  then
+    return row('not_verified_with_remaining', '{}')::public.account_second_factor_completion;
   end if;
 
   delete from auth.mfa_factors
