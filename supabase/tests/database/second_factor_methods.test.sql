@@ -56,8 +56,8 @@ insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, c
   ('40000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000b1', 'staff 1', 'totp', 'verified', now(), now()),
   ('40000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000b1', 'staff 2', 'totp', 'verified', now(), now()),
   ('40000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', 'owner 1', 'totp', 'verified', now(), now());
-insert into auth.mfa_challenges (id, factor_id) values
-  ('50000000-0000-0000-0000-0000000000f1', '40000000-0000-0000-0000-0000000000f1');
+insert into auth.mfa_challenges (id, factor_id, created_at, ip_address) values
+  ('50000000-0000-0000-0000-0000000000f1', '40000000-0000-0000-0000-0000000000f1', now(), '127.0.0.1');
 -- F1 と F2 の登録の知らせは、送ってある。
 insert into public.sent_notifications (id, kind, recipient_admin_id, second_factor_id) values
   ('30000000-0000-0000-0000-0000000000f1', 'second_factor_registered', '00000000-0000-0000-0000-0000000000b2', '40000000-0000-0000-0000-0000000000f1'),
@@ -71,10 +71,10 @@ insert into auth.sessions (id, user_id, aal, factor_id) values
   ('10000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-0000000000b1', 'aal1', null),
   ('10000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d1', 'aal1', null),
   ('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', 'aal2', '40000000-0000-0000-0000-0000000000a1');
-insert into auth.mfa_amr_claims (id, session_id, authentication_method) values
-  ('60000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-0000000000b2', 'totp');
-insert into auth.refresh_tokens (token, user_id, session_id) values
-  ('token-b2', '00000000-0000-0000-0000-0000000000b1', '10000000-0000-0000-0000-0000000000b2');
+insert into auth.mfa_amr_claims (id, session_id, authentication_method, created_at, updated_at) values
+  ('60000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-0000000000b2', 'totp', now(), now());
+insert into auth.refresh_tokens (token, user_id, session_id, revoked, created_at, updated_at) values
+  ('token-b2', '00000000-0000-0000-0000-0000000000b1', '10000000-0000-0000-0000-0000000000b2', false, now(), now());
 insert into public.login_sessions (session_id, auth_user_id, second_factor_verified_at) values
   ('10000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b1', now()),
   ('10000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000b1', now()),
