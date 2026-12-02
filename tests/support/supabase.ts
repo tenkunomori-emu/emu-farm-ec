@@ -121,7 +121,7 @@ export async function backdateAuthUser(
 
 // ログインの状態(ENT-030)を、Supabase の認証のログインの状態と一緒に作る。ログインの途中の期限(AUTH-023)を、
 // 時間がたつのを待たずに確かめるためである(TST-025)。Supabase の認証のログインの回数の制限(supabase/config.toml の
-// sign_in_sign_ups)を使わないよう、ログインはせず、データベースに直接接続して作る。作ったログインの状態の ID を返す。
+// token_refresh)を使わないよう、ログインはせず、データベースに直接接続して作る。作ったログインの状態の ID を返す。
 export async function insertLoginSession(
   authUserId: string,
   options: { createdAt: Date; secondFactorVerifiedAt?: Date | null },

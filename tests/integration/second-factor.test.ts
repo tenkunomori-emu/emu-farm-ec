@@ -34,7 +34,7 @@ import { totpCode, wrongTotpCode } from "../support/totp";
 // 2段階認証(FR-147、FR-236、FR-247〜FR-249、FR-228)を、「会員とログイン」「知らせ」と、ローカルの Supabase の認証を
 // つないで確かめる(基本設計書の TST-002)。認証アプリの代わりに、テストの道具(tests/support/totp.ts)でコードを作る。
 // 管理者は、スタッフで作る(TST-023)。2段階認証が要る会員(生産者の役割)は、まだない(生産者の登録の Issue で確かめる)。
-// Supabase の認証のログインの回数の制限(supabase/config.toml の sign_in_sign_ups)を超えないよう、ログインは5回にとどめる。
+// Supabase の認証のログインの回数の制限(supabase/config.toml の token_refresh)を超えないよう、ログインは5回にとどめる。
 
 const db = createTestSupabase();
 const password = "correct-horse-battery";
