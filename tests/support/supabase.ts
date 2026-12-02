@@ -144,3 +144,20 @@ export async function insertLoginSession(
   }
   return sessionId;
 }
+
+// ログインの状態の記録(ENT-030)の、確かめ直した日時を変える。確かめ直しから10分の枠(FR-251)を、時間がたつのを待たずに
+// 確かめるためである(TST-025)。サイトの役割には、この表を書き換える権限がないため、データベースに直接接続して変える。
+export async function setReauthenticatedAt(
+  sessionId: string,
+  reauthenticatedAt: Date,
+): Promise<void> {
+  const sql = postgres(requireLocalUrl("TEST_DATABASE_URL"), {
+    max: 1,
+    onnotice: () => {},
+  });
+  try {
+    await sql`update public.login_sessions set reauthenticated_at = ${reauthenticatedAt} where session_id = ${sessionId}`;
+  } finally {
+    await sql.end();
+  }
+}

@@ -35,6 +35,7 @@ import {
   countAuthSessions,
   createTestSupabase,
   createTestUserClient,
+  setReauthenticatedAt,
 } from "../support/supabase";
 import { totpCode, wrongTotpCode } from "../support/totp";
 
@@ -55,12 +56,20 @@ const loginDeps: LoginDeps = {
   newId: randomUUID,
 };
 
+// 手段の名前には、登録した日時(秒まで)を入れる。同じ人の手段の名前が重なると、Supabase の認証は登録を誤りにするため、
+// テストでは、呼ぶたびに前より1秒以上あとの日時を返す時計を使う(人の操作では、同じ秒に2つの手段を登録しない)。
+let lastNow = 0;
+function nextSecond(): Date {
+  lastNow = Math.max(Date.now(), lastNow + 1000);
+  return new Date(lastNow);
+}
+
 const deps: SecondFactorDeps = {
   createAuthClient: () => createTestSupabase(),
   db,
   createUserClient: createTestUserClient,
   linkTokenSecret: testLinkTokenSecret,
-  now: () => new Date(),
+  now: nextSecond,
 };
 
 type SignedIn = { tokens: LoginTokens; factorId: string; secret: string };
@@ -158,21 +167,6 @@ async function readThrottle(email: string) {
   return data;
 }
 
-// この画面の、確かめ直した日時を動かす(10分の枠を確かめるため)。
-async function setReauthenticatedAt(tokens: LoginTokens, minutesAgo: number) {
-  const { error } = await db
-    .from("login_sessions")
-    .update({
-      reauthenticated_at: new Date(
-        Date.now() - minutesAgo * 60_000,
-      ).toISOString(),
-    })
-    .eq("session_id", sessionIdOf(tokens.accessToken) ?? "");
-  if (error) {
-    throw error;
-  }
-}
-
 async function findLoginSessionIds(authUserId: string): Promise<string[]> {
   const { data, error } = await db
     .from("login_sessions")
@@ -252,11 +246,12 @@ describe("2段階認証の手段の追加", () => {
     ).toBe(true);
 
     // 確かめ直しから10分を過ぎると、追加を受け付けない。10分の中なら受け付ける。
-    await setReauthenticatedAt(tokens, 11);
+    const sessionId = sessionIdOf(tokens.accessToken) ?? "";
+    await setReauthenticatedAt(sessionId, new Date(Date.now() - 11 * 60_000));
     expect(await startAddition(deps, tokens)).toEqual({
       status: "reauthentication_required",
     });
-    await setReauthenticatedAt(tokens, 9);
+    await setReauthenticatedAt(sessionId, new Date(Date.now() - 9 * 60_000));
     const started = await startAddition(deps, tokens);
     if (started.status !== "started") {
       throw new Error(`追加を始められなかった: ${started.status}`);
