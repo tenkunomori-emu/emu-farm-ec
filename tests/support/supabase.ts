@@ -121,7 +121,7 @@ export async function backdateAuthUser(
 
 // ログインの状態(ENT-030)を、Supabase の認証のログインの状態と一緒に作る。ログインの途中の期限(AUTH-023)を、
 // 時間がたつのを待たずに確かめるためである(TST-025)。Supabase の認証のログインの回数の制限(supabase/config.toml の
-// sign_in_sign_ups)を使わないよう、ログインはせず、データベースに直接接続して作る。作ったログインの状態の ID を返す。
+// token_refresh)を使わないよう、ログインはせず、データベースに直接接続して作る。作ったログインの状態の ID を返す。
 export async function insertLoginSession(
   authUserId: string,
   options: { createdAt: Date; secondFactorVerifiedAt?: Date | null },
@@ -143,4 +143,21 @@ export async function insertLoginSession(
     await sql.end();
   }
   return sessionId;
+}
+
+// ログインの状態の記録(ENT-030)の、確かめ直した日時を変える。確かめ直しから10分の枠(FR-251)を、時間がたつのを待たずに
+// 確かめるためである(TST-025)。サイトの役割には、この表を書き換える権限がないため、データベースに直接接続して変える。
+export async function setReauthenticatedAt(
+  sessionId: string,
+  reauthenticatedAt: Date,
+): Promise<void> {
+  const sql = postgres(requireLocalUrl("TEST_DATABASE_URL"), {
+    max: 1,
+    onnotice: () => {},
+  });
+  try {
+    await sql`update public.login_sessions set reauthenticated_at = ${reauthenticatedAt} where session_id = ${sessionId}`;
+  } finally {
+    await sql.end();
+  }
 }

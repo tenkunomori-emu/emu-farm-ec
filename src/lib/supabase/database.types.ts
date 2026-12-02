@@ -35,14 +35,14 @@ export type Database = {
                   ]
                 },"login_sessions": {
                   Row: {
-                    "auth_user_id": string,"created_at": string,"second_factor_verified_at": string | null,"session_id": string
+                    "auth_user_id": string,"created_at": string,"reauthenticated_at": string | null,"second_factor_verified_at": string | null,"session_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "auth_user_id": string,"created_at"?: string,"second_factor_verified_at"?: string | null,"session_id": string
+                    "auth_user_id": string,"created_at"?: string,"reauthenticated_at"?: string | null,"second_factor_verified_at"?: string | null,"session_id": string
                   }
                   Update: {
-                    "auth_user_id"?: string,"created_at"?: string,"second_factor_verified_at"?: string | null,"session_id"?: string
+                    "auth_user_id"?: string,"created_at"?: string,"reauthenticated_at"?: string | null,"second_factor_verified_at"?: string | null,"session_id"?: string
                   }
                   Relationships: [
                     
@@ -180,17 +180,39 @@ isOneToOne: false
 "account_finish_password_reset":
 { Args: { "p_auth_user_id": string,"p_email_key": string,"p_marker_hash": string }; Returns: undefined
                            },
+"account_finish_second_factor_addition":
+{ Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: Database["public"]['CompositeTypes']["account_second_factor_completion"]
+                          SetofOptions: {
+        from: "*"
+        to: "account_second_factor_completion"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "account_list_expired_applications":
 { Args: { "p_limit": number }; Returns: string[]
                            },
 "account_lock_active_account":
 { Args: { "p_auth_user_id": string }; Returns: string
                            },
+"account_lock_signed_in_session":
+{ Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: boolean
+                           },
 "account_login_allowed":
 { Args: { "p_email_key": string,"p_marker_hash"?: string }; Returns: boolean
                            },
 "account_login_is_complete":
 { Args: { "p_auth_user_id": string,"p_second_factor_verified_at": string }; Returns: boolean
+                           },
+"account_notification_recipient":
+{ Args: { "p_auth_user_id": string }; Returns: Database["public"]['CompositeTypes']["account_notification_recipient"]
+                          SetofOptions: {
+        from: "*"
+        to: "account_notification_recipient"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"account_reauthentication_valid":
+{ Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: boolean
                            },
 "account_record_admin_login":
 { Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
@@ -207,6 +229,12 @@ isOneToOne: false
 "account_record_password_reset":
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: boolean
                            },
+"account_record_reauthentication":
+{ Args: { "p_auth_user_id": string,"p_email_key": string,"p_session_id": string }; Returns: boolean
+                           },
+"account_record_registered_factor_notifications":
+{ Args: { "p_auth_user_id": string }; Returns: (string)[]
+                           },
 "account_record_registration":
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: undefined
                            },
@@ -216,6 +244,14 @@ isOneToOne: false
 "account_record_second_factor_link":
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_session_id": string,"p_token_hash": string }; Returns: boolean
                            },
+"account_remove_second_factor":
+{ Args: { "p_auth_user_id": string,"p_email_key": string,"p_factor_id": string,"p_session_id": string }; Returns: Database["public"]['CompositeTypes']["account_second_factor_completion"]
+                          SetofOptions: {
+        from: "*"
+        to: "account_second_factor_completion"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "account_requires_second_factor":
 { Args: { "p_auth_user_id": string }; Returns: boolean
                            },
@@ -274,6 +310,8 @@ isOneToOne: false
           CompositeTypes: {
             "account_login_status": {
                         "status": string | null,"account_kind": string | null
+                      },"account_notification_recipient": {
+                        "member_id": string | null,"admin_id": string | null
                       },"account_password_reset_claim": {
                         "status": string | null,"auth_user_id": string | null,"email": string | null,"account_kind": string | null
                       },"account_registration_target": {

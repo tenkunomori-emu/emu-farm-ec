@@ -27,7 +27,8 @@ import {
 
 // パスワードの再設定とログインの制限を、ローカルの Supabase に接続して確かめる(TST-004)。
 // どのテストも、そのテストが作った記録だけを使う(TST-023)。期限は、記録した日時を過去にして確かめる(TST-025)。
-// Supabase の認証は、同じ送り元からのログインを、5分に30回までに制限する(supabase/config.toml の sign_in_sign_ups)。
+// Supabase の認証は、同じ送り元からのパスワードのログインを、ログインの状態の更新と合わせて数え、5分に150回(一度に30回まで)に
+// 制限する(supabase/config.toml の token_refresh)。
 // 間違いが10回続いた状態は、記録を直接作って確かめ、ログインの回数を増やさない。
 
 const db = createTestSupabase();

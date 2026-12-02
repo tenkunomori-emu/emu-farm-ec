@@ -16,6 +16,7 @@ import * as passwordReset from "./password-reset";
 import * as registration from "./registration";
 import { authUserIdOf } from "./login-cookie";
 import * as secondFactor from "./second-factor";
+import * as secondFactorMethods from "./second-factor-methods";
 
 export type {
   MemberRecipient,
@@ -65,6 +66,14 @@ export type {
   PendingSecondFactor,
   SecondFactorResult,
 } from "./second-factor";
+export type {
+  AdditionFinishResult,
+  AdditionStartResult,
+  FactorSummary,
+  ReauthenticationResult,
+  RemovalResult,
+  SecondFactorMethods,
+} from "./second-factor-methods";
 export {
   ADMIN_HOME_PATH,
   ADMIN_LOGIN_PATH,
@@ -234,6 +243,75 @@ export function finishEnrollment(
     tokens,
     linkToken,
     factorId,
+    code,
+  );
+}
+
+// 手段の画面(SCR-028)の表示。ログインを終えていない人と、確認済みの手段がない人は、null を返す。
+export function getSecondFactorMethods(
+  accessToken: string,
+  clientIp: string | null,
+): Promise<secondFactorMethods.SecondFactorMethods | null> {
+  return secondFactorMethods.getSecondFactorMethods(
+    createSecondFactorDeps(clientIp),
+    accessToken,
+  );
+}
+
+// 追加の前の確かめ直し(FR-251)。パスワードと今の手段のコードを入れたときに呼ぶ。
+export function reauthenticateForAddition(
+  tokens: login.LoginTokens,
+  password: string,
+  code: string,
+  clientIp: string | null,
+): Promise<secondFactorMethods.ReauthenticationResult> {
+  return secondFactorMethods.reauthenticateForAddition(
+    createSecondFactorDeps(clientIp),
+    tokens,
+    password,
+    code,
+  );
+}
+
+// 追加を始める(FR-226)。確かめ直しから10分の間だけ受け付ける。
+export function startAddition(
+  tokens: login.LoginTokens,
+  clientIp: string | null,
+): Promise<secondFactorMethods.AdditionStartResult> {
+  return secondFactorMethods.startAddition(
+    createSecondFactorDeps(clientIp),
+    tokens,
+  );
+}
+
+// 追加を終える(FR-226、FR-228)。
+export function finishAddition(
+  tokens: login.LoginTokens,
+  factorId: string,
+  code: string,
+  clientIp: string | null,
+): Promise<secondFactorMethods.AdditionFinishResult> {
+  return secondFactorMethods.finishAddition(
+    createSecondFactorDeps(clientIp),
+    tokens,
+    factorId,
+    code,
+  );
+}
+
+// 本人が手段を1つ消す(FR-244、FR-250、FR-251)。パスワードと、残す手段のコードを入れたときに呼ぶ。
+export function removeSecondFactor(
+  tokens: login.LoginTokens,
+  factorId: string,
+  password: string,
+  code: string,
+  clientIp: string | null,
+): Promise<secondFactorMethods.RemovalResult> {
+  return secondFactorMethods.removeFactor(
+    createSecondFactorDeps(clientIp),
+    tokens,
+    factorId,
+    password,
     code,
   );
 }

@@ -45,7 +45,7 @@ async function logInAsAdmin(page: Page, email: string): Promise<void> {
   await expect(page).toHaveURL(/\/second-factor$/);
 }
 
-test("手段のない管理者は、リンクを開いて認証アプリを登録すると管理者の画面に入り、次からはコードでログインできる(FR-147、FR-236、FR-247)", async ({
+test("手段のない管理者は、リンクを開いて認証アプリを登録すると、2つ目の登録を勧められ、管理者の画面に入れ、次からはコードでログインできる(FR-147、FR-227、FR-236、FR-247)", async ({
   page,
 }) => {
   const staff = await createStaff(createTestSupabase(), { password });
@@ -77,6 +77,15 @@ test("手段のない管理者は、リンクを開いて認証アプリを登�
 
   await codeInput.fill(totpCode(secret));
   await page.getByRole("button", { name: "登録する" }).click();
+
+  // 登録を終えると、手段の一覧へ移り、2つ目の手段の登録を勧める(FR-227、SCR-004)。
+  await expect(page).toHaveURL(/\/second-factor\/methods$/);
+  await expect(
+    page.getByText(
+      "2つ目の手段(別のスマートフォンやタブレットの認証アプリ)の登録をおすすめします。",
+    ),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "サイトに戻る" }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(
     page.getByRole("heading", { level: 1, name: "管理者の画面" }),
@@ -130,4 +139,93 @@ test("使えないリンクを開くと、使えないことを示し、ログ�
 
   await expect(page.getByText("このリンクは使えません。")).toBeVisible();
   await expect(page.getByRole("link")).toHaveCount(0);
+});
+
+// 手段を登録するためのリンクを開いた画面で、最初の手段を登録する。認証アプリの秘密の文字を返す。
+async function enrollFirstFactor(
+  page: Page,
+  authUserId: string,
+): Promise<string> {
+  await page.goto(await enrollmentUrl(authUserId));
+  await page.getByRole("button", { name: "登録を始める" }).click();
+  const secret = (await page.locator("code").textContent())?.trim() ?? "";
+  await page
+    .getByLabel("認証アプリに表示された6桁のコード")
+    .fill(totpCode(secret));
+  await page.getByRole("button", { name: "登録する" }).click();
+  await expect(page).toHaveURL(/\/second-factor\/methods$/);
+  return secret;
+}
+
+test("2つ目の手段を足すと、どちらの手段でもログインでき、1つを消すと、ほかの端末はログインを求められる(FR-226、FR-227、FR-244、FR-250、FR-251)", async ({
+  page,
+  browser,
+}) => {
+  const staff = await createStaff(createTestSupabase(), { password });
+  await logInAsAdmin(page, staff.email);
+  const firstSecret = await enrollFirstFactor(page, staff.authUserId);
+
+  // 手段が1つのときは、消すフォームを置かない(FR-244)。
+  await expect(page.getByText("この手段を消す")).toHaveCount(0);
+
+  // パスワードと今の手段のコードで確かめ直してから、追加する(FR-251)。
+  await page.getByLabel("パスワード").fill(password);
+  await page
+    .getByLabel("いま登録している認証アプリに表示された6桁のコード")
+    .fill(totpCode(firstSecret));
+  await page.getByRole("button", { name: "確認する" }).click();
+  await page.getByRole("button", { name: "追加を始める" }).click();
+  await expect(
+    page.getByRole("img", { name: "認証アプリに読み取らせる QR コード" }),
+  ).toBeVisible();
+  const secondSecret = (await page.locator("code").textContent())?.trim() ?? "";
+  await page
+    .getByLabel("追加する認証アプリに表示された6桁のコード")
+    .fill(totpCode(secondSecret));
+  await page.getByRole("button", { name: "追加する" }).click();
+
+  // 手段が2つになると、2つ目の登録を勧める表示は消える(FR-227)。
+  const methods = page.getByRole("listitem").filter({ hasText: "認証アプリ" });
+  await expect(methods).toHaveCount(2);
+
+  // 管理者の画面から、手段の画面に戻れる。
+  await page.getByRole("link", { name: "サイトに戻る" }).click();
+  await page.getByRole("link", { name: "2段階認証の手段" }).click();
+  await expect(page).toHaveURL(/\/second-factor\/methods$/);
+  await expect(methods).toHaveCount(2);
+  await expect(page.getByText("2つ目の手段(別のスマートフォン")).toHaveCount(0);
+
+  // 別の端末で、2つ目の手段のコードでログインし、ログアウトして、1つ目の手段のコードでもログインする。
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  for (const secret of [secondSecret, firstSecret]) {
+    await logInAsAdmin(otherPage, staff.email);
+    await otherPage
+      .getByLabel("認証アプリに表示されている6桁のコード")
+      .fill(totpCode(secret));
+    await otherPage.getByRole("button", { name: "確認する" }).click();
+    await expect(otherPage).toHaveURL(/\/admin$/);
+    if (secret === secondSecret) {
+      await otherPage.getByRole("button", { name: "ログアウトする" }).click();
+      await expect(otherPage).toHaveURL(/\/admin\/login$/);
+    }
+  }
+
+  // 2つ目の手段を、残す1つ目の手段のコードで消す。
+  const removing = methods.last();
+  await removing.getByText("この手段を消す").click();
+  await removing.getByLabel("パスワード").fill(password);
+  await removing
+    .getByLabel("残す認証アプリに表示された6桁のコード")
+    .fill(totpCode(firstSecret));
+  await removing.getByRole("button", { name: "消す" }).click();
+
+  // 手段は1つに戻り、2つ目の登録を勧める。この画面はログインしたままである。
+  await expect(methods).toHaveCount(1);
+  await expect(page.getByText("2つ目の手段(別のスマートフォン")).toBeVisible();
+
+  // ほかの端末のログインの状態は終わり、管理者の画面を開くと、ログインを求められる(FR-250)。
+  await otherPage.goto("/admin");
+  await expect(otherPage).toHaveURL(/\/admin\/login$/);
+  await other.close();
 });

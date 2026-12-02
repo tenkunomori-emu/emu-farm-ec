@@ -9,6 +9,7 @@ import {
   registrationConfirmationMail,
   secondFactorEnrollmentMail,
   secondFactorRegisteredMail,
+  secondFactorRemovedMail,
 } from "./templates";
 
 // 知らせを送る(基本設計書の SYS-040、SYS-047)。
@@ -212,7 +213,8 @@ async function compose(
         secondFactorEnrollmentMail(recipient.to, recipient.enrollUrl)
       );
     }
-    case "second_factor_registered": {
+    case "second_factor_registered":
+    case "second_factor_removed": {
       // 宛先は、会員か管理者のどちらか1つだけである(表の決まり sent_notifications_recipient_check と
       // sent_notifications_kind_recipient_check)。
       const recipient = notification.recipient_member_id
@@ -222,7 +224,12 @@ async function compose(
         : await deps.recipients.getAdminRecipient(
             requireRecipient(notification.recipient_admin_id, notification),
           );
-      return recipient && secondFactorRegisteredMail(recipient.to);
+      if (!recipient) {
+        return recipient;
+      }
+      return notification.kind === "second_factor_registered"
+        ? secondFactorRegisteredMail(recipient.to)
+        : secondFactorRemovedMail(recipient.to);
     }
   }
 }

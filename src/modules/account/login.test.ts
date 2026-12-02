@@ -26,7 +26,8 @@ import { sessionIdOf } from "./login-cookie";
 
 // ログイン、ログインの状態の更新、求めのたびの確かめ、ログアウトを、ローカルの Supabase に接続して確かめる(TST-004)。
 // どのテストも、そのテストが作った記録だけを使う(TST-023)。
-// Supabase の認証は、同じ送り元からのログインを、5分に30回までに制限する(supabase/config.toml の sign_in_sign_ups)。
+// Supabase の認証は、同じ送り元からのパスワードのログインを、ログインの状態の更新と合わせて数え、5分に150回(一度に30回まで)に
+// 制限する(supabase/config.toml の token_refresh)。
 // このファイルのログインは、その数を超えないようにする。
 
 const db = createTestSupabase();

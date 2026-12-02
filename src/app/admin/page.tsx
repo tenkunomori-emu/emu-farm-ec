@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { requireSignedInAdmin } from "@/lib/current-admin";
+import { SECOND_FACTOR_METHODS_PATH } from "@/modules/account";
 
 import { AdminLogoutButton } from "./logout-button";
 
@@ -27,5 +29,13 @@ export default function AdminHomePage() {
 
 async function AdminHome() {
   await requireSignedInAdmin();
-  return <AdminLogoutButton />;
+  return (
+    <>
+      {/* 2段階認証の手段の追加と削除(SCR-028)へ移る(基本設計書の画面遷移の図) */}
+      <Link href={SECOND_FACTOR_METHODS_PATH} className="mt-6 block underline">
+        2段階認証の手段
+      </Link>
+      <AdminLogoutButton />
+    </>
+  );
 }

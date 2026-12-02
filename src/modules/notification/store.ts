@@ -11,6 +11,7 @@ const notificationKinds = [
   "member_registration_refused",
   "second_factor_enrollment",
   "second_factor_registered",
+  "second_factor_removed",
 ] as const;
 
 export type NotificationKind = (typeof notificationKinds)[number];
