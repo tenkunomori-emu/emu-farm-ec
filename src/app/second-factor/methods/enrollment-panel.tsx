@@ -13,7 +13,7 @@ import {
 
 // 最初の手段の登録(SCR-028、FR-247)。認証アプリの入れ方、QR コードの読み方、QR コードを読めないときに
 // 手で入れる文字を示す(SCR-004)。QR コードは、「登録を始める」を押したときに作る(AUTH-017)。
-// 2つ目の手段の登録を勧める表示(FR-227)は、手段の追加と削除(Issue #249)で作る。
+// 登録を終えると、手段の一覧(methods-panel.tsx)へ移り、そこで2つ目の手段の登録を勧める(FR-227)。
 export function EnrollmentPanel({ linkToken }: { linkToken: string }) {
   const [started, startAction, starting] = useActionState(
     submitEnrollmentStart,

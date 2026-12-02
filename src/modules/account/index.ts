@@ -66,6 +66,14 @@ export type {
   PendingSecondFactor,
   SecondFactorResult,
 } from "./second-factor";
+export type {
+  AdditionFinishResult,
+  AdditionStartResult,
+  FactorSummary,
+  ReauthenticationResult,
+  RemovalResult,
+  SecondFactorMethods,
+} from "./second-factor-methods";
 export {
   ADMIN_HOME_PATH,
   ADMIN_LOGIN_PATH,

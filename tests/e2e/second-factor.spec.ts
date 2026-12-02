@@ -45,7 +45,7 @@ async function logInAsAdmin(page: Page, email: string): Promise<void> {
   await expect(page).toHaveURL(/\/second-factor$/);
 }
 
-test("手段のない管理者は、リンクを開いて認証アプリを登録すると管理者の画面に入り、次からはコードでログインできる(FR-147、FR-236、FR-247)", async ({
+test("手段のない管理者は、リンクを開いて認証アプリを登録すると、2つ目の登録を勧められ、管理者の画面に入れ、次からはコードでログインできる(FR-147、FR-227、FR-236、FR-247)", async ({
   page,
 }) => {
   const staff = await createStaff(createTestSupabase(), { password });
@@ -77,6 +77,15 @@ test("手段のない管理者は、リンクを開いて認証アプリを登�
 
   await codeInput.fill(totpCode(secret));
   await page.getByRole("button", { name: "登録する" }).click();
+
+  // 登録を終えると、手段の一覧へ移り、2つ目の手段の登録を勧める(FR-227、SCR-004)。
+  await expect(page).toHaveURL(/\/second-factor\/methods$/);
+  await expect(
+    page.getByText(
+      "2つ目の手段(別のスマートフォンやタブレットの認証アプリ)の登録をおすすめします。",
+    ),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "サイトに戻る" }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(
     page.getByRole("heading", { level: 1, name: "管理者の画面" }),
