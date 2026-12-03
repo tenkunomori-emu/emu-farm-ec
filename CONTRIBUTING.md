@@ -170,8 +170,9 @@ npm ci
 |---|---|
 | Supabase を起動する(初回は、Docker のイメージを取るため、数分かかる) | `npm run db:start` |
 | Supabase を止める(記録は残る) | `npm run db:stop` |
+| 手元のデータベースを作り直し、マイグレーションを当て直す(記録はすべて消える。下の「マイグレーションを当て直す」) | `npx supabase db reset` |
 | データベースのテスト(pgTAP) | `npm run db:test` |
-| データベースの型を作り直す(マイグレーションを足したとき、変えたとき) | `npm run db:types` |
+| データベースの型を作り直す(先に、下の「マイグレーションを当て直す」のとおり当て直す) | `npm run db:types` |
 
 初回は、起動したあとに、URL と鍵を置くファイル `.env.local` を作る。`.env.example` を `.env.local` の名前で写し、`npx supabase status -o env` の表示から、`PUBLISHABLE_KEY` と `SECRET_KEY` の値を写す。`.env.local` は、コミットしない(`.gitignore` で除いてある)。どの値も、ブラウザに渡さない(名前に `NEXT_PUBLIC_` を付けない。基本設計書の AUTH-005)。
 
@@ -180,7 +181,8 @@ npm ci
 - データベースのテストは、`supabase/tests/database/` に、`<名前>.test.sql` の名前で置く。
 - 単体テスト(`npm test`)も、データベースは置き換えず、ローカルの Supabase に接続する(基本設計書の TST-004)。Supabase を起動してから実行する。接続先(`SUPABASE_URL`、`TEST_DATABASE_URL`、`TEST_MAILBOX_URL`)がローカルでないときは、テストは何もせずに止まる。
 - `npm test` は、ローカルの Supabase の記録を、すべて消す。すべての記録を扱う処理のテスト(下の「フォルダの決まり」の `*.serial.test.ts`)が、テストごとに消すためである。残したい記録は、ローカルの Supabase に置かない。
-- データベースの型(`src/lib/supabase/database.types.ts`)は、手元の Supabase のデータベースから `npm run db:types` で作り、手で直さない。マイグレーションと同じコミットに入れる。CI の test ジョブが、作り直した型との違いを確かめる。
+- マイグレーションを当て直す: 手元の Supabase は、2回目からの起動(`npm run db:start`)では、マイグレーションを当てない。当てるのは、データベースを初めて作ったときだけである。マイグレーションを足したとき、直したとき、マイグレーションの違うブランチに切り替えたときは、`npx supabase db reset` で手元のデータベースを作り直してから、データベースの型を作り、テストを動かす。当て直さないと、古いデータベースから型を作り、古いデータベースでテストが動く。`npx supabase migration up` は使わない。まだ当てていないマイグレーションだけを当てるため、すでに当てたマイグレーションのファイルを直しても、当て直されない。`npx supabase db reset` の途中に出る `no files matched pattern: supabase/seed.sql` の警告は、種のデータのファイル(`supabase/config.toml` の `[db.seed]`)を置いていないためで、当て直しは最後まで進む。
+- データベースの型(`src/lib/supabase/database.types.ts`)は、マイグレーションを当て直した手元の Supabase のデータベースから `npm run db:types` で作り、手で直さない。マイグレーションと同じコミットに入れる。CI の test ジョブが、作り直した型との違いを確かめる。
 - 関数が、null になりうる値を返すときは、`RETURNS TABLE` ではなく、型(`create type`)で返す。データベースの型を作る仕組みは、`RETURNS TABLE` の列を、null にならない型にするため。
 - `SUPABASE_` で始まる環境変数と、`.env.local` などのファイルの値は、`supabase/config.toml` の設定より優先される(Supabase の公式ページ「Migrating to Supabase CLI v3」)。`.env.local` には、`.env.example` にある項目のほかに、`SUPABASE_` で始まる項目を足さない。
 - 手元の Supabase は、決まったポート(54321 など。`supabase/config.toml` にある)を使う。ほかのプロジェクトの手元の Supabase が動いていると、起動できない。そのプロジェクトのフォルダで止めてから、起動する。

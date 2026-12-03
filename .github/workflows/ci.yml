@@ -56,7 +56,7 @@ jobs:
           npm run db:types
           if [ -n "$(git status --porcelain -- src/lib/supabase/database.types.ts)" ]; then
             git diff -- src/lib/supabase/database.types.ts
-            echo "::error::データベースの型が、マイグレーションと合っていません。手元で npm run db:types を実行し、src/lib/supabase/database.types.ts をコミットしてください。"
+            echo "::error::データベースの型が、マイグレーションと合っていません。手元で npx supabase db reset でマイグレーションを当て直してから npm run db:types を実行し、src/lib/supabase/database.types.ts をコミットしてください。"
             exit 1
           fi
       # CI で起動した Supabase の URL と鍵を読む。どの環境でも同じ、ローカル用の値である。
