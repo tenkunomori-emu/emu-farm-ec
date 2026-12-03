@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
 
+import { activeAccountKind } from "./account-kind";
 import { hashLinkToken } from "./link-token";
 import { currentLoginStatus, type LoginTokens } from "./login";
 import { authUserIdOf, sessionIdOf } from "./login-cookie";
@@ -224,14 +225,8 @@ export async function checkEnrollmentLink(
   if (link.status !== "usable" || !link.auth_user_id) {
     return { status: "unusable" };
   }
-  const { data: kind, error: kindError } = await deps.db.rpc(
-    "account_active_account_kind",
-    { p_auth_user_id: link.auth_user_id },
-  );
-  if (kindError) {
-    throw kindError;
-  }
-  if (kind !== "member" && kind !== "admin") {
+  const kind = await activeAccountKind(deps.db, link.auth_user_id);
+  if (!kind) {
     return { status: "unusable" };
   }
   return {
