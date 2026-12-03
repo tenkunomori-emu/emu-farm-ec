@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
 
+import { activeAccountKind } from "./account-kind";
 import { createLinkToken } from "./link-token";
 import { SECOND_FACTOR_METHODS_PATH } from "./login-cookie";
 
@@ -54,13 +55,7 @@ export async function getPasswordResetRecipient(
   if (!recipient) {
     return null;
   }
-  const { data: kind, error } = await deps.db.rpc(
-    "account_active_account_kind",
-    { p_auth_user_id: recipient.authUserId },
-  );
-  if (error) {
-    throw error;
-  }
+  const kind = await activeAccountKind(deps.db, recipient.authUserId);
   return kind ? { to: recipient.to, resetUrl: recipient.url } : null;
 }
 
@@ -81,13 +76,7 @@ export async function getSecondFactorEnrollmentRecipient(
   if (!recipient) {
     return null;
   }
-  const { data: kind, error } = await deps.db.rpc(
-    "account_active_account_kind",
-    { p_auth_user_id: recipient.authUserId },
-  );
-  if (error) {
-    throw error;
-  }
+  const kind = await activeAccountKind(deps.db, recipient.authUserId);
   if (!kind) {
     return null;
   }
