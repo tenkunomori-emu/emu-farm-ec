@@ -159,7 +159,7 @@ export function AddressForm({
         field="phone"
         label="電話番号"
         hint="ハイフンは、あってもなくてもかまいません。"
-        autoComplete="tel"
+        autoComplete="tel-national"
         inputMode="tel"
         values={values}
         errors={errors}

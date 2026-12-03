@@ -101,6 +101,18 @@ describe("validateMemberAddress", () => {
     });
   });
 
+  it("国番号付きの電話番号(+81)を、0で始まる国内の形に直す", () => {
+    for (const phone of [
+      "+818012345678",
+      "+81 80-1234-5678",
+      "+81(0)80-1234-5678",
+      "＋８１ ８０ １２３４ ５６７８",
+    ]) {
+      const result = validateMemberAddress({ ...input, phone });
+      expect(result.ok && result.value.phone).toBe("08012345678");
+    }
+  });
+
   it("誤りを項目ごとに返す", () => {
     expect(
       validateMemberAddress({
