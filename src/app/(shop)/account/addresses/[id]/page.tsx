@@ -47,20 +47,24 @@ async function EditAddress({
       </div>
     );
   }
+  const initial = {
+    recipientName: address.recipientName,
+    postalCode: address.postalCode,
+    prefectureCode: String(address.prefectureCode),
+    addressLine: address.addressLine,
+    building: address.building ?? "",
+    phone: address.phone,
+    makeDefault: address.isDefault,
+  };
+  // Next.js は、前に開いたページを見えない状態で残し、フォームの状態(useState)も残す。
+  // 最初の値が変わったときに、フォームを作り直すため、最初の値を key にする。
   return (
     <AddressForm
+      key={JSON.stringify(initial)}
       addressId={address.id}
       submitLabel="更新する"
       limits={addressFormLimits}
-      initial={{
-        recipientName: address.recipientName,
-        postalCode: address.postalCode,
-        prefectureCode: String(address.prefectureCode),
-        addressLine: address.addressLine,
-        building: address.building ?? "",
-        phone: address.phone,
-        makeDefault: address.isDefault,
-      }}
+      initial={initial}
     />
   );
 }

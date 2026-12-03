@@ -29,20 +29,24 @@ export default function NewAddressPage() {
 async function NewAddress() {
   const accessToken = await memberAccessToken(path);
   const addresses = (await listMemberAddresses(accessToken)) ?? [];
+  const initial = {
+    recipientName: "",
+    postalCode: "",
+    prefectureCode: "",
+    addressLine: "",
+    building: "",
+    phone: "",
+    makeDefault: addresses.length === 0,
+  };
+  // Next.js は、前に開いたページを見えない状態で残し、フォームの状態(useState)も残す。
+  // 最初の値が変わったときに、フォームを作り直すため、最初の値を key にする。
   return (
     <AddressForm
+      key={JSON.stringify(initial)}
       addressId={null}
       submitLabel="保存する"
       limits={addressFormLimits}
-      initial={{
-        recipientName: "",
-        postalCode: "",
-        prefectureCode: "",
-        addressLine: "",
-        building: "",
-        phone: "",
-        makeDefault: addresses.length === 0,
-      }}
+      initial={initial}
     />
   );
 }
