@@ -8,6 +8,10 @@ import { createTestSupabase } from "../support/supabase";
 
 const password = "correct-horse-battery";
 
+// 操作(入力、クリック)が待ち続けたときに、テスト全体の時間切れではなく、どの操作で止まったかを示すため、
+// 操作ごとの待ち時間を決める。
+test.use({ actionTimeout: 10_000 });
+
 async function fillAddress(
   page: Page,
   values: {
