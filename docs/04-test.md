@@ -159,8 +159,8 @@
 | FR-158 | SYS-033、AUTH-009、AUTH-034 |  |  |  |
 | FR-159 | SYS-034、TRN-041、TRN-059、SCR-031 |  |  |  |
 | FR-160 | SYS-034、TRN-041、ENT-005 |  |  |  |
-| FR-161 | SYS-033、TRN-041、TRN-045、ENT-001、AUTH-012、AUTH-031 | `src/modules/account/login.test.ts`「退会した会員は、パスワードの間違いと同じ結果になる(FR-161)」<br>`src/modules/account/withdrawal.test.ts`「退会すると、この画面とほかの画面のログインの状態が終わり、ログインできない(FR-161、AUTH-031)」<br>`src/modules/account/withdrawal.test.ts`「アカウントを消せなかったときも退会は終わり、アカウントが消えるまで、同じメールアドレスの申し込みを受け付けない(AUTH-038)」 |  | `tests/e2e/member-withdrawal.spec.ts`「パスワードを入れ直して退会すると、完了のページが出て、そのあとはログインできない(FR-157、FR-161、AUTH-045)」 |
-| FR-162 | SYS-033、AUTH-034、IF-084 | `src/modules/account/registration.test.ts`「退会した会員のメールアドレスでは、新しい申し込みとして扱う(FR-162)」<br>`src/modules/account/withdrawal.test.ts`「パスワードを入れ直すと退会でき、送り先とアカウントが消え、同じメールアドレスで新しく申し込める(FR-157、FR-162、NFR-008、AUTH-034)」 |  |  |
+| FR-161 | SYS-033、TRN-041、TRN-045、ENT-001、AUTH-012、AUTH-031 | `src/modules/account/login.test.ts`「退会した会員は、パスワードの間違いと同じ結果になる(FR-161)」<br>`src/modules/account/withdrawal.test.ts`「退会すると、この画面とほかの画面のログインの状態が終わり、ログインできない(FR-161、AUTH-031)」<br>`src/modules/account/withdrawal.test.ts`「アカウントを消せなかったときも退会は終わり、アカウントが消えるまで、同じメールアドレスの申し込みを受け付けない(AUTH-038)」 | `tests/integration/member-withdrawal.test.ts`「退会したあと、同じメールアドレスで申し込むと、登録の確認のメールが届き、リンクで新しい会員になる。前の会員の行は、退会したまま残る(FR-161、FR-162)」 | `tests/e2e/member-withdrawal.spec.ts`「パスワードを入れ直して退会すると、完了のページが出て、そのあとはログインできない(FR-157、FR-161、AUTH-045)」 |
+| FR-162 | SYS-033、AUTH-034、IF-084 | `src/modules/account/registration.test.ts`「退会した会員のメールアドレスでは、新しい申し込みとして扱う(FR-162)」<br>`src/modules/account/withdrawal.test.ts`「パスワードを入れ直すと退会でき、送り先とアカウントが消え、同じメールアドレスで新しく申し込める(FR-157、FR-162、NFR-008、AUTH-034)」 | `tests/integration/member-withdrawal.test.ts`「退会したあと、同じメールアドレスで申し込むと、登録の確認のメールが届き、リンクで新しい会員になる。前の会員の行は、退会したまま残る(FR-161、FR-162)」 |  |
 | FR-163 | SYS-035、TRN-045、AUTH-039、SCR-008、SCR-009、SCR-010 |  |  |  |
 | FR-164 | SYS-034、SCR-011、SCR-020 |  |  |  |
 | FR-165 | SYS-036、TRN-045 |  |  |  |
@@ -283,7 +283,7 @@
 | NFR-005 | SYS-036、ENT-014、ENT-018、ENT-019、ENT-021、ENT-022、ENT-027、ENT-028 |  |  |  |
 | NFR-006 | SYS-034、ENT-005 |  |  |  |
 | NFR-007 | SYS-041、ENT-027、ENT-028 |  |  |  |
-| NFR-008 | SYS-033、TRN-041、ENT-001、ENT-002、AUTH-034 | `src/modules/account/withdrawal.test.ts`「パスワードを入れ直すと退会でき、送り先とアカウントが消え、同じメールアドレスで新しく申し込める(FR-157、FR-162、NFR-008、AUTH-034)」<br>`src/modules/account/cleanup.serial.test.ts`「退会したのに残っているアカウントを消し、会員の行は残す。退会していない会員のアカウントは消さない(AUTH-034、AUTH-038)」<br>`supabase/tests/database/member_withdrawal.test.sql`「保存した送り先が消える(NFR-008)」 |  |  |
+| NFR-008 | SYS-033、TRN-041、ENT-001、ENT-002、AUTH-034 | `src/modules/account/withdrawal.test.ts`「パスワードを入れ直すと退会でき、送り先とアカウントが消え、同じメールアドレスで新しく申し込める(FR-157、FR-162、NFR-008、AUTH-034)」<br>`src/modules/account/cleanup.serial.test.ts`「退会したのに残っているアカウントを消し、会員の行は残す。退会していない会員のアカウントは消さない(AUTH-034、AUTH-038)」<br>`supabase/tests/database/member_withdrawal.test.sql`「保存した送り先が消える(NFR-008)」<br>`src/modules/account/withdrawal.test.ts`「送り先の保存が先のときは、退会が保存の確定を待ってから送り先を消し、送り先は残らない(NFR-008)」<br>`src/modules/account/withdrawal.test.ts`「退会が先のときは、送り先の保存が退会の確定を待ってから行ごとの決まりで止まり、送り先は残らない(NFR-008)」<br>`src/app/api/cron/every-hour/route.test.ts`「消せなかった退会した会員のアカウントの消し直しを含め、1時間ごとの処理をすべて呼ぶ(OPS-039、AUTH-038)」 | `tests/integration/member-withdrawal.test.ts`「退会の前に記録した、まだ送っていない知らせは、退会のあとに送らず、送らないと決めた日時を記録する(IF-106)」 |  |
 | NFR-009 | SYS-023、SYS-042、IF-043、IF-047、IF-103、ADR-0012 |  |  |  |
 | NFR-010 | SYS-002、SYS-023、SYS-042、IF-042 |  |  |  |
 | NFR-011 | SYS-002、SYS-003、SYS-017、SYS-018、SYS-019、SYS-025、AUTH-030、AUTH-039、AUTH-040、AUTH-041 |  |  |  |
