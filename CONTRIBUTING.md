@@ -183,7 +183,9 @@ npm ci
 - `npm test` は、ローカルの Supabase の記録を、すべて消す。すべての記録を扱う処理のテスト(下の「フォルダの決まり」の `*.serial.test.ts`)が、テストごとに消すためである。残したい記録は、ローカルの Supabase に置かない。
 - マイグレーションを当て直す: 手元の Supabase は、2回目からの起動(`npm run db:start`)では、マイグレーションを当てない。当てるのは、データベースを初めて作ったときだけである。マイグレーションを足したとき、直したとき、マイグレーションの違うブランチに切り替えたときは、`npx supabase db reset` で手元のデータベースを作り直してから、データベースの型を作り、テストを動かす。当て直さないと、古いデータベースから型を作り、古いデータベースでテストが動く。`npx supabase migration up` は使わない。まだ当てていないマイグレーションだけを当てるため、すでに当てたマイグレーションのファイルを直しても、当て直されない。`npx supabase db reset` の途中に出る `no files matched pattern: supabase/seed.sql` の警告は、種のデータのファイル(`supabase/config.toml` の `[db.seed]`)を置いていないためで、当て直しは最後まで進む。
 - データベースの型(`src/lib/supabase/database.types.ts`)は、マイグレーションを当て直した手元の Supabase のデータベースから `npm run db:types` で作り、手で直さない。マイグレーションと同じコミットに入れる。CI の test ジョブが、作り直した型との違いを確かめる。
-- 関数が、null になりうる値を返すときは、`RETURNS TABLE` ではなく、型(`create type`)で返す。データベースの型を作る仕組みは、`RETURNS TABLE` の列を、null にならない型にするため。
+- データベースの型を作る仕組みは、`RETURNS TABLE` の列も、1つの値を返す関数(`returns uuid`、`returns text` など)の戻り値も、null にならない型にする。null を含む型になるのは、型(`create type`)の項目だけである。型を返す関数で行がないときは、データの口は null ではなく、項目がすべて null の行を返す。
+- サイトから呼ぶ新しい関数が、null になりうる値を返すときは、型(`create type`)で返す。
+- 行ごとの決まり(RLS)やほかの関数の中で使うために1つの値で返す関数を、サイトから呼ぶときは、呼ぶ処理を1つの関数にまとめ、その戻り値の型に null を書き、null のときのテストを書く(例: `src/modules/account/login.ts` の `currentMemberId`、`src/modules/account/account-kind.ts` の `activeAccountKind`)。
 - `SUPABASE_` で始まる環境変数と、`.env.local` などのファイルの値は、`supabase/config.toml` の設定より優先される(Supabase の公式ページ「Migrating to Supabase CLI v3」)。`.env.local` には、`.env.example` にある項目のほかに、`SUPABASE_` で始まる項目を足さない。
 - 手元の Supabase は、決まったポート(54321 など。`supabase/config.toml` にある)を使う。ほかのプロジェクトの手元の Supabase が動いていると、起動できない。そのプロジェクトのフォルダで止めてから、起動する。
 - 手元の Supabase は、同じネットワークのほかの機器からも届き、鍵は、だれの手元でも同じ値である。外のネットワーク(店の Wi-Fi など)では、動かしたままにしない。本番の記録は、置かない(基本設計書の OPS-013)。
