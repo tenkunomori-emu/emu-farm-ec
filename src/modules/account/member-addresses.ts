@@ -120,6 +120,7 @@ export type MemberAddressValidation =
 
 // 入力を確かめ、保存する形に直す(SYS-017)。
 // 郵便番号と電話番号は、全角の数字を半角にし、ハイフンと空白を外す。
+// 電話番号は、国番号付きの形(+81)で入れられたときも、国内の形(0で始まる)に直す。
 // 郵便番号と都道府県が合っているかは確かめない(郵便番号の一覧を持たないため)。
 export function validateMemberAddress(
   input: MemberAddressInput,
@@ -163,7 +164,7 @@ export function validateMemberAddress(
     errors.building = "too_long";
   }
 
-  const phone = digitsOnly(input.phone);
+  const phone = domesticPhone(digitsOnly(input.phone));
   if (phone === "") {
     errors.phone = "required";
   } else if (!/^0[0-9]{9,10}$/.test(phone)) {
@@ -190,6 +191,13 @@ export function validateMemberAddress(
 // 全角の数字と記号を半角にし(NFKC)、ハイフンの仲間と空白を外す。
 function digitsOnly(value: string): string {
   return value.normalize("NFKC").replace(/[\s\-‐‑‒–—―−ー]/g, "");
+}
+
+// 国番号付きの日本の電話番号(+81 と、続く (0) か 0 があれば、それも)を、0 に直す。
+// ブラウザの自動入力やスマートフォンの連絡先から写すと、この形で入ることがあるため。
+function domesticPhone(value: string): string {
+  const match = /^\+81(?:\(0\)|0)?([0-9]+)$/.exec(value);
+  return match ? `0${match[1]}` : value;
 }
 
 // 送り先の住所の一覧。いつもの送り先を先頭にし、残りは保存した順にする。
