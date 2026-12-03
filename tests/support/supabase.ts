@@ -75,6 +75,23 @@ export async function countAuthSessions(authUserId: string): Promise<number> {
   }
 }
 
+// 会員の、保存した送り先の住所の数を数える。送り先の住所の表は、その会員だけが読める決まりで、シークレットキーには
+// 権限がない(「読み書きできる範囲」の「会員のもの」)。テストのために権限を足さず、データベースに直接接続して読む。
+export async function countMemberAddresses(memberId: string): Promise<number> {
+  const sql = postgres(requireLocalUrl("TEST_DATABASE_URL"), {
+    max: 1,
+    onnotice: () => {},
+  });
+  try {
+    const [row] = await sql<{ count: number }[]>`
+      select count(*)::integer as count from public.member_addresses where member_id = ${memberId}
+    `;
+    return row.count;
+  } finally {
+    await sql.end();
+  }
+}
+
 // ローカルの Supabase の記録を、すべて消す。
 // すべての記録を扱う処理(定期実行の処理の入口など)のテスト(*.serial.test.ts)が、テストごとに呼ぶ(TST-023)。
 // シークレットキーには、記録を消す権限がない表がある。テストのために権限を足さず、データベースに直接接続して消す。

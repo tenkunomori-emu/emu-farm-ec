@@ -9,6 +9,7 @@ import {
 } from "../../../tests/support/account-fixtures";
 import {
   countAuthSessions,
+  countMemberAddresses,
   createTestSupabase,
   createTestUserClient,
 } from "../../../tests/support/supabase";
@@ -127,12 +128,7 @@ describe("withdrawMember", () => {
     // 会員の行は残り、アカウントを消したため、アカウントを指さない(AUTH-034)。
     expect(row.auth_user_id).toBeNull();
     expect(await authUserExists(member.authUserId)).toBe(false);
-    const addresses = await db
-      .from("member_addresses")
-      .select("id")
-      .eq("member_id", member.memberId);
-    expect(addresses.error).toBeNull();
-    expect(addresses.data).toEqual([]);
+    expect(await countMemberAddresses(member.memberId)).toBe(0);
     // 退会したあと、同じメールアドレスは、新しい申し込みとして扱う(FR-162)。
     expect(await registrationKind(member.email)).toBe("new");
   });
