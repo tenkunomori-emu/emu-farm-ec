@@ -82,6 +82,10 @@ test("2つ保存し、1つを更新し、いつもの送り先を替え、1つ�
     .getByRole("listitem", { name: /実家/ })
     .getByRole("link", { name: "更新する" })
     .click();
+  await page.waitForTimeout(3_000);
+  console.log("DIAG url:", page.url());
+  console.log("DIAG main:", await page.locator("main:visible").allInnerTexts());
+  console.log("DIAG labels:", await page.locator("label[for$='-recipientName']").evaluateAll((ls) => ls.map((l) => l.getAttribute("for"))));
   await page.getByLabel("氏名").fill("実家(母)");
   await page.getByRole("button", { name: "更新する" }).click();
   await expect(page.getByText("送り先を更新しました。")).toBeVisible();
