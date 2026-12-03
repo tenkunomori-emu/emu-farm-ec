@@ -61,6 +61,26 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"member_addresses": {
+                  Row: {
+                    "address_line": string,"building": string | null,"created_at": string,"id": string,"is_default": boolean,"member_id": string,"phone": string,"postal_code": string,"prefecture_code": number,"recipient_name": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "address_line": string,"building"?: string | null,"created_at"?: string,"id"?: string,"is_default"?: boolean,"member_id": string,"phone": string,"postal_code": string,"prefecture_code": number,"recipient_name": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "address_line"?: string,"building"?: string | null,"created_at"?: string,"id"?: string,"is_default"?: boolean,"member_id"?: string,"phone"?: string,"postal_code"?: string,"prefecture_code"?: number,"recipient_name"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "member_addresses_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"members": {
                   Row: {
                     "auth_user_id": string | null,"created_at": string,"id": string,"terms_agreed_at": string,"withdrawn_at": string | null
@@ -278,6 +298,38 @@ isOneToOne: false
 "auth_send_email_hook":
 { Args: { "event": Json }; Returns: Json
                            },
+"member_add_address":
+{ Args: { "p_address_line": string,"p_building"?: string,"p_make_default": boolean,"p_phone": string,"p_postal_code": string,"p_prefecture_code": number,"p_recipient_name": string }; Returns: Database["public"]['CompositeTypes']["member_address_result"]
+                          SetofOptions: {
+        from: "*"
+        to: "member_address_result"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"member_delete_address":
+{ Args: { "p_address_id": string }; Returns: Database["public"]['CompositeTypes']["member_address_result"]
+                          SetofOptions: {
+        from: "*"
+        to: "member_address_result"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"member_set_default_address":
+{ Args: { "p_address_id": string }; Returns: Database["public"]['CompositeTypes']["member_address_result"]
+                          SetofOptions: {
+        from: "*"
+        to: "member_address_result"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"member_update_address":
+{ Args: { "p_address_id": string,"p_address_line": string,"p_building"?: string,"p_make_default": boolean,"p_phone": string,"p_postal_code": string,"p_prefecture_code": number,"p_recipient_name": string }; Returns: Database["public"]['CompositeTypes']["member_address_result"]
+                          SetofOptions: {
+        from: "*"
+        to: "member_address_result"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "notification_list_unsent":
 { Args: { "p_limit": number }; Returns: {
               "created_at": string,
@@ -322,6 +374,8 @@ isOneToOne: false
                         "status": string | null,"auth_user_id": string | null
                       },"admin_account": {
                         "admin_id": string | null,"role": string | null,"removed_at": string | null
+                      },"member_address_result": {
+                        "status": string | null,"address_id": string | null
                       }
           }
         }

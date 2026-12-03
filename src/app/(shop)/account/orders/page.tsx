@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { requireLoggedInMemberId } from "@/lib/current-member";
 
+import { AccountNav } from "../account-nav";
 import { submitLogout } from "../actions";
 
 export const metadata: Metadata = {
@@ -18,6 +19,7 @@ export default function OrdersPage() {
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 py-8">
       <h1 className="text-2xl font-semibold">注文の履歴</h1>
+      <AccountNav current={path} />
       {/* ログインの状態は、求めのたびに確かめるため、Suspense の中で読む(Next.js の Cache Components) */}
       <Suspense>
         <Orders />
