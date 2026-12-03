@@ -14,7 +14,9 @@ import { ADDRESSES_PATH, initialAddressFormState } from "./state";
 
 // 送り先の住所の保存と更新のフォーム(SCR-030)。
 // 入力は、状態(useState)で持つ。誤りを返したときに、入れた値を消さないためである。
-// 入力欄の ID には、フォームごとの接頭辞(address-)を付ける(ページをまたいで ID が重ならないようにするため)。
+// 入力欄の ID には、フォームごとの接頭辞(追加は address-new-、更新は address-<住所の id>-)を付ける。
+// Next.js は、前に開いたページを見えない状態で残すため、追加と更新のページで ID が重なると、ラベルが見えないページの
+// 入力欄を指すためである。
 // 都道府県と長さの上限は、サーバーのページから受け取る(モジュールは、サーバーだけが読み込むため)。
 // 「いつもの送り先にする」は、会員が選ぶ。最初の1つを保存するときだけ、はじめからチェックを入れておく(議事録_2026_1203)。
 export type AddressFormLimits = {
@@ -42,6 +44,7 @@ export function AddressForm({
   const returned = state.status === "idle" ? undefined : state.input;
   const [values, setValues] = useState<MemberAddressInput>(returned ?? initial);
   const errors = state.status === "invalid" ? state.errors : {};
+  const idPrefix = `address-${addressId ?? "new"}`;
 
   function update<K extends keyof MemberAddressInput>(
     key: K,
@@ -70,6 +73,7 @@ export function AddressForm({
       )}
 
       <TextField
+        idPrefix={idPrefix}
         field="recipientName"
         label="氏名"
         autoComplete="name"
@@ -79,6 +83,7 @@ export function AddressForm({
         onChange={update}
       />
       <TextField
+        idPrefix={idPrefix}
         field="postalCode"
         label="郵便番号"
         hint="7桁の数字。ハイフンは、あってもなくてもかまいません。"
@@ -90,11 +95,14 @@ export function AddressForm({
       />
 
       <div className="space-y-1">
-        <label htmlFor="address-prefectureCode" className="block font-medium">
+        <label
+          htmlFor={`${idPrefix}-prefectureCode`}
+          className="block font-medium"
+        >
           都道府県
         </label>
         <select
-          id="address-prefectureCode"
+          id={`${idPrefix}-prefectureCode`}
           name="prefectureCode"
           autoComplete="address-level1"
           required
@@ -102,7 +110,9 @@ export function AddressForm({
           onChange={(event) => update("prefectureCode", event.target.value)}
           aria-invalid={errors.prefectureCode !== undefined}
           aria-describedby={
-            errors.prefectureCode ? "address-prefectureCode-error" : undefined
+            errors.prefectureCode
+              ? `${idPrefix}-prefectureCode-error`
+              : undefined
           }
           className="w-full rounded border border-gray-400 px-3 py-2"
         >
@@ -114,13 +124,17 @@ export function AddressForm({
           ))}
         </select>
         {errors.prefectureCode && (
-          <p id="address-prefectureCode-error" className="text-sm text-red-700">
+          <p
+            id={`${idPrefix}-prefectureCode-error`}
+            className="text-sm text-red-700"
+          >
             {errorMessage(errors.prefectureCode)}
           </p>
         )}
       </div>
 
       <TextField
+        idPrefix={idPrefix}
         field="addressLine"
         label="市区町村と番地"
         autoComplete="address-line1"
@@ -130,6 +144,7 @@ export function AddressForm({
         onChange={update}
       />
       <TextField
+        idPrefix={idPrefix}
         field="building"
         label="建物名、部屋番号など(なければ空のまま)"
         autoComplete="address-line2"
@@ -140,6 +155,7 @@ export function AddressForm({
         onChange={update}
       />
       <TextField
+        idPrefix={idPrefix}
         field="phone"
         label="電話番号"
         hint="ハイフンは、あってもなくてもかまいません。"
@@ -152,14 +168,14 @@ export function AddressForm({
 
       <div className="flex items-center gap-2">
         <input
-          id="address-makeDefault"
+          id={`${idPrefix}-makeDefault`}
           name="makeDefault"
           type="checkbox"
           checked={values.makeDefault}
           onChange={(event) => update("makeDefault", event.target.checked)}
           className="size-4"
         />
-        <label htmlFor="address-makeDefault">いつもの送り先にする</label>
+        <label htmlFor={`${idPrefix}-makeDefault`}>いつもの送り先にする</label>
       </div>
 
       <button
@@ -181,6 +197,7 @@ export function AddressForm({
 type TextFieldKey = Exclude<MemberAddressField, "prefectureCode">;
 
 function TextField({
+  idPrefix,
   field,
   label,
   hint,
@@ -192,6 +209,7 @@ function TextField({
   errors,
   onChange,
 }: {
+  idPrefix: string;
   field: TextFieldKey;
   label: string;
   hint?: string;
@@ -203,7 +221,7 @@ function TextField({
   errors: Partial<Record<MemberAddressField, MemberAddressError>>;
   onChange: (key: TextFieldKey, value: string) => void;
 }) {
-  const id = `address-${field}`;
+  const id = `${idPrefix}-${field}`;
   const error = errors[field];
   const describedBy = [hint ? `${id}-hint` : "", error ? `${id}-error` : ""]
     .filter(Boolean)
