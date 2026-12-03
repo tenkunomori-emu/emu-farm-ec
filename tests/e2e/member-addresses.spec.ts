@@ -8,6 +8,8 @@ import { createTestSupabase } from "../support/supabase";
 
 const password = "correct-horse-battery";
 
+// 入力欄は、getByRole で探す。Next.js は、前に開いたページ(送り先の追加)を見えない状態で残し、getByLabel は、
+// その見えない入力欄を指すことがあるためである。getByRole は、見えない要素を除く。
 // 操作(入力、クリック)が待ち続けたときに、テスト全体の時間切れではなく、どの操作で止まったかを示すため、
 // 操作ごとの待ち時間を決める。
 test.use({ actionTimeout: 10_000 });
@@ -22,11 +24,21 @@ async function fillAddress(
     phone: string;
   },
 ) {
-  await page.getByLabel("氏名").fill(values.recipientName);
-  await page.getByLabel("郵便番号").fill(values.postalCode);
-  await page.getByLabel("都道府県").selectOption({ label: values.prefecture });
-  await page.getByLabel("市区町村と番地").fill(values.addressLine);
-  await page.getByLabel("電話番号").fill(values.phone);
+  await page
+    .getByRole("textbox", { name: "氏名", exact: true })
+    .fill(values.recipientName);
+  await page
+    .getByRole("textbox", { name: "郵便番号", exact: true })
+    .fill(values.postalCode);
+  await page
+    .getByRole("combobox", { name: "都道府県" })
+    .selectOption({ label: values.prefecture });
+  await page
+    .getByRole("textbox", { name: "市区町村と番地", exact: true })
+    .fill(values.addressLine);
+  await page
+    .getByRole("textbox", { name: "電話番号", exact: true })
+    .fill(values.phone);
 }
 
 test("2つ保存し、1つを更新し、いつもの送り先を替え、1つを消す(FR-153、FR-154)", async ({
@@ -47,7 +59,9 @@ test("2つ保存し、1つを更新し、いつもの送り先を替え、1つ�
 
   // 最初の1つは、「いつもの送り先にする」に、はじめからチェックが入っている。
   await page.getByRole("link", { name: "送り先を追加する" }).click();
-  await expect(page.getByLabel("いつもの送り先にする")).toBeChecked();
+  await expect(
+    page.getByRole("checkbox", { name: "いつもの送り先にする" }),
+  ).toBeChecked();
   await fillAddress(page, {
     recipientName: "自宅",
     postalCode: "100-0001",
@@ -66,7 +80,9 @@ test("2つ保存し、1つを更新し、いつもの送り先を替え、1つ�
 
   // 2つ目は、チェックが入っていない。
   await page.getByRole("link", { name: "送り先を追加する" }).click();
-  await expect(page.getByLabel("いつもの送り先にする")).not.toBeChecked();
+  await expect(
+    page.getByRole("checkbox", { name: "いつもの送り先にする" }),
+  ).not.toBeChecked();
   await fillAddress(page, {
     recipientName: "実家",
     postalCode: "9000001",
@@ -82,11 +98,9 @@ test("2つ保存し、1つを更新し、いつもの送り先を替え、1つ�
     .getByRole("listitem", { name: /実家/ })
     .getByRole("link", { name: "更新する" })
     .click();
-  await page.waitForTimeout(3_000);
-  console.log("DIAG url:", page.url());
-  console.log("DIAG main:", await page.locator("main:visible").allInnerTexts());
-  console.log("DIAG labels:", await page.locator("label[for$='-recipientName']").evaluateAll((ls) => ls.map((l) => l.getAttribute("for"))));
-  await page.getByLabel("氏名").fill("実家(母)");
+  await page
+    .getByRole("textbox", { name: "氏名", exact: true })
+    .fill("実家(母)");
   await page.getByRole("button", { name: "更新する" }).click();
   await expect(page.getByText("送り先を更新しました。")).toBeVisible();
 
@@ -140,6 +154,10 @@ test("入力に誤りがあると、項目ごとに示し、入れた値を残�
   await expect(
     page.getByText("電話番号は、0で始まる10桁か11桁の数字で入れてください。"),
   ).toBeVisible();
-  await expect(page.getByLabel("氏名")).toHaveValue("自宅");
-  await expect(page.getByLabel("郵便番号")).toHaveValue("12345");
+  await expect(
+    page.getByRole("textbox", { name: "氏名", exact: true }),
+  ).toHaveValue("自宅");
+  await expect(
+    page.getByRole("textbox", { name: "郵便番号", exact: true }),
+  ).toHaveValue("12345");
 });
