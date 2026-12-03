@@ -12,6 +12,9 @@ import {
   countMemberAddresses,
   createTestSupabase,
   createTestUserClient,
+  insertLoginSession,
+  openTestDatabase,
+  waitUntilLockWaiting,
 } from "../../../tests/support/supabase";
 
 import { currentMemberId, logIn, type LoginDeps } from "./login";
@@ -208,5 +211,121 @@ describe("withdrawMember", () => {
     const result = await withdrawMember(deps, "not-a-token", password);
 
     expect(result).toEqual({ status: "not_signed_in" });
+  });
+});
+
+// 送り先の保存と退会を、2つの接続で同時に呼ぶ(TST-005)。退会の書き込み(account_withdraw_member)は、
+// 送り先の保存と同じ会員ごとのロックを取ってから送り先を消す。保存が先でも退会が先でも、退会した会員の送り先は残らず、
+// 2つの書き込みが互いに待ち合って止まらないことを確かめる。作りは、Issue #265 の「補足」にある。
+// ログインの状態は、Supabase の認証の回数の制限を使わないよう、データベースに直接作る(insertLoginSession)。
+describe("送り先の保存と、同時の退会", () => {
+  async function setUp() {
+    const member = await createMember(db, { password });
+    const sessionId = await insertLoginSession(member.authUserId, {
+      createdAt: new Date(),
+    });
+    const saving = openTestDatabase();
+    const withdrawing = openTestDatabase();
+    const watching = openTestDatabase();
+    return { member, sessionId, saving, withdrawing, watching };
+  }
+
+  // 送り先の保存の接続を、その会員のログインの状態の立場にする(トランザクションの中だけ)。
+  async function actAsMember(
+    tx: Awaited<ReturnType<ReturnType<typeof openTestDatabase>["reserve"]>>,
+    authUserId: string,
+    sessionId: string,
+  ) {
+    await tx`set local role authenticated`;
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify({
+      sub: authUserId,
+      session_id: sessionId,
+      role: "authenticated",
+    })}, true)`;
+  }
+
+  function addAddress(
+    tx: Awaited<ReturnType<ReturnType<typeof openTestDatabase>["reserve"]>>,
+  ) {
+    return tx<{ status: string }[]>`
+      select (public.member_add_address('自宅', '0600001', 1::smallint, '札幌市中央区北1条西1', '0111234567', true)).status
+    `;
+  }
+
+  function withdraw(
+    tx: Awaited<ReturnType<ReturnType<typeof openTestDatabase>["reserve"]>>,
+    sessionId: string,
+    authUserId: string,
+    email: string,
+  ) {
+    return tx<{ result: string }[]>`
+      select public.account_withdraw_member(${sessionId}, ${authUserId}, ${emailKeyOf(email)}::bytea) as result
+    `;
+  }
+
+  it("送り先の保存が先のときは、退会が保存の確定を待ってから送り先を消し、送り先は残らない(NFR-008)", async () => {
+    const { member, sessionId, saving, withdrawing, watching } = await setUp();
+    try {
+      const save = await saving.reserve();
+      const leave = await withdrawing.reserve();
+      await save`begin`;
+      await actAsMember(save, member.authUserId, sessionId);
+      expect((await addAddress(save))[0].status).toBe("saved");
+
+      const [{ pid }] = await leave<
+        { pid: number }[]
+      >`select pg_backend_pid() as pid`;
+      const withdrawal = withdraw(
+        leave,
+        sessionId,
+        member.authUserId,
+        member.email,
+      ).execute();
+      await waitUntilLockWaiting(watching, pid);
+      await save`commit`;
+
+      expect((await withdrawal)[0].result).toBe("withdrawn");
+      expect(await countMemberAddresses(member.memberId)).toBe(0);
+      save.release();
+      leave.release();
+    } finally {
+      await Promise.all([saving.end(), withdrawing.end(), watching.end()]);
+    }
+  });
+
+  it("退会が先のときは、送り先の保存が退会の確定を待ってから行ごとの決まりで止まり、送り先は残らない(NFR-008)", async () => {
+    const { member, sessionId, saving, withdrawing, watching } = await setUp();
+    try {
+      const save = await saving.reserve();
+      const leave = await withdrawing.reserve();
+      await leave`begin`;
+      expect(
+        (await withdraw(leave, sessionId, member.authUserId, member.email))[0]
+          .result,
+      ).toBe("withdrawn");
+
+      await save`begin`;
+      await actAsMember(save, member.authUserId, sessionId);
+      const [{ pid }] = await save<
+        { pid: number }[]
+      >`select pg_backend_pid() as pid`;
+      const saved = addAddress(save).execute();
+      // 保存の失敗を、待つ前に拾っておく(拾わないと、確定の前に誤りが出たときに、テストが止まる)。
+      const savedResult = saved.then(
+        () => null,
+        (error: { code?: string }) => error.code ?? "unknown",
+      );
+      await waitUntilLockWaiting(watching, pid);
+      await leave`commit`;
+
+      expect(await savedResult).toBe("42501");
+      await save`rollback`;
+      expect(await countMemberAddresses(member.memberId)).toBe(0);
+      expect((await findMember(member.memberId)).withdrawn_at).not.toBeNull();
+      save.release();
+      leave.release();
+    } finally {
+      await Promise.all([saving.end(), withdrawing.end(), watching.end()]);
+    }
   });
 });

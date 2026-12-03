@@ -92,6 +92,38 @@ export async function countMemberAddresses(memberId: string): Promise<number> {
   }
 }
 
+// データベースに直接つなぐ接続を、1つ開く。同時に起きる書き込みを、2つの接続で確かめるために使う(TST-005)。
+// 使い終わったら、end() で閉じる。
+export function openTestDatabase(): postgres.Sql {
+  return postgres(requireLocalUrl("TEST_DATABASE_URL"), {
+    max: 1,
+    onnotice: () => {},
+  });
+}
+
+// その接続(pid)が、ほかの書き込みのロックを待つまで待つ。待たないまま timeoutMs を過ぎたら、誤りにする。
+export async function waitUntilLockWaiting(
+  sql: postgres.Sql,
+  pid: number,
+  timeoutMs = 5_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const [row] = await sql<{ waiting: boolean }[]>`
+      select exists (
+        select 1 from pg_stat_activity where pid = ${pid} and wait_event_type = 'Lock'
+      ) as waiting
+    `;
+    if (row.waiting) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(
+    `接続 ${pid} は、${timeoutMs}ms のうちにロックを待たなかった`,
+  );
+}
+
 // ローカルの Supabase の記録を、すべて消す。
 // すべての記録を扱う処理(定期実行の処理の入口など)のテスト(*.serial.test.ts)が、テストごとに呼ぶ(TST-023)。
 // シークレットキーには、記録を消す権限がない表がある。テストのために権限を足さず、データベースに直接接続して消す。
