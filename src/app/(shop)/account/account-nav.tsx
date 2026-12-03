@@ -1,10 +1,10 @@
 import Link from "next/link";
 
-// 購入者の画面(注文の履歴 SCR-029、送り先の住所 SCR-030)のあいだを移るリンク(画面遷移図の「購入者の画面」)。
-// 退会(SCR-031)は、会員の退会の Issue で足す。
+// 購入者の画面(注文の履歴 SCR-029、送り先の住所 SCR-030、退会 SCR-031)のあいだを移るリンク(画面遷移図の「購入者の画面」)。
 const LINKS = [
   { href: "/account/orders", label: "注文の履歴" },
   { href: "/account/addresses", label: "送り先の住所" },
+  { href: "/account/withdraw", label: "退会" },
 ] as const;
 
 export function AccountNav({
