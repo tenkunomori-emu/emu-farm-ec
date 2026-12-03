@@ -1,3 +1,4 @@
+import { AuthApiError } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -20,6 +21,7 @@ import {
   deleteExpiredApplications,
   deleteExpiredPendingLogins,
   deleteFinishedLinks,
+  deleteWithdrawnAccounts,
 } from "./cleanup";
 import { createLinkToken } from "./link-token";
 import { confirmRegistration } from "./registration";
@@ -195,6 +197,96 @@ describe("deleteExpiredApplications", () => {
     });
     expect(await authUserExists(member.authUserId)).toBe(true);
     expect(await findKind(member.email)).toBe("member");
+  });
+});
+
+describe("deleteWithdrawnAccounts", () => {
+  // 退会の書き込みのあと、アカウントを消せなかった会員を作る(退会した日時だけを入れる)。
+  async function createWithdrawingMember() {
+    const member = await createMember(db);
+    const { error } = await db
+      .from("members")
+      .update({ withdrawn_at: new Date().toISOString() })
+      .eq("id", member.memberId);
+    if (error) {
+      throw error;
+    }
+    return member;
+  }
+
+  async function findAuthUserId(memberId: string): Promise<string | null> {
+    const { data, error } = await db
+      .from("members")
+      .select("auth_user_id")
+      .eq("id", memberId)
+      .single();
+    if (error) {
+      throw error;
+    }
+    return data.auth_user_id;
+  }
+
+  it("退会したのに残っているアカウントを消し、会員の行は残す。退会していない会員のアカウントは消さない(AUTH-034、AUTH-038)", async () => {
+    const withdrawing = await createWithdrawingMember();
+    const member = await createMember(db);
+    expect(await findKind(withdrawing.email)).toBe("withdrawing");
+
+    expect(await deleteWithdrawnAccounts(deps)).toEqual({
+      deleted: 1,
+      failed: 0,
+    });
+
+    expect(await authUserExists(withdrawing.authUserId)).toBe(false);
+    expect(await findAuthUserId(withdrawing.memberId)).toBeNull();
+    // アカウントが消えたあとは、同じメールアドレスで、新しく申し込める(FR-162)。
+    expect(await findKind(withdrawing.email)).toBe("new");
+    expect(await authUserExists(member.authUserId)).toBe(true);
+    // 消したアカウントは、次の回には選ばれない。
+    expect(await deleteWithdrawnAccounts(deps)).toEqual({
+      deleted: 0,
+      failed: 0,
+    });
+  });
+
+  it("1件が消せなくても、残りは消し、消せなかった数を返す", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const first = await createWithdrawingMember();
+    const second = await createWithdrawingMember();
+    const deleteUser = db.auth.admin.deleteUser.bind(db.auth.admin);
+    vi.spyOn(db.auth.admin, "deleteUser").mockImplementation(async (id) =>
+      id === first.authUserId
+        ? {
+            data: { user: null },
+            error: new AuthApiError("消せない", 500, "unexpected_failure"),
+          }
+        : deleteUser(id),
+    );
+
+    expect(await deleteWithdrawnAccounts(deps)).toEqual({
+      deleted: 1,
+      failed: 1,
+    });
+    expect(await authUserExists(first.authUserId)).toBe(true);
+    expect(await authUserExists(second.authUserId)).toBe(false);
+  });
+
+  it("1回に扱う件数は、上限までにし、残りは、次の回に消す(OPS-031、TST-030)", async () => {
+    for (let i = 0; i < 3; i += 1) {
+      await createWithdrawingMember();
+    }
+
+    expect(await deleteWithdrawnAccounts(deps, 2)).toEqual({
+      deleted: 2,
+      failed: 0,
+    });
+    expect(await deleteWithdrawnAccounts(deps, 2)).toEqual({
+      deleted: 1,
+      failed: 0,
+    });
+    expect(await deleteWithdrawnAccounts(deps, 2)).toEqual({
+      deleted: 0,
+      failed: 0,
+    });
   });
 });
 

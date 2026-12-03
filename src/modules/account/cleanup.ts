@@ -51,6 +51,40 @@ export async function deleteExpiredApplications(
   return result;
 }
 
+// 退会の書き込みのあと、消せなかった Supabase の認証のアカウントを消し直す(AUTH-034、AUTH-038)。
+// 消すと、会員の行の auth_user_id は外部キーで空になり、次の回からは選ばれない。
+// 消せない間も、退会した会員はログインできない(AUTH-030)。
+export async function deleteWithdrawnAccounts(
+  deps: CleanupDeps,
+  limit: number = CLEANUP_LIMIT,
+): Promise<CleanupResult> {
+  const { data: authUserIds, error } = await deps.db.rpc(
+    "account_list_withdrawn_accounts",
+    { p_limit: limit },
+  );
+  if (error) {
+    throw error;
+  }
+
+  const result: CleanupResult = { deleted: 0, failed: 0 };
+  for (const authUserId of authUserIds) {
+    const { error: deleteError } =
+      await deps.db.auth.admin.deleteUser(authUserId);
+    // すでに消えているとき(同じ回が2度動いた)は、消えたものとして数える。
+    if (deleteError && deleteError.status !== 404) {
+      // 1件が失敗しても、残りは続ける。
+      console.error(
+        `退会した会員のアカウント ${authUserId} を消せなかった`,
+        deleteError,
+      );
+      result.failed += 1;
+      continue;
+    }
+    result.deleted += 1;
+  }
+  return result;
+}
+
 // 役目を終えた登録の確認、パスワードの再設定、2段階認証の手段の登録のリンク(使われた、使えなくした、期限を過ぎた)を
 // 消す(AUTH-018)。
 // リンクを宛先にした知らせも、一緒に消える。消した数を返す。

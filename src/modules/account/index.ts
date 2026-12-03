@@ -18,6 +18,7 @@ import * as registration from "./registration";
 import { authUserIdOf } from "./login-cookie";
 import * as secondFactor from "./second-factor";
 import * as secondFactorMethods from "./second-factor-methods";
+import * as withdrawal from "./withdrawal";
 
 export type {
   MemberRecipient,
@@ -91,6 +92,7 @@ export type {
   RemovalResult,
   SecondFactorMethods,
 } from "./second-factor-methods";
+export type { WithdrawalResult } from "./withdrawal";
 export {
   ADMIN_HOME_PATH,
   ADMIN_LOGIN_PATH,
@@ -333,6 +335,19 @@ export function removeSecondFactor(
   );
 }
 
+// 会員の退会(SCR-031。FR-157、FR-161、NFR-008、AUTH-045)。パスワードを入れて「退会する」を押したときに呼ぶ。
+export function withdrawMember(
+  accessToken: string,
+  password: string,
+  clientIp: string | null,
+): Promise<withdrawal.WithdrawalResult> {
+  return withdrawal.withdrawMember(
+    createSecondFactorDeps(clientIp),
+    accessToken,
+    password,
+  );
+}
+
 // ログアウト(AUTH-031)。操作をした画面のログインの状態だけを終わらせる。
 export function logOut(
   accessToken: string,
@@ -456,6 +471,10 @@ export function deleteExpiredPendingLogins(): Promise<number> {
 
 export function deleteIdleLoginThrottles(): Promise<number> {
   return cleanup.deleteIdleLoginThrottles(createCleanupDeps());
+}
+
+export function deleteWithdrawnAccounts(): Promise<cleanup.CleanupResult> {
+  return cleanup.deleteWithdrawnAccounts(createCleanupDeps());
 }
 
 function createCleanupDeps(): cleanup.CleanupDeps {
