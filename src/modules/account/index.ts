@@ -10,6 +10,7 @@ import { createUserClient } from "@/lib/supabase/user";
 import * as cleanup from "./cleanup";
 import { assertLinkTokenSecret } from "./link-token";
 import * as login from "./login";
+import * as memberAddresses from "./member-addresses";
 import { loginCookieOptions, type LoginCookieOptions } from "./login-cookie";
 import * as recipients from "./notification-recipients";
 import * as passwordReset from "./password-reset";
@@ -49,6 +50,22 @@ export {
   RESET_MARKER_COOKIE,
   RESET_MARKER_MAX_AGE_SECONDS,
 } from "./login-throttle";
+export type {
+  MemberAddress,
+  MemberAddressError,
+  MemberAddressField,
+  MemberAddressInput,
+  MemberAddressResult,
+  MemberAddressValue,
+} from "./member-addresses";
+export {
+  ADDRESS_LINE_MAX_LENGTH,
+  BUILDING_MAX_LENGTH,
+  MEMBER_ADDRESS_LIMIT,
+  PREFECTURES,
+  RECIPIENT_NAME_MAX_LENGTH,
+  validateMemberAddress,
+} from "./member-addresses";
 export type {
   AccountKind,
   EnrollmentLink,
@@ -443,4 +460,58 @@ export function deleteIdleLoginThrottles(): Promise<number> {
 
 function createCleanupDeps(): cleanup.CleanupDeps {
   return { db: createAdminClient(), now: () => new Date() };
+}
+
+// 送り先の住所(SCR-030。FR-153、FR-154)。ログインした会員のトークンで読み書きする(SYS-018)。
+// 一覧は、ログインを終えた会員でないときは、null を返す。
+export function listMemberAddresses(
+  accessToken: string,
+): Promise<memberAddresses.MemberAddress[] | null> {
+  return memberAddresses.listMemberAddresses({ createUserClient }, accessToken);
+}
+
+export function addMemberAddress(
+  accessToken: string,
+  value: memberAddresses.MemberAddressValue,
+): Promise<memberAddresses.MemberAddressResult> {
+  return memberAddresses.addMemberAddress(
+    { createUserClient },
+    accessToken,
+    value,
+  );
+}
+
+export function updateMemberAddress(
+  accessToken: string,
+  addressId: string,
+  value: memberAddresses.MemberAddressValue,
+): Promise<memberAddresses.MemberAddressResult> {
+  return memberAddresses.updateMemberAddress(
+    { createUserClient },
+    accessToken,
+    addressId,
+    value,
+  );
+}
+
+export function setDefaultMemberAddress(
+  accessToken: string,
+  addressId: string,
+): Promise<memberAddresses.MemberAddressResult> {
+  return memberAddresses.setDefaultMemberAddress(
+    { createUserClient },
+    accessToken,
+    addressId,
+  );
+}
+
+export function deleteMemberAddress(
+  accessToken: string,
+  addressId: string,
+): Promise<memberAddresses.MemberAddressResult> {
+  return memberAddresses.deleteMemberAddress(
+    { createUserClient },
+    accessToken,
+    addressId,
+  );
 }
