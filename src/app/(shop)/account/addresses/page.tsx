@@ -42,7 +42,7 @@ async function Addresses({
   const addresses = (await listMemberAddresses(accessToken)) ?? [];
   const { result } = await searchParams;
   const message =
-    typeof result === "string" && result in ADDRESS_RESULTS
+    typeof result === "string" && Object.hasOwn(ADDRESS_RESULTS, result)
       ? ADDRESS_RESULTS[result as keyof typeof ADDRESS_RESULTS]
       : null;
 
