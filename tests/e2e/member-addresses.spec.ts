@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { createMember, uniqueEmail } from "../support/account-fixtures";
 import { createTestSupabase } from "../support/supabase";
@@ -41,6 +41,18 @@ async function fillAddress(
     .fill(values.phone);
 }
 
+// いつもの送り先かを確かめる。いつもの送り先の行には印(「いつもの送り先」)があり、「いつもの送り先にする」の
+// ボタンはない。ボタンの名前にも「いつもの送り先」が入るため、文字だけでは見分けない。
+async function expectDefault(item: Locator, isDefault: boolean) {
+  const button = item.getByRole("button", { name: "いつもの送り先にする" });
+  if (isDefault) {
+    await expect(button).toHaveCount(0);
+    await expect(item).toContainText("いつもの送り先");
+  } else {
+    await expect(button).toBeVisible();
+  }
+}
+
 test("2つ保存し、1つを更新し、いつもの送り先を替え、1つを消す(FR-153、FR-154)", async ({
   page,
 }) => {
@@ -71,9 +83,7 @@ test("2つ保存し、1つを更新し、いつもの送り先を替え、1つ�
   });
   await page.getByRole("button", { name: "保存する" }).click();
   await expect(page.getByText("送り先を保存しました。")).toBeVisible();
-  await expect(page.getByRole("listitem", { name: /自宅/ })).toContainText(
-    "いつもの送り先",
-  );
+  await expectDefault(page.getByRole("listitem", { name: /自宅/ }), true);
   await expect(page.getByRole("listitem", { name: /自宅/ })).toContainText(
     "〒100-0001",
   );
@@ -92,6 +102,7 @@ test("2つ保存し、1つを更新し、いつもの送り先を替え、1つ�
   });
   await page.getByRole("button", { name: "保存する" }).click();
   await expect(page.getByText("送り先を保存しました。")).toBeVisible();
+  await expectDefault(page.getByRole("listitem", { name: /実家/ }), false);
 
   // 更新する。
   await page
@@ -111,12 +122,8 @@ test("2つ保存し、1つを更新し、いつもの送り先を替え、1つ�
     .click();
   await expect(page.getByText("いつもの送り先にしました。")).toBeVisible();
   await expect(page.getByRole("listitem").first()).toContainText("実家(母)");
-  await expect(page.getByRole("listitem").first()).toContainText(
-    "いつもの送り先",
-  );
-  await expect(page.getByRole("listitem", { name: /自宅/ })).not.toContainText(
-    "いつもの送り先",
-  );
+  await expectDefault(page.getByRole("listitem").first(), true);
+  await expectDefault(page.getByRole("listitem", { name: /自宅/ }), false);
 
   // 消す。
   await page
