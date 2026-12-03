@@ -75,6 +75,55 @@ export async function countAuthSessions(authUserId: string): Promise<number> {
   }
 }
 
+// 会員の、保存した送り先の住所の数を数える。送り先の住所の表は、その会員だけが読める決まりで、シークレットキーには
+// 権限がない(「読み書きできる範囲」の「会員のもの」)。テストのために権限を足さず、データベースに直接接続して読む。
+export async function countMemberAddresses(memberId: string): Promise<number> {
+  const sql = postgres(requireLocalUrl("TEST_DATABASE_URL"), {
+    max: 1,
+    onnotice: () => {},
+  });
+  try {
+    const [row] = await sql<{ count: number }[]>`
+      select count(*)::integer as count from public.member_addresses where member_id = ${memberId}
+    `;
+    return row.count;
+  } finally {
+    await sql.end();
+  }
+}
+
+// データベースに直接つなぐ接続を、1つ開く。同時に起きる書き込みを、2つの接続で確かめるために使う(TST-005)。
+// 使い終わったら、end() で閉じる。
+export function openTestDatabase(): postgres.Sql {
+  return postgres(requireLocalUrl("TEST_DATABASE_URL"), {
+    max: 1,
+    onnotice: () => {},
+  });
+}
+
+// その接続(pid)が、ほかの書き込みのロックを待つまで待つ。待たないまま timeoutMs を過ぎたら、誤りにする。
+export async function waitUntilLockWaiting(
+  sql: postgres.Sql,
+  pid: number,
+  timeoutMs = 5_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const [row] = await sql<{ waiting: boolean }[]>`
+      select exists (
+        select 1 from pg_stat_activity where pid = ${pid} and wait_event_type = 'Lock'
+      ) as waiting
+    `;
+    if (row.waiting) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(
+    `接続 ${pid} は、${timeoutMs}ms のうちにロックを待たなかった`,
+  );
+}
+
 // ローカルの Supabase の記録を、すべて消す。
 // すべての記録を扱う処理(定期実行の処理の入口など)のテスト(*.serial.test.ts)が、テストごとに呼ぶ(TST-023)。
 // シークレットキーには、記録を消す権限がない表がある。テストのために権限を足さず、データベースに直接接続して消す。

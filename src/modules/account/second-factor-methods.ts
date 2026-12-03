@@ -1,7 +1,11 @@
 import type { LoginTokens } from "./login";
-import { currentLoginStatus } from "./login";
 import { sessionIdOf } from "./login-cookie";
-import { loginThrottleKey, toByteaHex } from "./login-throttle";
+import {
+  findSignedInAccount,
+  isPasswordAllowed,
+  reconfirmPassword,
+  type SignedInAccount,
+} from "./password-reconfirm";
 import {
   authWithSession,
   CODE_PATTERN,
@@ -100,20 +104,12 @@ export type SecondFactorMethods = {
   additionAllowed: boolean;
 };
 
-type SignedInAccount = {
-  sessionId: string;
-  authUserId: string;
-  email: string;
-  emailKey: string;
-  accountKind: "member" | "admin";
-};
-
 // 手段の画面の表示を返す。ログインを終えていない人と、確認済みの手段がない人(2段階認証が要らない会員)は、null を返す。
 export async function getSecondFactorMethods(
   deps: SecondFactorDeps,
   accessToken: string,
 ): Promise<SecondFactorMethods | null> {
-  const account = await findSignedIn(deps, accessToken);
+  const account = await findSignedInAccount(deps, accessToken);
   if (!account) {
     return null;
   }
@@ -135,7 +131,7 @@ export async function reauthenticateForAddition(
   password: string,
   code: string,
 ): Promise<ReauthenticationResult> {
-  const account = await findSignedIn(deps, tokens.accessToken);
+  const account = await findSignedInAccount(deps, tokens.accessToken);
   if (!account) {
     return { status: "not_signed_in" };
   }
@@ -164,7 +160,7 @@ export async function startAddition(
   deps: SecondFactorDeps,
   tokens: LoginTokens,
 ): Promise<AdditionStartResult> {
-  const account = await findSignedIn(deps, tokens.accessToken);
+  const account = await findSignedInAccount(deps, tokens.accessToken);
   if (!account) {
     return { status: "not_signed_in" };
   }
@@ -226,7 +222,7 @@ export async function finishAddition(
   factorId: string,
   code: string,
 ): Promise<AdditionFinishResult> {
-  const account = await findSignedIn(deps, tokens.accessToken);
+  const account = await findSignedInAccount(deps, tokens.accessToken);
   if (!account) {
     return { status: "not_signed_in" };
   }
@@ -290,7 +286,7 @@ export async function removeFactor(
   password: string,
   code: string,
 ): Promise<RemovalResult> {
-  const account = await findSignedIn(deps, tokens.accessToken);
+  const account = await findSignedInAccount(deps, tokens.accessToken);
   if (!account) {
     return { status: "not_signed_in" };
   }
@@ -361,21 +357,17 @@ async function reauthenticate(
     .filter((f) => f.id !== excludeFactorId)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  const { data: passwordAllowed, error: allowedError } = await deps.db.rpc(
-    "account_login_allowed",
-    { p_email_key: account.emailKey },
-  );
-  if (allowedError) {
-    throw allowedError;
-  }
-  if (!passwordAllowed || !(await isAllowed(deps, account.emailKey))) {
+  if (
+    !(await isPasswordAllowed(deps, account.emailKey)) ||
+    !(await isAllowed(deps, account.emailKey))
+  ) {
     return { status: "locked" };
   }
   if (!CODE_PATTERN.test(code)) {
     return { status: "failed" };
   }
 
-  const passwordCheck = await checkPassword(deps, account, password);
+  const passwordCheck = await reconfirmPassword(deps, account, password);
   if (passwordCheck !== "ok") {
     return { status: passwordCheck };
   }
@@ -392,98 +384,6 @@ async function reauthenticate(
   }
   const failure = await recordFailure(deps, account.emailKey);
   return { status: failure.status === "locked" ? "locked" : "failed" };
-}
-
-// パスワードを確かめる。ok のときは、パスワードの間違いの数を0に戻す(AUTH-026)。
-async function checkPassword(
-  deps: SecondFactorDeps,
-  account: SignedInAccount,
-  password: string,
-): Promise<"ok" | "failed" | "rate_limited"> {
-  const auth = deps.createAuthClient();
-  const { data, error } = await auth.auth.signInWithPassword({
-    email: account.email,
-    password,
-  });
-  if (error) {
-    if (error.status === 429) {
-      return "rate_limited";
-    }
-    // 400: パスワードが違う(invalid_credentials)。
-    if (error.status === 400) {
-      const { error: failureError } = await deps.db.rpc(
-        "account_record_login_failure",
-        { p_email_key: account.emailKey },
-      );
-      if (failureError) {
-        throw failureError;
-      }
-      return "failed";
-    }
-    throw error;
-  }
-
-  // 確かめるためにできたログインの状態は、記録せず(AUTH-029)、その場で終わらせる。
-  // 終わらせられなくても、記録にないログインの状態は受け付けない(AUTH-030)。
-  const { error: signOutError } = await auth.auth.admin.signOut(
-    data.session.access_token,
-    "local",
-  );
-  if (signOutError) {
-    console.error(
-      "確かめ直しのログインの状態を終わらせられなかった",
-      signOutError,
-    );
-  }
-  if (data.user.id !== account.authUserId) {
-    throw new Error("確かめ直しで、別のアカウントにログインしました");
-  }
-
-  // 2段階認証が要る人の、再設定のあとの印は残る(account_record_login_success。AUTH-027)。
-  const { error: successError } = await deps.db.rpc(
-    "account_record_login_success",
-    { p_email_key: account.emailKey, p_auth_user_id: account.authUserId },
-  );
-  if (successError) {
-    console.error("ログインの制限の記録を戻せなかった", successError);
-  }
-  return "ok";
-}
-
-// この画面が、2段階認証を終えたログインの状態なら、その人を返す。
-async function findSignedIn(
-  deps: SecondFactorDeps,
-  accessToken: string,
-): Promise<SignedInAccount | null> {
-  const loginStatus = await currentLoginStatus(deps, accessToken);
-  if (loginStatus?.status !== "signed_in") {
-    return null;
-  }
-  const sessionId = sessionIdOf(accessToken);
-  if (!sessionId) {
-    return null;
-  }
-  // アクセストークンの署名は、上の確かめで、データベースの口が確かめている。
-  const { data, error } = await deps.db.auth.getUser(accessToken);
-  if (error) {
-    if (error.status === 401 || error.status === 403) {
-      return null;
-    }
-    throw error;
-  }
-  const email = data.user.email;
-  if (!email) {
-    return null;
-  }
-  return {
-    sessionId,
-    authUserId: data.user.id,
-    email,
-    emailKey: toByteaHex(
-      loginThrottleKey(deps.linkTokenSecret, email.toLowerCase()),
-    ),
-    accountKind: loginStatus.accountKind,
-  };
 }
 
 // 本人の確認済みの手段を、登録の古い順に返す。管理用の操作で読む(AUTH-041。扱うのは、その人のログインの状態が指すアカウント)。

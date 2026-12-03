@@ -211,6 +211,9 @@ isOneToOne: false
 "account_list_expired_applications":
 { Args: { "p_limit": number }; Returns: string[]
                            },
+"account_list_withdrawn_accounts":
+{ Args: { "p_limit": number }; Returns: string[]
+                           },
 "account_lock_active_account":
 { Args: { "p_auth_user_id": string }; Returns: string
                            },
@@ -280,6 +283,12 @@ isOneToOne: false
                            },
 "account_verified_factor_count":
 { Args: { "p_auth_user_id": string }; Returns: number
+                           },
+"account_withdraw_member":
+{ Args: { "p_auth_user_id": string,"p_email_key": string,"p_session_id": string }; Returns: string
+                           },
+"account_withdrawal_allowed":
+{ Args: { "p_member_id": string }; Returns: boolean
                            },
 "admin_create_first_owner":
 { Args: { "p_auth_user_id": string }; Returns: string

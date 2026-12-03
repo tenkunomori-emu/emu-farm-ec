@@ -4,6 +4,7 @@ import {
   deleteExpiredPendingLogins,
   deleteFinishedLinks,
   deleteIdleLoginThrottles,
+  deleteWithdrawnAccounts,
 } from "@/modules/account";
 
 // 1時間ごとの定期実行の処理の入口(基本設計書の OPS-030)。だれのリクエストかを確かめ、モジュールを呼ぶだけにする(SYS-050)。
@@ -33,6 +34,20 @@ export async function GET(request: Request): Promise<Response> {
   } catch (error) {
     console.error(
       "1時間ごとの処理に失敗した: 確認されなかった申し込みの削除",
+      error,
+    );
+    ok = false;
+  }
+
+  // 退会の書き込みのあと、消せなかったアカウントを消し直す(OPS-039、AUTH-038)。
+  try {
+    const result = await deleteWithdrawnAccounts();
+    if (result.failed > 0) {
+      ok = false;
+    }
+  } catch (error) {
+    console.error(
+      "1時間ごとの処理に失敗した: 退会した会員のアカウントの削除",
       error,
     );
     ok = false;
