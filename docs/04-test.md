@@ -8,10 +8,10 @@
 
 | 要件 | 基本設計 | 単体テスト | 結合テスト | E2E テスト |
 |---|---|---|---|---|
-| FR-001 | SYS-034、ENT-006、IF-090、SCR-047 |  |  |  |
+| FR-001 | SYS-034、ENT-006、IF-090、SCR-047 | `src/modules/producer/invitations.test.ts`「招待を送ると、招待されたメールアドレスに、招待を受ける画面のリンクを入れたメールが届く(FR-001、IF-090)」<br>`supabase/tests/database/producer_invitations.test.sql`「ログインを終えた管理者は、招待を送れる(FR-001)」 |  | `tests/e2e/producer-invitation.spec.ts`「生産者の一覧から招待を送り、送り直し、取り消す(FR-001、FR-004、FR-219、FR-230、FR-231)」 |
 | FR-002 | SYS-034、TRN-034、ENT-005、SCR-032 |  |  |  |
 | FR-003 | SYS-034、TRN-034、AUTH-014、AUTH-019、SCR-032 |  |  |  |
-| FR-004 | SYS-034 |  |  |  |
+| FR-004 | SYS-034 | `src/modules/producer/invitations.test.ts`「管理者のアカウントのメールアドレスには、招待を作らず、知らせも記録しない(FR-004)」<br>`supabase/tests/database/producer_invitations.test.sql`「管理者のアカウントのメールアドレスには、招待を送らない(FR-004)」<br>`supabase/tests/database/producer_invitations.test.sql`「管理者のメールアドレスのときは、招待もリンクも知らせも作らない(FR-004)」 |  | `tests/e2e/producer-invitation.spec.ts`「生産者の一覧から招待を送り、送り直し、取り消す(FR-001、FR-004、FR-219、FR-230、FR-231)」 |
 | FR-005 | SYS-034、TRN-034、ENT-005、IF-009 |  |  |  |
 | FR-006 | SYS-006、SYS-020、SYS-036、TRN-002、IF-001、IF-021、ADR-0004 |  |  |  |
 | FR-007 | SYS-034、TRN-034、IF-009、ADR-0009 |  |  |  |
@@ -217,7 +217,7 @@
 | FR-216 | SYS-035、TRN-047 |  |  |  |
 | FR-217 | SYS-033、SYS-034、TRN-034、ENT-003、AUTH-017、AUTH-018、SCR-032 |  |  |  |
 | FR-218 | SYS-033、SYS-034、TRN-034、AUTH-016、SCR-032 |  |  |  |
-| FR-219 | SYS-033、SYS-034、AUTH-014、AUTH-018 |  |  |  |
+| FR-219 | SYS-033、SYS-034、AUTH-014、AUTH-018 | `src/modules/producer/invitations.test.ts`「送り直すと、前のメールは送らず(IF-106)、新しいリンクのメールだけを送る(FR-219、FR-249)」<br>`src/modules/producer/invitations.test.ts`「あとの書き込みは先の確定を待ち、招待は1つ、使えるリンクも1つになる」<br>`supabase/tests/database/producer_invitations.test.sql`「送り直すと、前のリンクは使えなくなる(FR-219、FR-249)」 |  | `tests/e2e/producer-invitation.spec.ts`「生産者の一覧から招待を送り、送り直し、取り消す(FR-001、FR-004、FR-219、FR-230、FR-231)」 |
 | FR-220 | SYS-033、AUTH-016、SCR-023 | `src/modules/account/registration.test.ts`「期限を過ぎたリンクでは、会員にしない(FR-220)」 |  |  |
 | FR-221 | SYS-035、TRN-048、SCR-049 |  |  |  |
 | FR-222 | SYS-039、TRN-053、TRN-057、SCR-020、SCR-034 |  |  |  |
@@ -228,8 +228,8 @@
 | FR-227 | SYS-033、SCR-004、SCR-028 |  |  | `tests/e2e/second-factor.spec.ts`「手段のない管理者は、リンクを開いて認証アプリを登録すると、2つ目の登録を勧められ、管理者の画面に入れ、次からはコードでログインできる(FR-147、FR-227、FR-236、FR-247)」<br>`tests/e2e/second-factor.spec.ts`「2つ目の手段を足すと、どちらの手段でもログインでき、1つを消すと、ほかの端末はログインを求められる(FR-226、FR-227、FR-244、FR-250、FR-251)」 |
 | FR-228 | SYS-033、SYS-040、AUTH-003、AUTH-024、IF-089 | `src/app/second-factor/actions.test.ts`「コードの空白を除いて渡し、合ったら、新しいトークンを置き、印の Cookie を両方の入口のパスで消し、知らせを送って、管理者の画面へ移る(AUTH-027、FR-228)」<br>`src/app/second-factor/methods/actions.test.ts`「追加を終えたら、新しいトークンを置き、登録の知らせを送って、手段の画面を開き直す(FR-226、FR-228)」<br>`src/app/second-factor/methods/actions.test.ts`「消したら、新しいトークンを置き、削除の知らせを送って、手段の画面を開き直す(FR-228、FR-244、FR-250)」 | `tests/integration/second-factor.test.ts`「手段のない管理者は、リンクを開いた画面で手段を登録してログインを終え、次はコードでログインできる(FR-147、FR-236、FR-247〜FR-249、FR-228)」<br>`tests/integration/second-factor-methods.test.ts`「パスワードと今の手段のコードで確かめ直してから10分の間だけ、2つ目の手段を足せる。足すと登録の知らせを記録する(FR-226、FR-228、FR-251)」<br>`tests/integration/second-factor-methods.test.ts`「パスワードと残す手段のコードで1つを消すと、ほかの画面のログインの状態が終わり、削除の知らせを記録する。最後の1つは消せない(FR-228、FR-244、FR-250、FR-251)」 |  |
 | FR-229 | SYS-033、SYS-034、SYS-041、AUTH-018、AUTH-044、IF-090、IF-091、SCR-032、SCR-045 |  |  |  |
-| FR-230 | SYS-034、SYS-041、ENT-006、ENT-026 |  |  |  |
-| FR-231 | SYS-034、ENT-006、SCR-047 |  |  |  |
+| FR-230 | SYS-034、SYS-041、ENT-006、ENT-026 | `supabase/tests/database/producer_invitations.test.sql`「ログインを終えた管理者は、まだ受けられていない招待を、最後に送った順に読める(FR-230)」<br>`supabase/tests/database/producer_invitations.test.sql`「一覧には、受けられた招待と取り消された招待を出さない」 |  | `tests/e2e/producer-invitation.spec.ts`「生産者の一覧から招待を送り、送り直し、取り消す(FR-001、FR-004、FR-219、FR-230、FR-231)」 |
+| FR-231 | SYS-034、ENT-006、SCR-047 | `src/modules/producer/invitations.test.ts`「取り消すと、まだ送っていないメールは送らず(IF-106)、もう一度は取り消せない(FR-231)」<br>`supabase/tests/database/producer_invitations.test.sql`「管理者は、まだ受けられていない招待を取り消せる(FR-231)」<br>`supabase/tests/database/producer_invitations.test.sql`「受けられた招待は、取り消せない(FR-231)」 |  | `tests/e2e/producer-invitation.spec.ts`「生産者の一覧から招待を送り、送り直し、取り消す(FR-001、FR-004、FR-219、FR-230、FR-231)」 |
 | FR-232 | SYS-041、ENT-026、SCR-057 |  |  |  |
 | FR-233 | SYS-034、SYS-041、TRN-034、AUTH-014、AUTH-018、SCR-032、SCR-045 |  |  |  |
 | FR-234 | SYS-033、AUTH-024、SCR-048 |  |  |  |
