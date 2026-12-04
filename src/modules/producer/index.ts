@@ -104,6 +104,23 @@ function createConsentDeps(): consent.ConsentDeps {
   };
 }
 
+// 会員が、役割が外れていない生産者かを返す。退会の画面(SCR-031)で、退会できないことを先に示すために使う(TRN-041)。
+// 退会できるかを最後に決めるのは、退会の書き込みのデータベースの関数である。
+export async function isActiveProducerMember(
+  memberId: string,
+): Promise<boolean> {
+  const { data, error } = await createAdminClient()
+    .from("producers")
+    .select("id")
+    .eq("member_id", memberId)
+    .is("removed_at", null)
+    .maybeSingle();
+  if (error) {
+    throw error;
+  }
+  return data !== null;
+}
+
 // 招待を受ける画面(SCR-032)を開いたときに、リンクの状態を返す。何も変えない(AUTH-017)。
 export function checkProducerInvitationLink(
   token: string,
