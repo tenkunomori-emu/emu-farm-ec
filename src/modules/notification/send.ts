@@ -6,6 +6,7 @@ import {
   type Mail,
   memberRegistrationRefusedMail,
   passwordResetMail,
+  producerInvitationMail,
   registrationConfirmationMail,
   secondFactorEnrollmentMail,
   secondFactorRegisteredMail,
@@ -35,6 +36,9 @@ export type RecipientReader = {
   getSecondFactorEnrollmentRecipient(
     linkId: string,
   ): Promise<{ to: string; enrollUrl: string } | null>;
+  getProducerInvitationRecipient(
+    linkId: string,
+  ): Promise<{ to: string; inviteUrl: string } | null>;
 };
 
 export type NotificationDeps = {
@@ -230,6 +234,14 @@ async function compose(
       return notification.kind === "second_factor_registered"
         ? secondFactorRegisteredMail(recipient.to)
         : secondFactorRemovedMail(recipient.to);
+    }
+    case "producer_invitation": {
+      const recipient = await deps.recipients.getProducerInvitationRecipient(
+        requireRecipient(notification.recipient_link_id, notification),
+      );
+      return (
+        recipient && producerInvitationMail(recipient.to, recipient.inviteUrl)
+      );
     }
   }
 }

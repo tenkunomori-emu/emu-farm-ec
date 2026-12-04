@@ -9,6 +9,7 @@ import {
   getSecondFactorEnrollmentRecipient,
 } from "@/modules/account";
 import { getAdminRecipient } from "@/modules/admin";
+import { getProducerInvitationRecipient } from "@/modules/producer";
 
 import * as deliveryEvents from "./delivery-events";
 import { createResendMailSender } from "./mail-sender";
@@ -32,6 +33,7 @@ function createDeps(): send.NotificationDeps {
       getPasswordResetRecipient,
       getAdminRecipient,
       getSecondFactorEnrollmentRecipient,
+      getProducerInvitationRecipient,
     },
     recipientPolicy: {
       appEnv: process.env.APP_ENV,

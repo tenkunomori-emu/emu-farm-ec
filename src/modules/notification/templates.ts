@@ -134,3 +134,23 @@ export function alreadyRegisteredMail(to: string, loginUrl: string): Mail {
     ].join("\n"),
   };
 }
+
+// 生産者の招待(IF-090)。管理者が招待を送ったとき(FR-001)と、送り直したとき(FR-219)に送る。
+// リンクの期限が過ぎても、開いたページから、新しいリンクを送らせられる(FR-229、FR-230)。
+export function producerInvitationMail(to: string, inviteUrl: string): Mail {
+  return {
+    to,
+    subject: `【${siteName}】生産者としての登録のご案内`,
+    text: [
+      `${siteName}の管理者から、生産者としての登録のご案内が届きました。`,
+      "",
+      "次のリンクを開き、表示されたページで、生産者向けの利用規約に同意すると、生産者として登録されます。",
+      "リンクの期限は、このメールを送ってから1時間です。リンクは一度だけ使えます。",
+      "",
+      inviteUrl,
+      "",
+      "期限を過ぎたときは、リンクを開いたページから、新しいリンクを送れます。",
+      "このメールに心当たりがない場合は、何もせずに削除してください。同意しなければ、登録されません。",
+    ].join("\n"),
+  };
+}
