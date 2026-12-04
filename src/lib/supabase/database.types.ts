@@ -21,17 +21,23 @@ export type Database = {
                   ]
                 },"expiring_links": {
                   Row: {
-                    "auth_user_id": string | null,"created_at": string,"expires_at": string,"id": string,"purpose": string,"revoked_at": string | null,"token_hash": string,"used_at": string | null
+                    "auth_user_id": string | null,"created_at": string,"expires_at": string,"id": string,"producer_invitation_id": string | null,"purpose": string,"revoked_at": string | null,"token_hash": string,"used_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "auth_user_id"?: string | null,"created_at"?: string,"expires_at": string,"id": string,"purpose": string,"revoked_at"?: string | null,"token_hash": string,"used_at"?: string | null
+                    "auth_user_id"?: string | null,"created_at"?: string,"expires_at": string,"id": string,"producer_invitation_id"?: string | null,"purpose": string,"revoked_at"?: string | null,"token_hash": string,"used_at"?: string | null
                   }
                   Update: {
-                    "auth_user_id"?: string | null,"created_at"?: string,"expires_at"?: string,"id"?: string,"purpose"?: string,"revoked_at"?: string | null,"token_hash"?: string,"used_at"?: string | null
+                    "auth_user_id"?: string | null,"created_at"?: string,"expires_at"?: string,"id"?: string,"producer_invitation_id"?: string | null,"purpose"?: string,"revoked_at"?: string | null,"token_hash"?: string,"used_at"?: string | null
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "expiring_links_producer_invitation_id_fkey"
+      columns: ["producer_invitation_id"]
+isOneToOne: false
+      referencedRelation: "producer_invitations"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"login_sessions": {
                   Row: {
@@ -94,6 +100,26 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"producer_invitations": {
+                  Row: {
+                    "accepted_at": string | null,"cancelled_at": string | null,"created_at": string,"email": string | null,"id": string,"invited_by_admin_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string | null,"cancelled_at"?: string | null,"created_at"?: string,"email"?: string | null,"id"?: string,"invited_by_admin_id": string
+                  }
+                  Update: {
+                    "accepted_at"?: string | null,"cancelled_at"?: string | null,"created_at"?: string,"email"?: string | null,"id"?: string,"invited_by_admin_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "producer_invitations_invited_by_admin_id_fkey"
+      columns: ["invited_by_admin_id"]
+isOneToOne: false
+      referencedRelation: "admins"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"sent_notifications": {
                   Row: {
@@ -363,6 +389,29 @@ isOneToOne: false
                            },
 "notification_record_member_registration_refused":
 { Args: { "p_admin_id": string,"p_notification_id": string }; Returns: undefined
+                           },
+"producer_cancel_invitation":
+{ Args: { "p_auth_user_id": string,"p_invitation_id": string,"p_session_id": string }; Returns: string
+                           },
+"producer_is_admin_email":
+{ Args: { "p_email": string }; Returns: boolean
+                           },
+"producer_issue_invitation_link":
+{ Args: { "p_expires_at": string,"p_invitation_id": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: undefined
+                           },
+"producer_list_open_invitations":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "email": string,"invitation_id": string,"invited_at": string,"last_sent_at": string
+            }[]
+                           },
+"producer_lock_signed_in_admin":
+{ Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
+                           },
+"producer_resend_invitation":
+{ Args: { "p_auth_user_id": string,"p_expires_at": string,"p_invitation_id": string,"p_link_id": string,"p_notification_id": string,"p_session_id": string,"p_token_hash": string }; Returns: string
+                           },
+"producer_send_invitation":
+{ Args: { "p_auth_user_id": string,"p_email": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_session_id": string,"p_token_hash": string }; Returns: string
                            }
           }
           Enums: {

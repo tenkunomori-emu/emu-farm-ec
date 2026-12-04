@@ -8,6 +8,8 @@ import {
   getSecondFactorEnrollmentRecipient,
 } from "@/modules/account/notification-recipients";
 import { getAdminRecipient } from "@/modules/admin/recipients";
+import { expiringLinkUrl } from "@/modules/account/expiring-link";
+import { getProducerInvitationRecipient } from "@/modules/producer/notification-recipients";
 import type { MailSender } from "@/modules/notification/mail-sender";
 import type { NotificationDeps } from "@/modules/notification/send";
 import { createNotificationStore } from "@/modules/notification/store";
@@ -70,6 +72,20 @@ export function createTestNotificationDeps(
       getAdminRecipient: (adminId) => getAdminRecipient({ db }, adminId),
       getSecondFactorEnrollmentRecipient: (linkId) =>
         getSecondFactorEnrollmentRecipient(readDeps, linkId),
+      getProducerInvitationRecipient: (linkId) =>
+        getProducerInvitationRecipient(
+          {
+            db,
+            expiringLinkUrl: (path, id) =>
+              expiringLinkUrl(
+                { linkTokenSecret: testLinkTokenSecret, siteUrl: testSiteUrl },
+                path,
+                id,
+              ),
+            now,
+          },
+          linkId,
+        ),
     },
     recipientPolicy: {
       appEnv: "development",

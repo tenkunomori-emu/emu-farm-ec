@@ -324,6 +324,7 @@ describe("sendNotification", () => {
       getPasswordResetRecipient: async () => null,
       getAdminRecipient: async () => null,
       getSecondFactorEnrollmentRecipient: async () => null,
+      getProducerInvitationRecipient: async () => null,
     };
 
     expect(await sendNotification(deps, application.notificationId)).toBe(

@@ -8,12 +8,14 @@ import { createAuthClient } from "@/lib/supabase/auth";
 import { createUserClient } from "@/lib/supabase/user";
 
 import * as cleanup from "./cleanup";
+import * as expiringLink from "./expiring-link";
 import { assertLinkTokenSecret } from "./link-token";
 import * as login from "./login";
 import * as memberAddresses from "./member-addresses";
 import { loginCookieOptions, type LoginCookieOptions } from "./login-cookie";
 import * as recipients from "./notification-recipients";
 import * as passwordReset from "./password-reset";
+import * as reconfirm from "./password-reconfirm";
 import * as registration from "./registration";
 import { authUserIdOf } from "./login-cookie";
 import * as secondFactor from "./second-factor";
@@ -93,6 +95,8 @@ export type {
   SecondFactorMethods,
 } from "./second-factor-methods";
 export type { WithdrawalResult } from "./withdrawal";
+export type { IssuedLink } from "./expiring-link";
+export type { SignedInAccount } from "./password-reconfirm";
 export {
   ADMIN_HOME_PATH,
   ADMIN_LOGIN_PATH,
@@ -356,6 +360,38 @@ export function logOut(
   return login.logOut(
     { createAuthClient: () => createAuthClient(clientIp), createUserClient },
     accessToken,
+  );
+}
+
+// この画面が、ログインを終えた(2段階認証が要る人は、2段階目も終えた)ログインの状態なら、その人を返す。
+// ほかのモジュールが、データベースの関数に、この画面のログインの状態を渡して確かめさせるときに使う(SYS-018)。
+export function getSignedInAccount(
+  accessToken: string,
+): Promise<reconfirm.SignedInAccount | null> {
+  return reconfirm.findSignedInAccount(
+    createSecondFactorDeps(null),
+    accessToken,
+  );
+}
+
+// ほかのモジュールが送る期限のあるリンクを出す(SYS-049)。リンクの記録は、使うモジュールの関数が作る。
+export function issueExpiringLink(): expiringLink.IssuedLink {
+  return expiringLink.issueExpiringLink({
+    linkTokenSecret: requireLinkTokenSecret(),
+    now: () => new Date(),
+    newId: randomUUID,
+  });
+}
+
+// 期限のあるリンクの URL。ほかのモジュールが、知らせのメールに入れるときに使う(SYS-049)。
+export function expiringLinkUrl(path: string, linkId: string): string {
+  return expiringLink.expiringLinkUrl(
+    {
+      linkTokenSecret: requireLinkTokenSecret(),
+      siteUrl: requireEnv("SITE_URL"),
+    },
+    path,
+    linkId,
   );
 }
 

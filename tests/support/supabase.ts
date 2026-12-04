@@ -171,9 +171,14 @@ export async function backdateAuthUser(
 // ログインの状態(ENT-030)を、Supabase の認証のログインの状態と一緒に作る。ログインの途中の期限(AUTH-023)を、
 // 時間がたつのを待たずに確かめるためである(TST-025)。Supabase の認証のログインの回数の制限(supabase/config.toml の
 // token_refresh)を使わないよう、ログインはせず、データベースに直接接続して作る。作ったログインの状態の ID を返す。
+// 2段階目を終えたログインの状態は、secondFactorVerifiedAt と、Supabase の認証のログインの状態の aal(aal2)を渡して作る。
 export async function insertLoginSession(
   authUserId: string,
-  options: { createdAt: Date; secondFactorVerifiedAt?: Date | null },
+  options: {
+    createdAt: Date;
+    secondFactorVerifiedAt?: Date | null;
+    aal?: "aal1" | "aal2";
+  },
 ): Promise<string> {
   const sessionId = randomUUID();
   const sql = postgres(requireLocalUrl("TEST_DATABASE_URL"), {
@@ -182,7 +187,7 @@ export async function insertLoginSession(
   });
   try {
     await sql.begin(async (tx) => {
-      await tx`insert into auth.sessions (id, user_id) values (${sessionId}, ${authUserId})`;
+      await tx`insert into auth.sessions (id, user_id, aal) values (${sessionId}, ${authUserId}, ${options.aal ?? null})`;
       await tx`
         insert into public.login_sessions (session_id, auth_user_id, second_factor_verified_at, created_at)
         values (${sessionId}, ${authUserId}, ${options.secondFactorVerifiedAt ?? null}, ${options.createdAt})
