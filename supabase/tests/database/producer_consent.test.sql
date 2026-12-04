@@ -1,7 +1,7 @@
 -- 招待への同意と、生産者の役割(Issue #269)の表と関数を確かめる。
 -- ログインしている人の求めは、立場を authenticated にし、アクセストークンの中身(request.jwt.claims)を置いて確かめる。
 begin;
-select plan(50);
+select plan(53);
 
 -- 表と関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -200,6 +200,27 @@ select is(
   0,
   '同意を受け付けないときは、会員を作らない'
 );
+
+-- 退会した会員のアカウントは、会員のアカウントとして扱わない(FR-206)。退会の書き込みのあと、アカウントがまだ消えていない間は、
+-- そのアカウントに役割を付けず、会員のアカウントがない人の同意としても、そのアカウントを使わない。
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000c1', 'withdrawn@example.com');
+insert into public.members (id, auth_user_id, terms_agreed_at, withdrawn_at) values
+  ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-0000000000c1', now(), now());
+insert into public.producer_invitations (id, email, invited_by_admin_id) values
+  ('20000000-0000-0000-0000-000000000009', 'withdrawn@example.com', '00000000-0000-0000-0000-0000000000a2');
+insert into public.expiring_links (id, purpose, producer_invitation_id, token_hash, expires_at) values
+  ('40000000-0000-0000-0000-000000000009', 'producer_invitation', '20000000-0000-0000-0000-000000000009', '\x09',
+   now() + interval '1 hour');
+select is(
+  public.producer_check_invitation_link('\x09'),
+  row('usable', 'withdrawn@example.com', false)::public.producer_invitation_link_check,
+  '退会した会員のメールアドレスへの招待は、会員がいないものとして返す(FR-206)'
+);
+select is(public.producer_accept_invitation('\x09'), 'path_changed',
+  '退会した会員のアカウントには、生産者の役割を付けない(FR-206)');
+select is(public.producer_accept_invitation('\x09', '00000000-0000-0000-0000-0000000000c1'), 'invalid_account',
+  '退会した会員を指しているアカウントを渡しても、会員にしない(FR-206)');
 
 -- 会員のアカウントがない人の同意(FR-003、FR-255)。Next.js のアプリが作ったアカウントを渡す。
 insert into auth.users (id, email) values
