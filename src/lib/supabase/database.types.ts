@@ -121,6 +121,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"producers": {
+                  Row: {
+                    "application_fee_percent": number,"created_at": string,"id": string,"invitation_id": string,"member_id": string,"removed_at": string | null,"stripe_account_id": string | null,"terms_agreed_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "application_fee_percent"?: number,"created_at"?: string,"id"?: string,"invitation_id": string,"member_id": string,"removed_at"?: string | null,"stripe_account_id"?: string | null,"terms_agreed_at": string
+                  }
+                  Update: {
+                    "application_fee_percent"?: number,"created_at"?: string,"id"?: string,"invitation_id"?: string,"member_id"?: string,"removed_at"?: string | null,"stripe_account_id"?: string | null,"terms_agreed_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "producers_invitation_id_fkey"
+      columns: ["invitation_id"]
+isOneToOne: true
+      referencedRelation: "producer_invitations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "producers_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: true
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"sent_notifications": {
                   Row: {
                     "created_at": string,"id": string,"kind": string,"recipient_admin_id": string | null,"recipient_link_id": string | null,"recipient_member_id": string | null,"second_factor_id": string | null,"sent_at": string | null,"skipped_at": string | null,"undelivered_at": string | null
@@ -390,10 +416,30 @@ isOneToOne: false
 "notification_record_member_registration_refused":
 { Args: { "p_admin_id": string,"p_notification_id": string }; Returns: undefined
                            },
+"producer_accept_invitation":
+{ Args: { "p_auth_user_id"?: string,"p_token_hash": string }; Returns: string
+                           },
 "producer_cancel_invitation":
 { Args: { "p_auth_user_id": string,"p_invitation_id": string,"p_session_id": string }; Returns: string
                            },
+"producer_check_invitation_link":
+{ Args: { "p_token_hash": string }; Returns: Database["public"]['CompositeTypes']["producer_invitation_link_check"]
+                          SetofOptions: {
+        from: "*"
+        to: "producer_invitation_link_check"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"producer_has_active_role":
+{ Args: { "p_member_id": string }; Returns: boolean
+                           },
+"producer_invitation_status":
+{ Args: { "p_invitation_id": string,"p_link_id": string }; Returns: string
+                           },
 "producer_is_admin_email":
+{ Args: { "p_email": string }; Returns: boolean
+                           },
+"producer_is_producer_email":
 { Args: { "p_email": string }; Returns: boolean
                            },
 "producer_issue_invitation_link":
@@ -406,6 +452,9 @@ isOneToOne: false
                            },
 "producer_lock_signed_in_admin":
 { Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
+                           },
+"producer_reissue_invitation_link":
+{ Args: { "p_expires_at": string,"p_link_id": string,"p_new_token_hash": string,"p_notification_id": string,"p_token_hash": string }; Returns: string
                            },
 "producer_resend_invitation":
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_invitation_id": string,"p_link_id": string,"p_notification_id": string,"p_session_id": string,"p_token_hash": string }; Returns: string
@@ -434,6 +483,8 @@ isOneToOne: false
                         "admin_id": string | null,"role": string | null,"removed_at": string | null
                       },"member_address_result": {
                         "status": string | null,"address_id": string | null
+                      },"producer_invitation_link_check": {
+                        "status": string | null,"email": string | null,"has_member": boolean | null
                       }
           }
         }
