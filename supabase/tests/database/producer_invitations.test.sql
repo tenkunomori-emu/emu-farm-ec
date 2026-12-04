@@ -1,7 +1,7 @@
 -- 生産者の招待(Issue #267)の表と関数を確かめる。
 -- ログインしている人の求めは、立場を authenticated にし、アクセストークンの中身(request.jwt.claims)を置いて確かめる。
 begin;
-select plan(41);
+select plan(47);
 
 -- 表と関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -20,10 +20,11 @@ select ok(
     and not has_function_privilege('anon', f, 'execute')
     and not has_function_privilege('authenticated', f, 'execute')
   ),
-  '招待を送る関数と取り消す関数は、service_role だけが呼べる'
+  '招待を送る関数、送り直す関数、取り消す関数は、service_role だけが呼べる'
 )
 from unnest(array[
   'public.producer_send_invitation(uuid, uuid, text, uuid, bytea, timestamptz, uuid)',
+  'public.producer_resend_invitation(uuid, uuid, uuid, uuid, bytea, timestamptz, uuid)',
   'public.producer_cancel_invitation(uuid, uuid, uuid)'
 ]::regprocedure[]) f;
 select ok(
@@ -33,11 +34,18 @@ select ok(
   '招待の一覧の関数は、authenticated だけが呼べる'
 );
 select ok(
-  not has_function_privilege('anon', 'public.producer_lock_signed_in_admin(uuid, uuid)', 'execute')
-  and not has_function_privilege('authenticated', 'public.producer_lock_signed_in_admin(uuid, uuid)', 'execute')
-  and not has_function_privilege('service_role', 'public.producer_lock_signed_in_admin(uuid, uuid)', 'execute'),
-  '管理者を確かめる関数は、データの口から呼べない'
-);
+  bool_and(
+    not has_function_privilege('anon', f, 'execute')
+    and not has_function_privilege('authenticated', f, 'execute')
+    and not has_function_privilege('service_role', f, 'execute')
+  ),
+  '中で使う関数は、データの口から呼べない'
+)
+from unnest(array[
+  'public.producer_lock_signed_in_admin(uuid, uuid)',
+  'public.producer_is_admin_email(text)',
+  'public.producer_issue_invitation_link(uuid, uuid, bytea, timestamptz, uuid)'
+]::regprocedure[]) f;
 
 -- 用意: オーナー O(ログインを終えた a1、ログインの途中 a2)、スタッフ S(ログインを終えた b1)、外したスタッフ R、会員 M(d1)。
 delete from public.login_sessions;
@@ -299,6 +307,21 @@ select is(
   '取り消した招待は、もう一度取り消せない'
 );
 
+-- 一覧の行からの送り直し(FR-219、FR-231)。取り消した招待は、古い一覧から送り直しても、作り直さない。
+select is(
+  public.producer_resend_invitation('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1',
+    (select id from farmer_invitation), '20000000-0000-0000-0000-000000000005', '\x05', now() + interval '1 hour',
+    '30000000-0000-0000-0000-000000000005'),
+  'not_open',
+  '取り消した招待は、一覧の行から送り直せない(FR-231)'
+);
+select ok(
+  not exists (select 1 from public.producer_invitations where email = 'farmer@example.com')
+  and not exists (select 1 from public.expiring_links where id = '20000000-0000-0000-0000-000000000005')
+  and not exists (select 1 from public.sent_notifications where id = '30000000-0000-0000-0000-000000000005'),
+  '取り消した招待の送り直しでは、招待もリンクも知らせも作らない'
+);
+
 -- 受けられた招待は取り消せない(受けるのは「招待への同意と、生産者の役割」で作るため、行を直接変えて確かめる)。
 update public.producer_invitations
 set accepted_at = now(), email = null
@@ -323,6 +346,43 @@ select isnt(
   (select id from farmer_invitation),
   '取り消したあとに送ると、新しい招待を作る'
 );
+
+-- 一覧の行から送り直すと、同じ招待に新しいリンクを出し、前のリンクを使えなくする(FR-219、FR-249)。
+select is(
+  public.producer_resend_invitation('10000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d1',
+    (select id from public.producer_invitations where email = 'farmer@example.com'),
+    '20000000-0000-0000-0000-000000000006', '\x06', now() + interval '1 hour', '30000000-0000-0000-0000-000000000006'),
+  'rejected',
+  '会員の画面からは、招待を送り直せない'
+);
+select is(
+  public.producer_resend_invitation('10000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b1',
+    (select id from public.producer_invitations where email = 'farmer@example.com'),
+    '20000000-0000-0000-0000-000000000006', '\x06', now() + interval '1 hour', '30000000-0000-0000-0000-000000000006'),
+  'sent',
+  'まだ受けられていない招待は、一覧の行から送り直せる(FR-219)'
+);
+select results_eq(
+  $$select id, revoked_at is null from public.expiring_links
+    where producer_invitation_id = (select id from public.producer_invitations where email = 'farmer@example.com')
+    order by id$$,
+  $$values ('20000000-0000-0000-0000-000000000004'::uuid, false), ('20000000-0000-0000-0000-000000000006'::uuid, true)$$,
+  '一覧の行から送り直すと、前のリンクは使えなくなり、新しいリンクだけが使える(FR-219、FR-249)'
+);
+
+-- 招待を送ったあとに、そのメールアドレスで管理者のアカウントが作られたときは、送り直さない(FR-243)。
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000e1', 'farmer@example.com');
+insert into public.admins (id, auth_user_id, role) values
+  ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000e1', 'staff');
+select is(
+  public.producer_resend_invitation('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1',
+    (select id from public.producer_invitations where email = 'farmer@example.com'),
+    '20000000-0000-0000-0000-000000000007', '\x07', now() + interval '1 hour', '30000000-0000-0000-0000-000000000007'),
+  'admin_email',
+  '招待のあとに管理者のアカウントになったメールアドレスには、送り直さない(FR-243)'
+);
+delete from public.admins where id = '00000000-0000-0000-0000-0000000000e2';
+delete from auth.users where id = '00000000-0000-0000-0000-0000000000e1';
 
 -- 受けられた招待と取り消された招待は、一覧に出ない(FR-230)。
 create temporary table open_invitation as

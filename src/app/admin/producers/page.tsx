@@ -111,7 +111,7 @@ function InvitationItem({ invitation }: { invitation: OpenInvitation }) {
       </p>
       <div className="mt-3 flex flex-wrap gap-3">
         <form action={resendInvitation}>
-          <input type="hidden" name="email" value={invitation.email} />
+          <input type="hidden" name="invitationId" value={invitation.id} />
           <button type="submit" className="text-blue-700 underline">
             送り直す
           </button>

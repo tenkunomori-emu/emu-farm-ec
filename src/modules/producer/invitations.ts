@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import type { IssuedLink, SignedInAccount } from "@/modules/account";
 
-// 生産者の招待(SCR-047。FR-001、FR-004、FR-219、FR-230、FR-231。基本設計書の SYS-034、SYS-049、AUTH-036)。
+// 生産者の招待(SCR-047。FR-001、FR-004、FR-219、FR-230、FR-231、FR-243。基本設計書の SYS-034、SYS-049、AUTH-036)。
 // 作りの決定は、Issue #267 の「補足」にある。
 // 招待(ENT-006)は「生産者」が持つ。リンクは「会員とログイン」が出し(SYS-049)、招待とリンクと知らせの記録は、
 // データベースの関数1つ(producer_send_invitation)が、同じ書き込みで作る(SYS-022、IF-105)。
@@ -65,6 +65,57 @@ export async function sendInvitation(
       return { status: "not_signed_in" };
     default:
       throw new Error(`招待を送った結果が分かりません: ${data}`);
+  }
+}
+
+// 送り直した結果。
+// sent: 新しいリンクの知らせを記録した。not_open: 受けられた、取り消された、ない(ほかの画面で取り消された、などを含む)。
+// admin_email: 招待のあとに、そのメールアドレスで管理者のアカウントが作られたため、送らない(FR-243)。
+// not_signed_in: この画面は、ログインを終えた管理者のログインの状態ではない。
+export type ResendInvitationResult =
+  | { status: "sent"; notificationId: string }
+  | { status: "not_open" | "admin_email" | "not_signed_in" };
+
+// 一覧の行から、その招待を送り直す(FR-219)。招待の id で送り直し、まだ受けられていない招待のときだけ、新しいリンクを出す。
+// メールアドレスで送り直すと、一覧を開いたあとにほかの画面で取り消された招待が、新しい招待として作り直されるためである(FR-231)。
+export async function resendInvitation(
+  deps: InvitationDeps,
+  accessToken: string,
+  invitationId: string,
+): Promise<ResendInvitationResult> {
+  const account = await deps.getSignedInAccount(accessToken);
+  if (account?.accountKind !== "admin") {
+    return { status: "not_signed_in" };
+  }
+  // 招待の id は、画面の送信から受け取る。形の違う値は、データベースが誤りを返すため、先に除く。
+  if (!UUID_PATTERN.test(invitationId)) {
+    return { status: "not_open" };
+  }
+
+  const link = deps.issueExpiringLink();
+  const notificationId = deps.newId();
+  const { data, error } = await deps.db.rpc("producer_resend_invitation", {
+    p_session_id: account.sessionId,
+    p_auth_user_id: account.authUserId,
+    p_invitation_id: invitationId,
+    p_link_id: link.linkId,
+    p_token_hash: link.tokenHash,
+    p_expires_at: link.expiresAt,
+    p_notification_id: notificationId,
+  });
+  if (error) {
+    throw error;
+  }
+  switch (data) {
+    case "sent":
+      return { status: "sent", notificationId };
+    case "not_open":
+    case "admin_email":
+      return { status: data };
+    case "rejected":
+      return { status: "not_signed_in" };
+    default:
+      throw new Error(`招待を送り直した結果が分かりません: ${data}`);
   }
 }
 

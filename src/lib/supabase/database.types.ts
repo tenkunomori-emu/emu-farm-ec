@@ -393,6 +393,12 @@ isOneToOne: false
 "producer_cancel_invitation":
 { Args: { "p_auth_user_id": string,"p_invitation_id": string,"p_session_id": string }; Returns: string
                            },
+"producer_is_admin_email":
+{ Args: { "p_email": string }; Returns: boolean
+                           },
+"producer_issue_invitation_link":
+{ Args: { "p_expires_at": string,"p_invitation_id": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: undefined
+                           },
 "producer_list_open_invitations":
 { Args: Record<PropertyKey, never>; Returns: {
               "email": string,"invitation_id": string,"invited_at": string,"last_sent_at": string
@@ -400,6 +406,9 @@ isOneToOne: false
                            },
 "producer_lock_signed_in_admin":
 { Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
+                           },
+"producer_resend_invitation":
+{ Args: { "p_auth_user_id": string,"p_expires_at": string,"p_invitation_id": string,"p_link_id": string,"p_notification_id": string,"p_session_id": string,"p_token_hash": string }; Returns: string
                            },
 "producer_send_invitation":
 { Args: { "p_auth_user_id": string,"p_email": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_session_id": string,"p_token_hash": string }; Returns: string

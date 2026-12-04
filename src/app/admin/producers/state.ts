@@ -14,8 +14,7 @@ export const initialInvitationFormState: InvitationFormState = {
 export const INVITATION_RESULTS = {
   sent: "生産者の招待を送りました。",
   cancelled: "招待を取り消しました。",
-  not_open:
-    "この招待は取り消せません。すでに受けられたか、ほかの画面で取り消された可能性があります。",
+  not_open: "この招待は、すでに受けられたか、ほかの画面で取り消されています。",
   admin_email:
     "このメールアドレスは、管理者のアカウントに使われているため、招待を送れません。この招待は受けられないため、取り消してください。",
 } as const;

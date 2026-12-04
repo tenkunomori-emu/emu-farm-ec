@@ -30,6 +30,7 @@ import {
   cancelInvitation,
   type InvitationDeps,
   PRODUCER_INVITATION_PATH,
+  resendInvitation,
   sendInvitation,
 } from "./invitations";
 
@@ -200,6 +201,54 @@ describe("sendInvitation", () => {
       await sendInvitation(depsFor(pending), "access-token", email),
     ).toEqual({ status: "not_signed_in" });
     expect(await invitationOf(email)).toBeNull();
+  });
+});
+
+describe("resendInvitation", () => {
+  it("一覧の行から送り直すと、同じ招待に新しいリンクを出し、前のメールは送らない(FR-219、FR-249、IF-106)", async () => {
+    const admin = await signedInStaff();
+    const email = uniqueEmail();
+    const first = await sendInvitation(depsFor(admin), "access-token", email);
+    const invitation = await invitationOf(email);
+    if (first.status !== "sent" || !invitation) {
+      throw new Error("招待を送れなかった");
+    }
+
+    const resent = await resendInvitation(
+      depsFor(admin),
+      "access-token",
+      invitation.id,
+    );
+    if (resent.status !== "sent") {
+      throw new Error(`送り直せなかった: ${resent.status}`);
+    }
+    expect((await invitationOf(email))?.id).toBe(invitation.id);
+    expect((await sendMail(first.notificationId, email)).outcome).toBe(
+      "no_longer_needed",
+    );
+    expect((await sendMail(resent.notificationId, email)).outcome).toBe("sent");
+  });
+
+  it("取り消した招待は、古い一覧の行から送り直しても、招待を作り直さず、メールも送らない(FR-231)", async () => {
+    const admin = await signedInStaff();
+    const email = uniqueEmail();
+    await sendInvitation(depsFor(admin), "access-token", email);
+    const invitation = await invitationOf(email);
+    if (!invitation) {
+      throw new Error("招待がない");
+    }
+    await cancelInvitation(depsFor(admin), "access-token", invitation.id);
+
+    expect(
+      await resendInvitation(depsFor(admin), "access-token", invitation.id),
+    ).toEqual({ status: "not_open" });
+    expect(await invitationOf(email)).toBeNull();
+  });
+
+  it("ログインを終えた管理者でなければ、送り直さない", async () => {
+    expect(
+      await resendInvitation(depsFor(null), "access-token", randomUUID()),
+    ).toEqual({ status: "not_signed_in" });
   });
 });
 

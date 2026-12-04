@@ -11,6 +11,7 @@ import {
 import { sendNotification } from "@/modules/notification";
 import {
   cancelProducerInvitation,
+  resendProducerInvitation,
   sendProducerInvitation,
 } from "@/modules/producer";
 
@@ -49,23 +50,23 @@ export async function submitInvitation(
   }
 }
 
-// 一覧の行から、同じメールアドレスに送り直す(FR-219)。
+// 一覧の行から、その招待を送り直す(FR-219)。招待の id で送り直す。メールアドレスで送り直すと、
+// 一覧を開いたあとにほかの画面で取り消された招待が、新しい招待として作り直されるためである(FR-231)。
 export async function resendInvitation(formData: FormData): Promise<void> {
   const accessToken = await adminAccessToken();
-  const email = normalizeEmail(text(formData.get("email")));
-  // 一覧の行のメールアドレスは、送ったときに形を確かめてある。形が違うのは、画面を通さない送信だけである。
-  if (!isValidEmail(email)) {
-    redirect(PRODUCERS_PATH);
-  }
-  const result = await sendProducerInvitation(accessToken, email);
+  const result = await resendProducerInvitation(
+    accessToken,
+    text(formData.get("invitationId")),
+  );
   switch (result.status) {
     case "sent":
       sendAfterResponse(result.notificationId);
       finish("sent");
+    case "not_open":
     case "admin_email":
-      // 招待を送ったあとに、そのメールアドレスで管理者のアカウントが作られたときだけ起きる。
+      // admin_email は、招待を送ったあとに、そのメールアドレスで管理者のアカウントが作られたときだけ起きる。
       // その招待は受けられない(FR-243)ため、取り消してもらう。
-      finish("admin_email");
+      finish(result.status);
     case "not_signed_in":
       redirect(ADMIN_LOGIN_PATH);
   }

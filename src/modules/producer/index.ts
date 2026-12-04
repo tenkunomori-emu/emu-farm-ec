@@ -18,6 +18,7 @@ import * as recipients from "./notification-recipients";
 export type {
   CancelInvitationResult,
   OpenInvitation,
+  ResendInvitationResult,
   SendInvitationResult,
 } from "./invitations";
 export type { ProducerInvitationRecipient } from "./notification-recipients";
@@ -33,12 +34,25 @@ function createInvitationDeps(): invitations.InvitationDeps {
   };
 }
 
-// 生産者の招待を送る(SCR-047。FR-001、FR-004、FR-219)。入口は、メールアドレスの形を確かめてから呼ぶ。
+// 生産者の招待を、メールアドレスを指定して送る(SCR-047 の入力欄。FR-001、FR-004、FR-219)。
+// 入口は、メールアドレスの形を確かめてから呼ぶ。
 export function sendProducerInvitation(
   accessToken: string,
   email: string,
 ): Promise<invitations.SendInvitationResult> {
   return invitations.sendInvitation(createInvitationDeps(), accessToken, email);
+}
+
+// 一覧の行から、生産者の招待を送り直す(SCR-047。FR-219)。招待の id で送り直す。
+export function resendProducerInvitation(
+  accessToken: string,
+  invitationId: string,
+): Promise<invitations.ResendInvitationResult> {
+  return invitations.resendInvitation(
+    createInvitationDeps(),
+    accessToken,
+    invitationId,
+  );
 }
 
 // まだ受けられていない生産者の招待を取り消す(SCR-047。FR-231)。
