@@ -138,7 +138,8 @@ test("使えないリンクを開くと、使えないことを示し、ログ�
   await page.goto(`/second-factor/methods?token=${"x".repeat(43)}`);
 
   await expect(page.getByText("このリンクは使えません。")).toBeVisible();
-  await expect(page.getByRole("link")).toHaveCount(0);
+  // ページの下の規約のリンク(SCR-013〜SCR-015)は、どのページにもあるため、本文(main)の中だけを数える。
+  await expect(page.getByRole("main").getByRole("link")).toHaveCount(0);
 });
 
 // 手段を登録するためのリンクを開いた画面で、最初の手段を登録する。認証アプリの秘密の文字を返す。

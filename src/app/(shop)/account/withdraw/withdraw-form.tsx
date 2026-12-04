@@ -64,6 +64,6 @@ function alertMessage(state: WithdrawalFormState): string | null {
     case "rate_limited":
       return "送信を受け付けられませんでした。時間をおいて、もう一度お試しください。";
     case "not_allowed":
-      return "今は退会できません。";
+      return "生産者として登録しているアカウントは、今は退会できません。";
   }
 }

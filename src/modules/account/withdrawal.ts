@@ -19,7 +19,7 @@ export type WithdrawalDeps = ReconfirmDeps;
 // locked: パスワードの間違いが続いたため、止めている(AUTH-026)。
 // rate_limited: Supabase の認証が、同じ送り元からの続けての求めを止めた。
 // not_signed_in: この画面は、ログインを終えた会員のログインの状態ではない(ほかの画面で退会した、などを含む)。
-// not_allowed: 退会できない(生産者の役割を持つ会員の条件。FR-159。生産者の Issue で足す)。
+// not_allowed: 退会できない(生産者の役割を持つ会員。TRN-041、FR-159。生産者の退会は、機能を作る順の「入金の画面と不審請求」のあとに作る)。
 export type WithdrawalResult = {
   status:
     | "withdrawn"

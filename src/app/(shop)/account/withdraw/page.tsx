@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { requireLoggedInMemberId } from "@/lib/current-member";
+import { isActiveProducerMember } from "@/modules/producer";
 
 import { AccountNav } from "../account-nav";
 import { WITHDRAWAL_PATH } from "./state";
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 // 退会(SCR-031。FR-157、FR-161、NFR-008)。退会で消える情報と、退会したあとのことを示し、パスワードを入れ直して退会する。
-// ログインしていない人は、ログインのページへ移る。
+// ログインしていない人は、ログインのページへ移る。生産者の役割を持つ会員には、退会できないことを示し、フォームを出さない(TRN-041)。
 export default function WithdrawPage() {
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 py-8">
@@ -27,7 +28,17 @@ export default function WithdrawPage() {
 }
 
 async function Withdraw() {
-  await requireLoggedInMemberId(WITHDRAWAL_PATH);
+  const memberId = await requireLoggedInMemberId(WITHDRAWAL_PATH);
+  if (await isActiveProducerMember(memberId)) {
+    return (
+      <div role="status" className="mt-6 space-y-3">
+        <p className="font-semibold">
+          生産者として登録しているアカウントは、今は退会できません。
+        </p>
+        <p>生産者の退会の手続きは、準備中です。</p>
+      </div>
+    );
+  }
   return (
     <>
       <div className="mt-6 space-y-3">

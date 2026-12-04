@@ -2,9 +2,11 @@
 //   idle: まだ送っていない。
 //   invalid: メールアドレスの形が正しくない。
 //   admin_email: 管理者のアカウントのメールアドレスのため、送らなかった(FR-004)。
+//   already_producer: 生産者の会員のメールアドレスのため、送らなかった(生産者は会員1人につき1件まで。ENT-005)。
 // email は、入れられた値である。誤りを返したときも、入れた値を入力欄に戻すために返す。
 export type InvitationFormState =
-  { status: "idle" } | { status: "invalid" | "admin_email"; email: string };
+  | { status: "idle" }
+  | { status: "invalid" | "admin_email" | "already_producer"; email: string };
 
 export const initialInvitationFormState: InvitationFormState = {
   status: "idle",
@@ -17,6 +19,8 @@ export const INVITATION_RESULTS = {
   not_open: "この招待は、すでに受けられたか、ほかの画面で取り消されています。",
   admin_email:
     "このメールアドレスは、管理者のアカウントに使われているため、招待を送れません。この招待は受けられないため、取り消してください。",
+  already_producer:
+    "このメールアドレスの会員は、すでに生産者です。この招待は受けられないため、取り消してください。",
 } as const;
 
 export type InvitationResult = keyof typeof INVITATION_RESULTS;
