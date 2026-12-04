@@ -137,6 +137,8 @@ export function alreadyRegisteredMail(to: string, loginUrl: string): Mail {
 
 // 生産者の招待(IF-090)。管理者が招待を送ったとき(FR-001)と、送り直したとき(FR-219)に送る。
 // リンクの期限が過ぎても、開いたページから、新しいリンクを送らせられる(FR-229、FR-230)。
+// 期限の起点は、リンクを作ったときである。送り直し(IF-105)でメールが遅れて届くことがあるため、メールを送ったときとは書かない。
+// 本人が新しいリンクを送らせたとき(FR-229)にも同じ文面を使うため、だれが送ったかも書かない。
 export function producerInvitationMail(to: string, inviteUrl: string): Mail {
   return {
     to,
@@ -145,7 +147,7 @@ export function producerInvitationMail(to: string, inviteUrl: string): Mail {
       `${siteName}の管理者から、生産者としての登録のご案内が届きました。`,
       "",
       "次のリンクを開き、表示されたページで、生産者向けの利用規約に同意すると、生産者として登録されます。",
-      "リンクの期限は、このメールを送ってから1時間です。リンクは一度だけ使えます。",
+      "リンクの期限は、リンクが作られてから1時間です。リンクは一度だけ使えます。",
       "",
       inviteUrl,
       "",

@@ -6,7 +6,8 @@ import type { IssuedLink, SignedInAccount } from "@/modules/account";
 // 生産者の招待(SCR-047。FR-001、FR-004、FR-219、FR-230、FR-231、FR-243。基本設計書の SYS-034、SYS-049、AUTH-036)。
 // 作りの決定は、Issue #267 の「補足」にある。
 // 招待(ENT-006)は「生産者」が持つ。リンクは「会員とログイン」が出し(SYS-049)、招待とリンクと知らせの記録は、
-// データベースの関数1つ(producer_send_invitation)が、同じ書き込みで作る(SYS-022、IF-105)。
+// データベースの関数(入力欄からは producer_send_invitation、一覧の行からは producer_resend_invitation)が、
+// それぞれ1つの書き込みで作る(SYS-022、IF-105)。
 // 管理者かどうかは、データベースの関数が、この画面のログインの状態で確かめる(SYS-018)。
 
 type Db = SupabaseClient<Database>;
