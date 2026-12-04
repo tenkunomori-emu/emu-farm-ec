@@ -137,7 +137,7 @@ test("会員が招待に同意すると生産者になり、ログインで2段�
   await expect(page).toHaveURL(/\/login/);
 
   await logIn(page, member.email);
-  await expect(page).toHaveURL(/\/second-factor$/);
+  await expect(page).toHaveURL(/\/second-factor(\?|$)/);
   await enrollFirstFactor(page, member.email);
 
   await page.goto("/account/withdraw");
@@ -178,7 +178,7 @@ test("会員でない人は、パスワードを決め、規約に同意する�
   await expect(page).toHaveURL(/\/producer-invitation\/done$/);
 
   await logIn(page, email);
-  await expect(page).toHaveURL(/\/second-factor$/);
+  await expect(page).toHaveURL(/\/second-factor(\?|$)/);
 
   // 一度使ったリンクは、もう使えない(FR-217)。
   await page.goto(invitationUrl);
