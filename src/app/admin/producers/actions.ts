@@ -44,7 +44,8 @@ export async function submitInvitation(
       sendAfterResponse(result.notificationId);
       finish("sent");
     case "admin_email":
-      return { status: "admin_email", email: enteredEmail };
+    case "already_producer":
+      return { status: result.status, email: enteredEmail };
     case "not_signed_in":
       redirect(ADMIN_LOGIN_PATH);
   }
@@ -64,8 +65,9 @@ export async function resendInvitation(formData: FormData): Promise<void> {
       finish("sent");
     case "not_open":
     case "admin_email":
-      // admin_email は、招待を送ったあとに、そのメールアドレスで管理者のアカウントが作られたときだけ起きる。
-      // その招待は受けられない(FR-243)ため、取り消してもらう。
+    case "already_producer":
+      // admin_email と already_producer は、招待を送ったあとに、そのメールアドレスで管理者のアカウントが作られたか、
+      // その会員が生産者になったときだけ起きる。その招待は受けられない(FR-243、ENT-005)ため、取り消してもらう。
       finish(result.status);
     case "not_signed_in":
       redirect(ADMIN_LOGIN_PATH);

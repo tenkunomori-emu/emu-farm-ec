@@ -12,7 +12,7 @@ import type { IssuedLink, SignedInAccount } from "@/modules/account";
 
 type Db = SupabaseClient<Database>;
 
-// 招待を受ける画面(SCR-032)。招待のメールのリンクが指す。画面は「招待への同意と、生産者の役割」の Issue で作る。
+// 招待を受ける画面(SCR-032)。招待のメールのリンクが指す。
 export const PRODUCER_INVITATION_PATH = "/producer-invitation";
 
 export type InvitationDeps = {
@@ -26,10 +26,11 @@ export type InvitationDeps = {
 // 送った結果。
 // sent: 招待の知らせを記録した。notificationId で、すぐに送る。
 // admin_email: 管理者のアカウントのメールアドレスのため、送らない(FR-004)。
+// already_producer: 生産者の会員のメールアドレスのため、送らない(生産者は会員1人につき1件まで。ENT-005)。
 // not_signed_in: この画面は、ログインを終えた管理者のログインの状態ではない。
 export type SendInvitationResult =
   | { status: "sent"; notificationId: string }
-  | { status: "admin_email" | "not_signed_in" };
+  | { status: "admin_email" | "already_producer" | "not_signed_in" };
 
 // 招待を送る。メールアドレスは、入口が形を確かめ、小文字にそろえてから渡す(normalizeEmail、isValidEmail)。
 // まだ受けられていない招待があれば、その招待に新しいリンクを出し、前のリンクを使えなくする(FR-219、FR-249)。
@@ -61,7 +62,8 @@ export async function sendInvitation(
     case "sent":
       return { status: "sent", notificationId };
     case "admin_email":
-      return { status: "admin_email" };
+    case "already_producer":
+      return { status: data };
     case "rejected":
       return { status: "not_signed_in" };
     default:
@@ -72,10 +74,13 @@ export async function sendInvitation(
 // 送り直した結果。
 // sent: 新しいリンクの知らせを記録した。not_open: 受けられた、取り消された、ない(ほかの画面で取り消された、などを含む)。
 // admin_email: 招待のあとに、そのメールアドレスで管理者のアカウントが作られたため、送らない(FR-243)。
+// already_producer: 招待のあとに、そのメールアドレスの会員が生産者になったため、送らない(ENT-005)。
 // not_signed_in: この画面は、ログインを終えた管理者のログインの状態ではない。
 export type ResendInvitationResult =
   | { status: "sent"; notificationId: string }
-  | { status: "not_open" | "admin_email" | "not_signed_in" };
+  | {
+      status: "not_open" | "admin_email" | "already_producer" | "not_signed_in";
+    };
 
 // 一覧の行から、その招待を送り直す(FR-219)。招待の id で送り直し、まだ受けられていない招待のときだけ、新しいリンクを出す。
 // メールアドレスで送り直すと、一覧を開いたあとにほかの画面で取り消された招待が、新しい招待として作り直されるためである(FR-231)。
@@ -112,6 +117,7 @@ export async function resendInvitation(
       return { status: "sent", notificationId };
     case "not_open":
     case "admin_email":
+    case "already_producer":
       return { status: data };
     case "rejected":
       return { status: "not_signed_in" };

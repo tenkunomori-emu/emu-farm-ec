@@ -43,3 +43,15 @@ export function expiringLinkUrl(
   url.searchParams.set("token", createLinkToken(deps.linkTokenSecret, linkId));
   return url.toString();
 }
+
+// メールのリンクの値(?token=…)から、記録に持つ値(AUTH-015)を、データベースの bytea の形で求める。
+// ほかのモジュールが、リンクを開いたページで、その記録を探すときに使う(SYS-049)。形の違う値は、null を返す。
+export function expiringLinkTokenHash(token: string): string | null {
+  if (!LINK_TOKEN_PATTERN.test(token)) {
+    return null;
+  }
+  return toByteaHex(hashLinkToken(token));
+}
+
+// リンクの値は、32バイトの HMAC-SHA256 を base64url にした43文字である(createLinkToken)。
+const LINK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;

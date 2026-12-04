@@ -55,6 +55,15 @@ export function InvitationForm() {
             このメールアドレスは、管理者のアカウントに使われているため、招待を送れません。
           </p>
         )}
+        {state.status === "already_producer" && (
+          <p
+            id="producer-invitation-error"
+            role="alert"
+            className="mt-1 text-red-700"
+          >
+            このメールアドレスの会員は、すでに生産者です。
+          </p>
+        )}
       </div>
       <p className="text-sm text-gray-600">
         まだ受けられていない招待があるメールアドレスに送ると、前のメールのリンクは使えなくなり、新しいリンクのメールが届きます。

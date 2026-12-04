@@ -9,6 +9,7 @@ import { createUserClient } from "@/lib/supabase/user";
 
 import * as cleanup from "./cleanup";
 import * as expiringLink from "./expiring-link";
+import * as invitedAccount from "./invited-account";
 import { assertLinkTokenSecret } from "./link-token";
 import * as login from "./login";
 import * as memberAddresses from "./member-addresses";
@@ -96,6 +97,8 @@ export type {
 } from "./second-factor-methods";
 export type { WithdrawalResult } from "./withdrawal";
 export type { IssuedLink } from "./expiring-link";
+export { expiringLinkTokenHash } from "./expiring-link";
+export type { InvitedAccountResult } from "./invited-account";
 export type { SignedInAccount } from "./password-reconfirm";
 export {
   ADMIN_HOME_PATH,
@@ -392,6 +395,27 @@ export function expiringLinkUrl(path: string, linkId: string): string {
     },
     path,
     linkId,
+  );
+}
+
+// 招待への同意で、会員のアカウントを作るための Supabase の認証のアカウントを、本人が決めたパスワードで作る(FR-003、FR-255)。
+// 入口は、パスワードの長さを確かめてから呼ぶ(checkPassword)。会員にするのは、招待を持つモジュールのデータベースの関数である。
+export function createInvitedAccount(
+  email: string,
+  password: string,
+): Promise<invitedAccount.InvitedAccountResult> {
+  return invitedAccount.createInvitedAccount(
+    { db: createAdminClient() },
+    email,
+    password,
+  );
+}
+
+// 会員にしなかったアカウントを、その場で消す(FR-233)。消せなかったときは、1時間ごとの処理が消す(AUTH-019)。
+export function deleteInvitedAccount(authUserId: string): Promise<void> {
+  return invitedAccount.deleteInvitedAccount(
+    { db: createAdminClient() },
+    authUserId,
   );
 }
 
