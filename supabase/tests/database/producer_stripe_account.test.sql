@@ -24,6 +24,9 @@ delete from public.login_sessions;
 delete from public.sent_notifications;
 delete from public.expiring_links;
 delete from public.producers;
+-- 表の統計を、行がないときのものにする。この統計では、PostgreSQL が、更新する表の行ごとに副問い合わせをやり直す
+-- 実行の手順を選び、選ぶ部分が1回だけ評価されない作りだと、上限より多く選ばれる(下の「上限の数までしか選ばず」のテスト)。
+analyze public.producers;
 delete from public.producer_invitations;
 delete from public.members;
 delete from public.admins;
