@@ -309,12 +309,21 @@ Stripe のダッシュボードの Sandboxes で作る。「Copy live account to
 
 Stripe の知らせは、入口 `/api/webhooks/stripe` で受け、署名を確かめてから受ける(基本設計書の IF-042)。送信先と署名の鍵 `STRIPE_WEBHOOK_SECRET` は、検証と本番に1つずつ作る(OPS-009)。ローカル環境と CI には外から届かないため、送信先を作らない。テストは、テスト用の鍵で署名した知らせで確かめる(TST-019)。鍵がない環境では、入口は知らせを受け付けず、500 を返す。
 
-1. Stripe のダッシュボードで、検証のサンドボックス(`emu-farm-ec-staging`)を開き、Workbench の Webhooks で、送信先を足す。
-2. 受けるイベントの送信元は「Your account」と「Connected accounts」の両方、ペイロードの形は thin にする。イベントの種類は、基本設計書の IF-049〜IF-053 に書いた種類だけを選ぶ(IF-042)。
-3. 送信先の URL に、`https://emu-farm-ec-staging.vercel.app/api/webhooks/stripe?x-vercel-protection-bypass=<シークレット>` を入れる(上の「検証環境の Webhook」のシークレット)。
-4. 作った送信先の署名の鍵(`whsec_` で始まる値)を、Vercel の検証のプロジェクトの環境変数 `STRIPE_WEBHOOK_SECRET` に、Production 環境にだけ設定する。
-5. Vercel で、検証のプロジェクトを再デプロイする(環境変数は、デプロイのときに読まれるため)。
-6. 知らせが届き、記録が変わることを、人が確かめる(TST-020)。
+Stripe のダッシュボードでは、送信先の範囲を1つしか選べないため、送信先は API で作る(`scripts/create-stripe-event-destination.mjs`)。スクリプトは、形を thin、範囲を「Your account」と「Connected accounts」の両方、イベントの種類を基本設計書の IF-049〜IF-053 の種類にして作る(IF-042)。IF-049〜IF-053 の種類を変えたときは、スクリプトの種類も直す。
+
+1. 送信先の URL は、`https://emu-farm-ec-staging.vercel.app/api/webhooks/stripe?x-vercel-protection-bypass=<シークレット>` である(上の「検証環境の Webhook」のシークレット)。
+2. リポジトリの直下で、検証のサンドボックスの鍵と、1 の URL を、画面とシェルの履歴に出さずに入れ、送信先を作る。表示された署名の鍵(`whsec_` で始まる値)は、Stripe があとから返さないため、次の手順で使うまで画面を閉じない。
+
+   ```
+   read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY
+   read -rs STRIPE_WEBHOOK_URL && export STRIPE_WEBHOOK_URL
+   node scripts/create-stripe-event-destination.mjs create
+   unset STRIPE_SECRET_KEY STRIPE_WEBHOOK_URL
+   ```
+
+3. 署名の鍵を、Vercel の検証のプロジェクトの環境変数 `STRIPE_WEBHOOK_SECRET` に、Production 環境にだけ設定する。
+4. Vercel で、検証のプロジェクトを再デプロイする(環境変数は、デプロイのときに読まれるため)。
+5. 知らせが届き、記録が変わることを、人が確かめる(TST-020)。
 
 検証の送信先は、Webhook の入口が検証環境にデプロイされたあと(入口を足した PR のマージのあと)に作る。入口がない間に作ると、知らせは届かず、Stripe が送り直し続けるためである。本番の送信先と `STRIPE_WEBHOOK_SECRET` は、本番の Stripe の鍵と一緒に、リリース・運用の工程で、本番のプロジェクトの保護の設定を Standard Protection に変えたあとに作る(Resend の知らせと同じ。ADR-0013 の「影響とリスク」)。
 
