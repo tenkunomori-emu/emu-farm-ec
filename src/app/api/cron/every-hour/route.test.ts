@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // 入口は、だれのリクエストかを確かめ、モジュールを呼ぶだけである(SYS-050)。モジュールの処理は、モジュールの単体テストで確かめる
 // (src/modules/account/cleanup.serial.test.ts)。ここでは、モジュールを置き換え、秘密の値のない呼び出しを受け付けないこと(TST-037)と、
-// 1時間ごとの処理(OPS-039)をすべて呼び、1つが失敗しても残りを呼ぶことを確かめる。
+// 1時間ごとの処理(OPS-039、OPS-050)をすべて呼び、1つが失敗しても残りを呼ぶことを確かめる。
 
 const mocks = vi.hoisted(() => ({
   deleteExpiredApplications: vi.fn(),
@@ -11,8 +11,12 @@ const mocks = vi.hoisted(() => ({
   deleteExpiredPendingLogins: vi.fn(),
   deleteIdleLoginThrottles: vi.fn(),
 }));
+const producerMocks = vi.hoisted(() => ({
+  createPendingProducerStripeAccounts: vi.fn(),
+}));
 
 vi.mock("@/modules/account", () => mocks);
+vi.mock("@/modules/producer", () => producerMocks);
 
 import { GET } from "./route";
 
@@ -32,6 +36,10 @@ beforeEach(() => {
   mocks.deleteFinishedLinks.mockResolvedValue(0);
   mocks.deleteExpiredPendingLogins.mockResolvedValue(0);
   mocks.deleteIdleLoginThrottles.mockResolvedValue(0);
+  producerMocks.createPendingProducerStripeAccounts.mockResolvedValue({
+    created: 0,
+    failed: 0,
+  });
   vi.stubEnv("CRON_SECRET", secret);
 });
 
@@ -46,7 +54,10 @@ describe("1時間ごとの処理の入口", () => {
     expect((await GET(request())).status).toBe(401);
     expect((await GET(request("Bearer wrong-secret"))).status).toBe(401);
 
-    for (const fn of Object.values(mocks)) {
+    for (const fn of [
+      ...Object.values(mocks),
+      ...Object.values(producerMocks),
+    ]) {
       expect(fn).not.toHaveBeenCalled();
     }
   });
@@ -56,7 +67,10 @@ describe("1時間ごとの処理の入口", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
-    for (const fn of Object.values(mocks)) {
+    for (const fn of [
+      ...Object.values(mocks),
+      ...Object.values(producerMocks),
+    ]) {
       expect(fn).toHaveBeenCalledTimes(1);
     }
   });
@@ -82,5 +96,35 @@ describe("1時間ごとの処理の入口", () => {
 
     expect(response.status).toBe(500);
     expect(mocks.deleteFinishedLinks).toHaveBeenCalledTimes(1);
+    expect(
+      producerMocks.createPendingProducerStripeAccounts,
+    ).toHaveBeenCalledTimes(1);
+  });
+
+  it("Stripe のアカウントを作れなかった生産者があるときは 500 を返し、ほかの処理は呼ぶ(IF-009)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    producerMocks.createPendingProducerStripeAccounts.mockResolvedValue({
+      created: 0,
+      failed: 1,
+    });
+
+    const response = await GET(request(`Bearer ${secret}`));
+
+    expect(response.status).toBe(500);
+    for (const fn of Object.values(mocks)) {
+      expect(fn).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("作り直しの処理が例外を投げても 500 を返す", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    producerMocks.createPendingProducerStripeAccounts.mockRejectedValue(
+      new Error("接続できない"),
+    );
+
+    const response = await GET(request(`Bearer ${secret}`));
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ ok: false });
   });
 });

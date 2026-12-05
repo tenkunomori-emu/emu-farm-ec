@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
+import { requireEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createUserClient } from "@/lib/supabase/user";
 import {
@@ -12,10 +13,12 @@ import {
   getSignedInAccount,
   issueExpiringLink,
 } from "@/modules/account";
+import { createStripeGateway } from "@/modules/stripe";
 
 import * as consent from "./consent";
 import * as invitations from "./invitations";
 import * as recipients from "./notification-recipients";
+import * as stripeAccount from "./stripe-account";
 
 // 生産者(基本設計書の SYS-034)。生産者の招待(ENT-006)と、生産者(ENT-005)のデータを持つ。
 
@@ -33,6 +36,7 @@ export type {
   UnusableInvitationStatus,
 } from "./consent";
 export type { ProducerInvitationRecipient } from "./notification-recipients";
+export type { StripeAccountResult } from "./stripe-account";
 export { PRODUCER_INVITATION_PATH } from "./invitations";
 
 function createInvitationDeps(): invitations.InvitationDeps {
@@ -142,4 +146,28 @@ export function reissueProducerInvitationLink(
   token: string,
 ): Promise<consent.ReissueResult> {
   return consent.reissueInvitationLink(createConsentDeps(), token);
+}
+
+function createStripeAccountDeps(): stripeAccount.StripeAccountDeps {
+  return {
+    db: createAdminClient(),
+    createStripeGateway: () => createStripeGateway(),
+    siteUrl: requireEnv("SITE_URL"),
+    appEnv: process.env.APP_ENV,
+  };
+}
+
+// 招待に同意した生産者の Stripe のアカウントを作り、ID を記録する(IF-009、TRN-034)。
+// 同意の入口が、応答を返したあとに呼ぶ。作れなかったときは、1時間ごとの処理が作り直す。
+export function createProducerStripeAccount(
+  producerId: string,
+): Promise<stripeAccount.StripeAccountResult> {
+  return stripeAccount.createPendingStripeAccounts(createStripeAccountDeps(), {
+    producerId,
+  });
+}
+
+// Stripe のアカウントがまだない生産者に、Stripe のアカウントを作り直す(IF-009、OPS-050)。1時間ごとの処理が呼ぶ。
+export function createPendingProducerStripeAccounts(): Promise<stripeAccount.StripeAccountResult> {
+  return stripeAccount.createPendingStripeAccounts(createStripeAccountDeps());
 }

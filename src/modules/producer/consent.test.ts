@@ -38,6 +38,7 @@ import {
   acceptInvitation,
   checkInvitationLink,
   type ConsentDeps,
+  producerIdOfInvitationToken,
   reissueInvitationLink,
 } from "./consent";
 import {
@@ -146,6 +147,18 @@ async function producerOf(memberId: string) {
   return data;
 }
 
+async function producerIdOf(memberId: string): Promise<string | null> {
+  const { data, error } = await db
+    .from("producers")
+    .select("id")
+    .eq("member_id", memberId)
+    .maybeSingle();
+  if (error) {
+    throw error;
+  }
+  return data?.id ?? null;
+}
+
 async function registrationKind(email: string): Promise<string | null> {
   const { data, error } = await db.rpc("account_find_registration_target", {
     p_email: email,
@@ -169,9 +182,13 @@ describe("会員のアカウントがある人の同意", () => {
     });
     expect(await producerOf(member.memberId)).toBeNull();
 
-    expect(
-      await acceptInvitation(deps, token, { agreedToProducerTerms: true }),
-    ).toEqual({ status: "accepted" });
+    const result = await acceptInvitation(deps, token, {
+      agreedToProducerTerms: true,
+    });
+    // 入口が Stripe のアカウントを作るために、役割を付けた生産者の id を返す(IF-009)。
+    const producerId = await producerIdOf(member.memberId);
+    expect(producerId).not.toBeNull();
+    expect(result).toEqual({ status: "accepted", producerId });
     expect(await producerOf(member.memberId)).toEqual({
       application_fee_percent: 15,
       stripe_account_id: null,
@@ -207,7 +224,7 @@ describe("会員のアカウントがない人の同意", () => {
         agreedToProducerTerms: true,
         newMember: { password: "password-12345", agreedToBuyerTerms: true },
       }),
-    ).toEqual({ status: "accepted" });
+    ).toEqual({ status: "accepted", producerId: expect.any(String) });
     expect(await registrationKind(email)).toBe("member");
   });
 
@@ -221,7 +238,7 @@ describe("会員のアカウントがない人の同意", () => {
         agreedToProducerTerms: true,
         newMember: { password: "password-12345", agreedToBuyerTerms: true },
       }),
-    ).toEqual({ status: "accepted" });
+    ).toEqual({ status: "accepted", producerId: expect.any(String) });
     const { error } = await db.auth.admin.getUserById(pending.authUserId);
     expect(error).not.toBeNull();
     const { data, error: memberError } = await db.rpc(
@@ -400,5 +417,11 @@ describe("同じ招待への、同時の同意", () => {
     } finally {
       await Promise.all([first.end(), second.end(), watching.end()]);
     }
+  });
+});
+
+describe("producerIdOfInvitationToken", () => {
+  it("リンクがないときは、null を返す", async () => {
+    expect(await producerIdOfInvitationToken(db, "\\xff")).toBeNull();
   });
 });

@@ -123,14 +123,14 @@ isOneToOne: false
                   ]
                 },"producers": {
                   Row: {
-                    "application_fee_percent": number,"created_at": string,"id": string,"invitation_id": string,"member_id": string,"removed_at": string | null,"stripe_account_id": string | null,"terms_agreed_at": string
+                    "application_fee_percent": number,"created_at": string,"id": string,"invitation_id": string,"member_id": string,"removed_at": string | null,"stripe_account_attempted_at": string | null,"stripe_account_id": string | null,"terms_agreed_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "application_fee_percent"?: number,"created_at"?: string,"id"?: string,"invitation_id": string,"member_id": string,"removed_at"?: string | null,"stripe_account_id"?: string | null,"terms_agreed_at": string
+                    "application_fee_percent"?: number,"created_at"?: string,"id"?: string,"invitation_id": string,"member_id": string,"removed_at"?: string | null,"stripe_account_attempted_at"?: string | null,"stripe_account_id"?: string | null,"terms_agreed_at": string
                   }
                   Update: {
-                    "application_fee_percent"?: number,"created_at"?: string,"id"?: string,"invitation_id"?: string,"member_id"?: string,"removed_at"?: string | null,"stripe_account_id"?: string | null,"terms_agreed_at"?: string
+                    "application_fee_percent"?: number,"created_at"?: string,"id"?: string,"invitation_id"?: string,"member_id"?: string,"removed_at"?: string | null,"stripe_account_attempted_at"?: string | null,"stripe_account_id"?: string | null,"terms_agreed_at"?: string
                   }
                   Relationships: [
                     {
@@ -430,6 +430,12 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"producer_claim_pending_stripe_accounts":
+{ Args: { "p_limit": number,"p_producer_id"?: string }; Returns: string[]
+                           },
+"producer_find_by_invitation_token":
+{ Args: { "p_token_hash": string }; Returns: string
+                           },
 "producer_has_active_role":
 { Args: { "p_member_id": string }; Returns: boolean
                            },
@@ -452,6 +458,9 @@ isOneToOne: false
                            },
 "producer_lock_signed_in_admin":
 { Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
+                           },
+"producer_record_stripe_account":
+{ Args: { "p_account_id": string,"p_producer_id": string }; Returns: string
                            },
 "producer_reissue_invitation_link":
 { Args: { "p_expires_at": string,"p_link_id": string,"p_new_token_hash": string,"p_notification_id": string,"p_token_hash": string }; Returns: string

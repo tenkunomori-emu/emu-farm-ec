@@ -6,6 +6,7 @@ import {
   deleteIdleLoginThrottles,
   deleteWithdrawnAccounts,
 } from "@/modules/account";
+import { createPendingProducerStripeAccounts } from "@/modules/producer";
 
 // 1時間ごとの定期実行の処理の入口(基本設計書の OPS-030)。だれのリクエストかを確かめ、モジュールを呼ぶだけにする(SYS-050)。
 // 処理は、同じ回が2度呼ばれても、遅れて呼ばれても、同じ結果になるように作ってある(SYS-024、OPS-032)。
@@ -75,6 +76,20 @@ export async function GET(request: Request): Promise<Response> {
   } catch (error) {
     console.error(
       "1時間ごとの処理に失敗した: ログインの制限の記録の削除",
+      error,
+    );
+    ok = false;
+  }
+
+  // Stripe のアカウントを作れなかった生産者に、作り直す(IF-009、OPS-050)。
+  try {
+    const result = await createPendingProducerStripeAccounts();
+    if (result.failed > 0) {
+      ok = false;
+    }
+  } catch (error) {
+    console.error(
+      "1時間ごとの処理に失敗した: 生産者の Stripe のアカウントの作り直し",
       error,
     );
     ok = false;
