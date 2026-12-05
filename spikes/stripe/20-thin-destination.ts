@@ -44,6 +44,7 @@ const V1_EVENTS = [
 const V2_EVENTS = [
   "v2.core.account[configuration.merchant].capability_status_updated",
   "v2.core.account[requirements].updated",
+  "v2.core.account[future_requirements].updated",
 ];
 
 const SCOPES: Record<string, string[]> = {
