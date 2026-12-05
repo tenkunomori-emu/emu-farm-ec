@@ -304,7 +304,7 @@ Stripe のダッシュボードの Sandboxes で作る。「Copy live account to
 
 - シークレットは、Stripe と Resend の送信先の URL のほかには置かない。テストには渡さない(TST-010)。
 - 本番のプロジェクトには、シークレットを作らない(ADR-0013)。
-- Webhook の送信先と `STRIPE_WEBHOOK_SECRET` は、Webhook のルートを最初に追加する PR で設定する。受けるイベントの種類は、生産者のアカウントの状態の Webhook を v1 と v2 のどちらの形で受けるかの確認(TST-040、IF-053)で決まるためである。
+- Stripe の Webhook の送信先は、環境ごとに1つ作る。形は thin、範囲は「Your account」と「Connected accounts」の両方、受けるイベントの種類は、基本設計書の IF-049〜IF-053 のとおりにする(IF-042)。署名の鍵は、`STRIPE_WEBHOOK_SECRET` の1つである(OPS-009)。送信先と `STRIPE_WEBHOOK_SECRET` は、Webhook のルートを最初に追加する PR で設定する。
 
 ### メールを送るサービスの鍵
 

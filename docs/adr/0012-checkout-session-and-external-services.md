@@ -5,6 +5,7 @@
 - 更新(2026-11-28): 不審請求の自動提出、証拠のページから出したときの中身、生産者のアカウントの状態の知らせを、検証のサンドボックスで確かめた(Issue #221)。「決定」の9〜12と「確認できた事実(2026-11-28 の追加、Issue #221)」を足し、「影響とリスク」を直した。
 - 更新(2026-11-29): 「決定」の5の「確定した要件定義書(FR-044、FR-225)の文は、次の版で直す」を、要件定義書(FR-044、FR-225)も Link を MVP の支払い方法から外してある、という文に改めた。要件定義書は、v2.1(2026-11-25 に確定)で、Link を MVP の支払い方法から外し、リリース2に移してある(要件定義書の改訂履歴)。決定は変えていない。
 - 更新(2026-11-30): メールが届かなかったことの受け方を決めた(Issue #235、IF-107)。送るときに、Resend のタグ `notification_id` に送った知らせの id を付け、Resend の知らせのタグで行を引く。届かなかったとするのは、Resend の知らせの `email.bounced`、`email.suppressed`、`email.failed` と、送るときの 422 の `validation_error` のうち、message が `to` の欄を指すとき(形の正しくない宛先に送って確かめた。message は「Invalid `to` field. ...」)である。ほかの欄の誤りは、送り直す。知らせの署名は、Resend の SDK(`resend.webhooks.verify`)で確かめる(Resend の公式ページ「Verify Webhooks Requests」)。
+- 更新(2026-12-05): Stripe の知らせの形と、受ける種類を、検証のサンドボックスで確かめて決めた(Issue #223)。「決定」の13と14、「確認できた事実(2026-12-05 の追加、Issue #223)」、「影響とリスク」の1行(送信先に種類を入れ忘れたときの扱い)、「参考にした情報」の「Types of events」、「合意の記録」の議事録_2026_1205 を足し、「決定」の12と「影響とリスク」の送信先の項目を直した。
 
 ## 背景
 
@@ -61,7 +62,9 @@
 9. 不審請求の自動提出(Smart Disputes の自動対応)は、開発、CI、検証のサンドボックスと本番のすべてで、Connect の不審請求の設定でオフにし、連結アカウントによる変更を許可しない。本番の設定は、リリースのときに行う。オンだと、生産者が何もしなくても、Stripe が期限に反証資料を出し(IF-035 と食い違う)、生産者が足した反証資料に、Stripe が作ったデータを合わせて出す(IF-038 と食い違う)。勝つと、不審請求の額の30%の Smart Disputes の手数料もかかる。連結アカウントごとの設定は、公開プレビューの API でしか使えないため、使わない。
 10. サイトは、不審請求か照会を Stripe から読み直すたびに、提出方法(intended_submission_method)を確かめる。状態が応答待ち(warning_needs_response か needs_response)で、提出方法が manual でなければ、提出しない指定(submit: false)を付けて manual にする(IF-035、TRN-027、TRN-030)。読み直すのは、知らせ(IF-052)、突き合わせ(IF-047)、復旧の突き合わせ(OPS-023)のときで、照会が不審請求に進んだとき(TRN-029)も含む。失敗したときは、次の突き合わせ(OPS-040)で、もう一度行う。照会で manual にできないときは、不審請求に進んでから行う。既定の prefer_manual は、反証資料を上げていなければ Smart Disputes を使う、という意味である。
 11. 証拠のページ(IF-038)から出すときは、ページで入力しなかった反証資料の項目を、すべて空("")にして出す。部品で入れかけた中身は、出さなくても、Stripe の反証資料に残るためである。
-12. 生産者のアカウントの状態の知らせ(IF-053)は、v2 の thin のイベントの v2.core.account[configuration.merchant].capability_status_updated と v2.core.account[requirements].updated で受け、v1 の account.updated は受けない。v2 のイベントは、プラットフォームのアカウントの範囲(Your account)の送信先で受ける。Stripe が、Accounts v2 のアカウントには v2 のイベントを、新しい作りには thin の形を勧めているためである。IF-049〜IF-052 の形は、Issue #223 で決める。
+12. 生産者のアカウントの状態の知らせ(IF-053)は、v2 の thin のイベントの v2.core.account[configuration.merchant].capability_status_updated と v2.core.account[requirements].updated で受け、v1 の account.updated は受けない。v2 のイベントは、プラットフォームのアカウントの範囲(Your account)の送信先で受ける。Stripe が、Accounts v2 のアカウントには v2 のイベントを、新しい作りには thin の形を勧めているためである。IF-049〜IF-052 の形と、送信先の数は、13 のとおりである。IF-053 の種類には、14 で、v2.core.account[future_requirements].updated を足した。
+13. 生産者のアカウントで起きた出来事の知らせ(IF-049〜IF-052)も、thin の形で受ける。種類の名前は、v1. で始まる(v1.payment_intent.succeeded など)。知らせを合図として使い、指すものを読み直す方式(7)は、中身の入らない thin の形で足りる。thin の形の知らせには、購入者の個人情報は入らない(「検討した選択肢」の「Stripe の知らせの扱い」の表の、個人情報の写しをサイトが持つという理由は、中身の入る形についてのものである)。送信先は、環境ごとに1つとし、プラットフォームのアカウントの範囲と、連結アカウントの範囲の両方を受ける。署名の鍵は、環境ごとに1つである(IF-042、OPS-009)。送信先には、IF-049〜IF-053 の種類だけを入れ、ほかの記録される種類は受けない(「確認できた事実(2026-12-05 の追加、Issue #223)」)。そのうち、IF-051 と IF-052 と同じ返金と不審請求を指す v1.charge.refund.updated と v1.charge.dispute.under_review も受けない。同じ返金と不審請求について、v1.refund.updated と v1.charge.dispute.updated が届き、読み直した状態で扱いが決まるためである。
+14. Stripe が、これから必要になる情報(future_requirements)を求めたときも、生産者に知らせる(FR-260、IF-083)。IF-053 に、v2.core.account[future_requirements].updated を足す。これから必要になる情報の変化は、公式ページ「Types of events」で、v2.core.account[requirements].updated とは別の種類になっているためである。この種類を送信先に入れて作れることは、開発のサンドボックスで確かめた(「確認できた事実(2026-12-05 の追加、Issue #223)」)。この種類の知らせは、サンドボックスでは起こしていない。
 
 ## 確認できた事実(サンドボックスと公式ページ、2026-11-23時点)
 
@@ -109,6 +112,24 @@
 - Accounts v2 のアカウントの v2 の知らせは、プラットフォームのアカウントの範囲(Your account)に、v1 の知らせは、連結アカウントの範囲(Connected accounts)に届く。Stripe は、v2 の知らせを受ける新しい送信先を勧め、v1 の account.updated を受けないように書いている(「Use the Accounts v2 API in your existing integration」「Charge SaaS fees to your connected accounts」)。
 - 送信先は、thin か snapshot のどちらか1つの形で受ける。Stripe は、新しい作りには thin を勧めている(「How events work」)。v1 のリソースの thin の知らせは、2026年9月30日から正式に使える(「Makes thin events for API v1 resources generally available」)。
 
+## 確認できた事実(2026-12-05 の追加、Issue #223)
+
+検証のサンドボックスで、確かめ用の送信先を1つと、確かめ用の生産者のアカウントを1つ作って使い、確かめのあとに、送信先を消し、アカウントを閉じた。方式検証のコードは、[spikes/stripe/](../../spikes/stripe/) の 20-thin-destination.ts と 21-thin-events-v1.ts である。使った API の版は 2026-11-18.endive、stripe のライブラリは 23.2.0 である。
+
+| 確かめたこと | 結果 |
+|---|---|
+| thin の形の送信先に、v1 のリソースの種類を入れて作る | 作れた。IF-049〜IF-052 の14の種類(v1. で始まる名前)と、IF-053 の種類を、1つの送信先に入れられた。IF-053 の v2.core.account[future_requirements].updated は、決定の14で足したあとに、開発のサンドボックスで、同じ送信先の形に入れて作れることを確かめた |
+| 1つの送信先で、プラットフォームのアカウントの範囲(@self)と、連結アカウントの範囲(@accounts)の両方を受ける | 受けられた。送信先の events_from に両方を入れて作れ、同じ送信先に、生産者のアカウントの登録で起きた v2 のイベント(プラットフォームのアカウントの範囲)と、支払いの v1 のイベント(連結アカウントの範囲)の両方が届けられた。ダッシュボードの送信先の一覧の「イベントの送信元」には、「連結アカウント」とだけ表示される |
+| 生産者のアカウントの上の支払い、返金、不審請求、Checkout Session で、v1 の thin のイベントが記録されるか | 記録された。IF-049〜IF-052 の14の種類は、すべて起こせた。v1.checkout.session.completed は、ブラウザーで支払って起こした。v1.refund.failed は、返金が失敗するテスト用のカードで、返金の約2分後に起きた |
+| イベントの、連結アカウント(context)と、指すもの(related_object) | context には、生産者のアカウントの ID が入り、related_object には、指すものの ID、種類、URL が入った。イベントは、Events v2 API を、連結アカウントの範囲(Stripe-Context)で読むと出た。プラットフォームのアカウントの範囲で読んで出た v1 のイベントは、v1.application_fee.created だけだった |
+| 指すものを読み直す(fetchRelatedObject) | 読み直せた。返るのは、今の状態である(不審請求が作られたイベントから読み直すと、すでに勝った状態の不審請求が返った) |
+| 受けると決めていない種類 | v1.payment_intent.created、v1.charge.succeeded、v1.charge.captured、v1.charge.updated、v1.charge.refund.updated、v1.charge.dispute.under_review も記録された |
+| 届けられなかった知らせ | 送信先が受け取りを返さないと、Stripe は、間をおいて自動で送り直した(IF-045 の前提) |
+
+公式ページで確かめたこと:
+
+- v1 のリソースの thin のイベントは、2026年9月30日から正式に使える。種類の名前は、v1. で始まる(「Makes thin events for API v1 resources generally available」「Types of events」)。検証のサンドボックスで、申し込みなしに使えた。公式ページ「How events work」も、API v1 と API v2 のどちらのリソースも thin のイベントを作るとしている。
+
 ## 影響とリスク
 
 - 状態遷移の章の、仮押さえの「回」ごとの扱い(前の回の支払いを取り消してから、新しい回を始める)は、なくなった。1つの Checkout Session が持つ支払いは1つで、やり直しは、Stripe の中で行われる。支払いの操作の試み(ENT-015)は、Checkout Session を作る試みを記録する形に変えた。
@@ -134,12 +155,13 @@
   - 日本の携帯電話会社のメールアドレスに、サイトのメールが届くか。
   - Checkout Session の期限の時刻から、Stripe が終わらせるまでの時間。設計は、サイトの期限の処理からも終わらせるため、この時間に頼っていない。
 - 本番の Connect の不審請求の設定は、リリースのときに、検証のサンドボックスと同じにする(「決定」の9)。オフにすると、生産者が期限までに応じなかった不審請求は、負ける。
-- 生産者のアカウントの状態の知らせ(「決定」の12)は、IF-049〜IF-052 の知らせと届く範囲が違うため、送信先と署名の鍵が分かれる(IF-042、OPS-009。基本設計書への反映は Issue #210)。IF-049〜IF-052 の形と、送信先の数は、Issue #223 で決める。
+- 生産者のアカウントの状態の知らせ(「決定」の12)は、IF-049〜IF-052 の知らせと届く範囲が違うが、1つの送信先で両方の範囲を受けられるため、送信先と署名の鍵は、環境ごとに1つである(「決定」の13、IF-042、OPS-009)。
+- 送信先に種類を入れ忘れると、その知らせは届かない。届かない知らせは、突き合わせ(IF-047)が拾う。送信先に入れた種類は、検証の環境で、人が確かめる(TST-020)。
 - MVP のあとに足すもの(Issue に残す): Link(足す前に、Link に保存されたカードで、止める指定が働くことと、サーバーがブランドを読めることを確かめる)。
 
 ## 合意の記録
 
-議事録_2026_1123、議事録_2026_1128
+議事録_2026_1123、議事録_2026_1128、議事録_2026_1205
 
 ## 参考にした情報
 
@@ -160,4 +182,5 @@
 - [Stripe: 料金体系 & 手数料](https://stripe.com/jp/pricing)
 - [Stripe: How events work](https://docs.stripe.com/event-destinations)
 - [Stripe: Makes thin events for API v1 resources generally available(変更の記録、2026-09-30)](https://docs.stripe.com/changelog/endive/2026-09-30/thin-events-for-api-v1-resources-generally-available)
+- [Stripe: Types of events](https://docs.stripe.com/api/v2/core/events/event-types)
 - [Stripe: Charge SaaS fees to your connected accounts](https://docs.stripe.com/connect/integrate-billing-connect)
