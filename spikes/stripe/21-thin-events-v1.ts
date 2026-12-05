@@ -16,10 +16,14 @@
 //     5. 不審請求が起きるテスト用のカード(pm_card_createDispute)の支払い(3,000 円、手数料 450 円)。
 //        不審請求が起きたら、勝つ反証資料(winning_evidence)を出す。
 //     6. Checkout Session を作り、期限切れにする。
+//   checkout: Checkout Session を1つ作り、支払いのページの URL を表示する。ブラウザーで開き、テスト用のカード
+//     (4242 4242 4242 4242、期限は先の年月、CVC は任意の3桁)で支払うと、checkout.session.completed が起きる。
+//     支払いは、ブラウザーからしか送れないため、この出来事だけ、人が起こす。支払ったあと、events で見る。
 //   events: 指定した日時(省くと30分前)から後のイベントを表示する。不審請求の結果など、あとから起きるイベントを見るときに使う。
 //
 // 動かし方(spikes/stripe のフォルダーで):
 //   node --env-file=.env 21-thin-events-v1.ts run <連結アカウントの ID>
+//   node --env-file=.env 21-thin-events-v1.ts checkout <連結アカウントの ID>
 //   node --env-file=.env 21-thin-events-v1.ts events <連結アカウントの ID> [ISO 8601 の日時]
 
 import Stripe from "stripe";
@@ -31,8 +35,8 @@ if (!key.startsWith("sk_test_") && !key.startsWith("rk_test_")) {
   console.error("STRIPE_SECRET_KEY に、サンドボックスのシークレットキー(sk_test_ で始まるもの)か、制限付きのキー(rk_test_ で始まるもの)を入れてください。");
   process.exit(1);
 }
-if (!["run", "events"].includes(mode) || !accountId.startsWith("acct_") || (since !== "" && Number.isNaN(Date.parse(since)))) {
-  console.error("引数に、run か events と、連結アカウントの ID(acct_ で始まるもの)を指定してください。events には、続けて ISO 8601 の日時を指定できます。");
+if (!["run", "checkout", "events"].includes(mode) || !accountId.startsWith("acct_") || (since !== "" && Number.isNaN(Date.parse(since)))) {
+  console.error("引数に、run か checkout か events と、連結アカウントの ID(acct_ で始まるもの)を指定してください。events には、続けて ISO 8601 の日時を指定できます。");
   process.exit(1);
 }
 
@@ -180,6 +184,25 @@ if (mode === "run") {
   console.log("\n15秒待ってから、イベントを表示します。");
   await sleep(15_000);
   await printEvents(start);
+} else if (mode === "checkout") {
+  try {
+    const session = await stripe.checkout.sessions.create(
+      {
+        mode: "payment",
+        line_items: [{ quantity: 1, price_data: { currency: "jpy", unit_amount: 1000, product_data: { name: "Issue 223 thin check" } } }],
+        payment_intent_data: { application_fee_amount: 150, capture_method: "manual" },
+        success_url: "https://example.com/success",
+        cancel_url: "https://example.com/cancel",
+      },
+      onAccount,
+    );
+    console.log("Checkout Session:", session.id);
+    console.log("支払いのページ(ブラウザーで開く):");
+    console.log(session.url);
+  } catch (err) {
+    printError("Checkout Session の作成", err);
+    process.exit(1);
+  }
 } else {
   await printEvents(since === "" ? new Date(Date.now() - 30 * 60_000) : new Date(since));
 }
