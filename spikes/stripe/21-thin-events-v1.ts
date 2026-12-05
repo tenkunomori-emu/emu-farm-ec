@@ -17,7 +17,7 @@
 //        不審請求が起きたら、勝つ反証資料(winning_evidence)を出す。
 //     6. Checkout Session を作り、期限切れにする。
 //   checkout: Checkout Session を1つ作り、支払いのページの URL を表示する。ブラウザーで開き、テスト用のカード
-//     (4242 4242 4242 4242、期限は先の年月、CVC は任意の3桁)で支払うと、checkout.session.completed が起きる。
+//     (4242 4242 4242 4242、期限は先の年月、CVC は任意の3桁)で支払うと、v1.checkout.session.completed が起きる。
 //     支払いは、ブラウザーからしか送れないため、この出来事だけ、人が起こす。支払ったあと、events で見る。
 //   events: 指定した日時(省くと30分前)から後のイベントを表示する。不審請求の結果など、あとから起きるイベントを見るときに使う。
 //
@@ -95,7 +95,7 @@ async function makeEvents() {
       onAccount,
     );
     const refund = await stripe.refunds.create({ payment_intent: pi.id }, onAccount);
-    return `${pi.id} ${pi.status}、返金 ${refund.id} ${refund.status}(失敗は、あとから refund.failed で届く)`;
+    return `${pi.id} ${pi.status}、返金 ${refund.id} ${refund.status}(失敗は、あとから v1.refund.failed で届く)`;
   });
 
   await step("5. 不審請求と、勝つ反証資料", async () => {
