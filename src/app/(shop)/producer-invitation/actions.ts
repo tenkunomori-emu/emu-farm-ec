@@ -9,6 +9,7 @@ import { checkPassword, LOGIN_COOKIE } from "@/modules/account";
 import { sendNotification } from "@/modules/notification";
 import {
   acceptProducerInvitation,
+  createProducerStripeAccount,
   reissueProducerInvitationLink,
 } from "@/modules/producer";
 
@@ -61,6 +62,21 @@ export async function submitConsent(
   });
   switch (result.status) {
     case "accepted": {
+      // 生産者の Stripe のアカウントは、応答を返したあとに作る(IF-009)。同意の画面は、Stripe を待たない。
+      // 作れなかったときは、1時間ごとの処理が作り直す(OPS-030)。
+      const producerId = result.producerId;
+      if (producerId) {
+        after(async () => {
+          try {
+            await createProducerStripeAccount(producerId);
+          } catch (error) {
+            console.error(
+              "生産者の Stripe のアカウントを作る処理に失敗した",
+              error,
+            );
+          }
+        });
+      }
       // その会員のログインの状態は、データベースですべて終わらせた(FR-253)。このブラウザの Cookie も消す。
       // 招待を受ける画面はログインが要らないため、ログインが要らない完了のページへ移す。
       const cookieStore = await cookies();

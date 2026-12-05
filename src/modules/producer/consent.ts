@@ -83,11 +83,13 @@ export type ConsentInput = {
 
 // 同意した結果。
 // accepted: 生産者の役割を付け、その会員のログインの状態をすべて終わらせた(FR-253)。次のログインで、2段階認証を求める。
+//   producerId は、役割を付けた生産者の id である。入口が、Stripe のアカウントを作るときに使う(IF-009)。
+//   読めなかったときは null にする(役割は付いている。アカウントは、1時間ごとの処理が作る)。
 // terms_not_agreed: 規約に同意していない(FR-002、FR-212)。何も変えない。
 // path_changed: 画面を開いたあとに、会員のアカウントの有無が変わった。画面を開き直してもらう。
 // retry_later: 退会したアカウントがまだ消えていないなど、今はアカウントを作れない。時間をおいて、もう一度押してもらう。
 export type ConsentResult =
-  | { status: "accepted" }
+  | { status: "accepted"; producerId: string | null }
   | {
       status:
         | UnusableInvitationStatus
@@ -168,6 +170,10 @@ async function accept(
   }
   switch (data) {
     case "accepted":
+      return {
+        status: "accepted",
+        producerId: await producerIdOfInvitationToken(deps.db, tokenHash),
+      };
     case "path_changed":
       return { status: data };
     // 渡したアカウントが、同じ時の会員の登録の申し込みに消されたか、会員になった。画面を開き直してもらう。
@@ -176,6 +182,22 @@ async function accept(
     default:
       return { status: unusableStatus(data, "同意") };
   }
+}
+
+// 招待のリンクの値から、その招待で役割を付けた生産者の id を返す。ないとき、読めなかったときは null を返す。
+// 役割は、もう付いている。読めなくても同意の結果は変えず、Stripe のアカウントは1時間ごとの処理に任せる。
+export async function producerIdOfInvitationToken(
+  db: Db,
+  tokenHash: string,
+): Promise<string | null> {
+  const { data, error } = await db.rpc("producer_find_by_invitation_token", {
+    p_token_hash: tokenHash,
+  });
+  if (error) {
+    console.error("同意した生産者の id を読めなかった", error);
+    return null;
+  }
+  return data ?? null;
 }
 
 // 新しいリンクを送らせた結果。

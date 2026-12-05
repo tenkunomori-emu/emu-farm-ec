@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { expect, type Page, test } from "@playwright/test";
+import Stripe from "stripe";
 
 import { createLinkToken, hashLinkToken } from "@/modules/account/link-token";
 
@@ -16,6 +17,8 @@ import { totpCode } from "../support/totp";
 // 本番と同じビルドで、画面から確かめる(基本設計書の TST-003)。メールの中身は読まない(TST-021)。
 // 招待とリンクは、データベースに直接作る(招待を送る画面は、tests/e2e/producer-invitation.spec.ts で確かめる)。
 // 招待した管理者は、スタッフで作る。オーナーは1人だけのため、ほかのテストと同時に動くテストでは作らない(TST-023)。
+// 同意すると、サイトが、生産者の Stripe のアカウントをサンドボックスに作る(IF-009)。テストは、作られたアカウントを確かめ、
+// テストが作ったものとして閉じる(TST-023、TST-024)。
 
 const password = "correct-horse-battery";
 const hour = 60 * 60 * 1000;
@@ -64,6 +67,95 @@ async function createInvitation(
   return `/producer-invitation?token=${token}`;
 }
 
+// 会員の生産者の id を返す。
+async function producerIdOfMember(memberId: string): Promise<string> {
+  const { data, error } = await createTestSupabase()
+    .from("producers")
+    .select("id")
+    .eq("member_id", memberId)
+    .single();
+  if (error) {
+    throw error;
+  }
+  return data.id;
+}
+
+// メールアドレスの会員の id を返す。
+async function memberIdOfEmail(email: string): Promise<string> {
+  const db = createTestSupabase();
+  const { data: target, error: targetError } = await db.rpc(
+    "account_find_registration_target",
+    { p_email: email },
+  );
+  if (targetError) {
+    throw targetError;
+  }
+  const { data, error } = await db
+    .from("members")
+    .select("id")
+    .eq("auth_user_id", target.auth_user_id ?? "")
+    .single();
+  if (error) {
+    throw error;
+  }
+  return data.id;
+}
+
+// 同意のあと、生産者の Stripe のアカウントが作られ、ウェブサイトの項目に生産者のページの URL が入っていることを確かめ(IF-009)、
+// そのアカウントを閉じる。サイトは、応答を返したあとにアカウントを作るため、ID が記録されるまで待つ。
+async function expectStripeAccountCreatedAndClose(
+  memberId: string,
+): Promise<void> {
+  const producerId = await producerIdOfMember(memberId);
+  const db = createTestSupabase();
+  let accountId: string | null = null;
+  await expect
+    .poll(
+      async () => {
+        const { data, error } = await db
+          .from("producers")
+          .select("stripe_account_id")
+          .eq("id", producerId)
+          .single();
+        if (error) {
+          throw error;
+        }
+        accountId = data.stripe_account_id;
+        return accountId;
+      },
+      { timeout: 30_000 },
+    )
+    .toMatch(/^acct_/);
+
+  const key = process.env.STRIPE_SECRET_KEY ?? "";
+  expect(
+    key.startsWith("sk_test_"),
+    "STRIPE_SECRET_KEY がサンドボックスの鍵ではありません",
+  ).toBe(true);
+  const stripe = new Stripe(key);
+  const id = accountId ?? "";
+  const account = await stripe.v2.core.accounts.retrieve(id, {
+    include: ["defaults"],
+  });
+  try {
+    // ダッシュボードなし、Stripe の手数料は生産者、マイナス残高の責任は Stripe(FR-007〜FR-009)。
+    expect(account.dashboard).toBe("none");
+    expect(account.defaults?.responsibilities).toEqual({
+      fees_collector: "stripe",
+      losses_collector: "stripe",
+      requirements_collector: "stripe",
+    });
+    expect(account.metadata?.producer_id).toBe(producerId);
+    expect(account.defaults?.profile?.business_url).toMatch(
+      new RegExp(`/producers/${producerId}$`),
+    );
+  } finally {
+    await stripe.v2.core.accounts.close(id, {
+      applied_configurations: account.applied_configurations,
+    });
+  }
+}
+
 // 会員のログインのページでログインする。生産者の役割を持つ会員は、2段階目の画面(SCR-025)に移る(FR-147、FR-236)。
 async function logIn(page: Page, email: string): Promise<void> {
   await page.goto("/login");
@@ -105,7 +197,7 @@ async function enrollFirstFactor(page: Page, email: string): Promise<void> {
   await expect(page).toHaveURL(/\/second-factor\/methods$/);
 }
 
-test("会員が招待に同意すると生産者になり、ログインで2段階認証の設定を求められ、退会できない(FR-002、FR-147、FR-253、TRN-041)", async ({
+test("会員が招待に同意すると生産者になり、Stripe のアカウントが作られ、ログインで2段階認証の設定を求められ、退会できない(FR-002、FR-005、FR-147、FR-253、TRN-041)", async ({
   page,
 }) => {
   const db = createTestSupabase();
@@ -131,6 +223,7 @@ test("会員が招待に同意すると生産者になり、ログインで2段�
     .check();
   await submit.click();
   await expect(page).toHaveURL(/\/producer-invitation\/done$/);
+  await expectStripeAccountCreatedAndClose(member.memberId);
 
   // 役割が付くと、このブラウザのログインも終わっている(FR-253)。
   await page.goto("/account/orders");
@@ -149,7 +242,7 @@ test("会員が招待に同意すると生産者になり、ログインで2段�
   await expect(page.getByRole("button", { name: "退会する" })).toHaveCount(0);
 });
 
-test("会員でない人は、パスワードを決め、規約に同意すると、会員のアカウントが作られて生産者になる(FR-003、FR-212、FR-255)", async ({
+test("会員でない人は、パスワードを決め、規約に同意すると、会員のアカウントが作られて生産者になり、Stripe のアカウントが作られる(FR-003、FR-005、FR-212、FR-255)", async ({
   page,
 }) => {
   const email = uniqueEmail();
@@ -176,6 +269,7 @@ test("会員でない人は、パスワードを決め、規約に同意する�
     .check();
   await submit.click();
   await expect(page).toHaveURL(/\/producer-invitation\/done$/);
+  await expectStripeAccountCreatedAndClose(await memberIdOfEmail(email));
 
   await logIn(page, email);
   await expect(page).toHaveURL(/\/second-factor(\?|$)/);
