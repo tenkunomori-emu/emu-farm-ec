@@ -64,7 +64,7 @@
 11. 証拠のページ(IF-038)から出すときは、ページで入力しなかった反証資料の項目を、すべて空("")にして出す。部品で入れかけた中身は、出さなくても、Stripe の反証資料に残るためである。
 12. 生産者のアカウントの状態の知らせ(IF-053)は、v2 の thin のイベントの v2.core.account[configuration.merchant].capability_status_updated と v2.core.account[requirements].updated で受け、v1 の account.updated は受けない。v2 のイベントは、プラットフォームのアカウントの範囲(Your account)の送信先で受ける。Stripe が、Accounts v2 のアカウントには v2 のイベントを、新しい作りには thin の形を勧めているためである。IF-049〜IF-052 の形と、送信先の数は、13 のとおりである。
 13. 生産者のアカウントで起きた出来事の知らせ(IF-049〜IF-052)も、thin の形で受ける。種類の名前は、v1. で始まる(v1.payment_intent.succeeded など)。知らせを合図として使い、指すものを読み直す方式(7)は、中身の入らない thin の形で足りる。送信先は、環境ごとに1つとし、プラットフォームのアカウントの範囲と、連結アカウントの範囲の両方を受ける。署名の鍵は、環境ごとに1つである(IF-042、OPS-009)。記録はされるが受けないと決めた種類は、v1.charge.refund.updated と v1.charge.dispute.under_review である。同じ返金と不審請求について、v1.refund.updated と v1.charge.dispute.updated が届き、読み直した状態で扱いが決まるためである。
-14. Stripe が、これから必要になる情報(future_requirements)を求めたときも、生産者に知らせる(FR-260、IF-083)。IF-053 に、v2.core.account[future_requirements].updated を足す。これから必要になる情報は、期限の付いた求めであり、v2.core.account[requirements].updated では届かないためである。この種類は、公式ページ「Types of events」にある。サンドボックスでは、起こしていない。
+14. Stripe が、これから必要になる情報(future_requirements)を求めたときも、生産者に知らせる(FR-260、IF-083)。IF-053 に、v2.core.account[future_requirements].updated を足す。これから必要になる情報は、期限の付いた求めであり、v2.core.account[requirements].updated では届かないためである。この種類は、公式ページ「Types of events」にある。この種類を送信先に入れて作れることは、開発のサンドボックスで確かめた(「確認できた事実(2026-12-05 の追加、Issue #223)」)。この種類の知らせは、サンドボックスでは起こしていない。
 
 ## 確認できた事実(サンドボックスと公式ページ、2026-11-23時点)
 
@@ -118,7 +118,7 @@
 
 | 確かめたこと | 結果 |
 |---|---|
-| thin の形の送信先に、v1 のリソースの種類を入れて作る | 作れた。IF-049〜IF-052 の14の種類(v1. で始まる名前)と、IF-053 の2つの種類を、1つの送信先に入れられた |
+| thin の形の送信先に、v1 のリソースの種類を入れて作る | 作れた。IF-049〜IF-052 の14の種類(v1. で始まる名前)と、IF-053 の種類を、1つの送信先に入れられた。IF-053 の v2.core.account[future_requirements].updated は、決定の14で足したあとに、開発のサンドボックスで、同じ送信先の形に入れて作れることを確かめた |
 | 1つの送信先で、プラットフォームのアカウントの範囲(@self)と、連結アカウントの範囲(@accounts)の両方を受ける | 受けられた。送信先の events_from に両方を入れて作れ、同じ送信先に、生産者のアカウントの登録で起きた v2 のイベント(プラットフォームのアカウントの範囲)と、支払いの v1 のイベント(連結アカウントの範囲)の両方が届けられた。ダッシュボードの送信先の一覧の「イベントの送信元」には、「連結アカウント」とだけ表示される |
 | 生産者のアカウントの上の支払い、返金、不審請求、Checkout Session で、v1 の thin のイベントが記録されるか | 記録された。IF-049〜IF-052 の14の種類は、すべて起こせた。v1.checkout.session.completed は、ブラウザーで支払って起こした。v1.refund.failed は、返金が失敗するテスト用のカードで、返金の約2分後に起きた |
 | イベントの、連結アカウント(context)と、指すもの(related_object) | context には、生産者のアカウントの ID が入り、related_object には、指すものの ID、種類、URL が入った。イベントは、Events v2 API を、連結アカウントの範囲(Stripe-Context)で読むと出た。プラットフォームのアカウントの範囲で読んで出た v1 のイベントは、v1.application_fee.created だけだった |
@@ -128,7 +128,7 @@
 
 公式ページで確かめたこと:
 
-- v1 のリソースの thin のイベントは、2026年9月30日から正式に使える。種類の名前は、v1. で始まる(「Makes thin events for API v1 resources generally available」「Types of events」)。「Integrate with events」のページの冒頭には、非公開のプレビューと書かれているが、検証のサンドボックスで、申し込みなしに使えた。
+- v1 のリソースの thin のイベントは、2026年9月30日から正式に使える。種類の名前は、v1. で始まる(「Makes thin events for API v1 resources generally available」「Types of events」)。検証のサンドボックスで、申し込みなしに使えた。公式ページ「How events work」も、API v1 と API v2 のどちらのリソースも thin のイベントを作るとしている。
 
 ## 影響とリスク
 
