@@ -1,6 +1,7 @@
 // Stripe の知らせ(Webhook)の送信先を作る(基本設計書の IF-042、OPS-009)。
-// 送信先は環境ごとに1つで、形は thin、範囲はプラットフォームのアカウント(@self)と連結アカウント(@accounts)の両方である。
-// Stripe のダッシュボードでは、範囲を1つしか選べないため、API で作る(ADR-0012 の「決定」の13)。
+// 送信先は環境ごとに1つで、形は thin、範囲はプラットフォームのアカウント(@self)と連結アカウント(@accounts)の両方である
+// (ADR-0012 の「決定」の13)。Stripe のダッシュボードでは、範囲を1つしか選べないため、API で作る
+// (ADR-0012 の「確認できた事実(2026-12-05 の追加、Issue #276)」)。
 //
 // 使い方(リポジトリの直下で)。鍵と URL は、ファイルに保存せず、コマンドの行にも書かない(シェルの履歴に残るため)。
 //   read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY
@@ -10,7 +11,7 @@
 //   unset STRIPE_SECRET_KEY STRIPE_WEBHOOK_URL
 //
 // create: 送信先を作り、署名の鍵(whsec_ で始まる値)を1度だけ表示する。Stripe は、あとから鍵を返さない。
-//         同じ URL の送信先がすでにあるときは、作らない。
+//         Webhook の送信先が1つでもあるときは、作らない(送信先は環境ごとに1つ)。
 // list: サンドボックス(または本番)にある送信先を表示する。URL は、クエリ(保護を通るシークレット)を除いて表示する。
 
 import Stripe from "stripe";
@@ -107,15 +108,14 @@ try {
       );
       process.exit(1);
     }
-    const same = existing.filter(
-      (destination) =>
-        withoutQuery(destination.webhook_endpoint?.url) === withoutQuery(url),
+    const webhooks = existing.filter(
+      (destination) => destination.type === "webhook_endpoint",
     );
-    if (same.length > 0) {
+    if (webhooks.length > 0) {
       console.error(
-        "同じ URL の送信先が、すでにあります。作りません(送信先は環境ごとに1つ)。",
+        "Webhook の送信先が、すでにあります。作りません(送信先は環境ごとに1つ)。",
       );
-      same.forEach(print);
+      webhooks.forEach(print);
       process.exit(1);
     }
 
