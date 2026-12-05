@@ -9,7 +9,7 @@ import { createStripeGateway, StripeBlockedError } from "@/modules/stripe";
 //
 // 扱うのは、生産者のアカウントの状態の知らせ(IF-053)である。支払い、返金、不審請求、Checkout Session の知らせ(IF-049〜IF-052)は、
 // 扱う機能を作るまで、署名を確かめて、受け取ったと返すだけにする。受け取れなかったと返すと、Stripe が送り直し続けるためである。
-// 生産者の記録にないアカウントの知らせも、受け取ったと返す(議事録_2026_1205)。
+// 生産者の記録にないアカウントの知らせも、受け取ったと返す(IF-053)。
 
 const PRODUCER_ACCOUNT_EVENTS: ReadonlySet<string> = new Set([
   "v2.core.account[configuration.merchant].capability_status_updated",

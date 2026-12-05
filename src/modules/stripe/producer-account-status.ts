@@ -2,8 +2,8 @@ import type Stripe from "stripe";
 
 // 生産者の Stripe のアカウントを読み直し、サイトが持つ状態の形にする(基本設計書の IF-043、IF-053、TRN-035、TRN-036、IF-083)。
 // データベースは書かない。読んだ状態を、頼んだ「生産者」に返す(SYS-046)。
-// 決め方は、議事録_2026_1205 の【求め、期限、支払いの受け付け、入金の決め方】のとおり。
-// 作った直後のアカウントの実物(producer3)を、方式検証のコード(spikes/stripe/03-account-status.ts)で読んで決めた。
+// 決め方は、ADR-0012 の「決定」の15のとおり。作った直後のアカウントを、方式検証のコード(spikes/stripe/03-account-status.ts)で
+// 読んで決めた(ADR-0012 の「確認できた事実(2026-12-05 の追加、Issue #276)」)。
 
 export type ProducerAccountStatus = {
   // 支払いの受け付け。カード決済が active のときだけ有効である(TRN-035、TRN-036)。

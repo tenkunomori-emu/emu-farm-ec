@@ -35,7 +35,7 @@ function fakeGateway(fail: (producerId: string) => boolean = () => false) {
       return `acct_${input.producerId.replaceAll("-", "")}`;
     },
   );
-  // ID を記録したあとの読み直し(議事録_2026_1205 の (6))では、作った直後のアカウントの状態を返す。
+  // ID を記録したあとの読み直し(基本設計書の「生産者のアカウント」の節の注記)では、作った直後のアカウントの状態を返す。
   const readProducerAccountStatus = vi.fn(async () => ({
     paymentsEnabled: false,
     requirementsDue: true,
@@ -120,7 +120,7 @@ describe("createPendingStripeAccounts", () => {
     );
   });
 
-  it("ID を記録したあと、そのアカウントを読み直して状態を合わせ、記録した知らせの id を返す(議事録_2026_1205 の (6))", async () => {
+  it("ID を記録したあと、そのアカウントを読み直して状態を合わせ、記録した知らせの id を返す(「生産者のアカウント」の節の注記)", async () => {
     const producer = await createProducer(db);
     const gateway = fakeGateway();
 

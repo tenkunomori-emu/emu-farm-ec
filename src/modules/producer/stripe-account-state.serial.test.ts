@@ -33,7 +33,7 @@ import {
 
 const db = createTestSupabase();
 
-// 作った直後のアカウント(議事録_2026_1205 の producer3 の実物と同じ形)。
+// 作った直後のアカウント(ADR-0012 の「確認できた事実(2026-12-05 の追加、Issue #276)」の実物と同じ形)。
 const justCreated: ProducerAccountStatus = {
   paymentsEnabled: false,
   requirementsDue: true,
