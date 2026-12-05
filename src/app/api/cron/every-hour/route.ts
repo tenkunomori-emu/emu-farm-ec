@@ -6,6 +6,7 @@ import {
   deleteIdleLoginThrottles,
   deleteWithdrawnAccounts,
 } from "@/modules/account";
+import { sendNotification } from "@/modules/notification";
 import { createPendingProducerStripeAccounts } from "@/modules/producer";
 
 // 1時間ごとの定期実行の処理の入口(基本設計書の OPS-030)。だれのリクエストかを確かめ、モジュールを呼ぶだけにする(SYS-050)。
@@ -86,6 +87,10 @@ export async function GET(request: Request): Promise<Response> {
     const result = await createPendingProducerStripeAccounts();
     if (result.failed > 0) {
       ok = false;
+    }
+    // 作ったあとの読み直しで記録した知らせ(IF-083)を送る。送れなかったものは、5分ごとの処理が送り直す(OPS-035)。
+    for (const notificationId of result.notificationIds) {
+      await sendNotification(notificationId);
     }
   } catch (error) {
     console.error(

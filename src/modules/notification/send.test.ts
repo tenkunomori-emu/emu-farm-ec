@@ -325,6 +325,7 @@ describe("sendNotification", () => {
       getAdminRecipient: async () => null,
       getSecondFactorEnrollmentRecipient: async () => null,
       getProducerInvitationRecipient: async () => null,
+      getProducerStripeNoticeRecipient: async () => null,
     };
 
     expect(await sendNotification(deps, application.notificationId)).toBe(

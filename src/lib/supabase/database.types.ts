@@ -121,6 +121,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"producer_stripe_notices": {
+                  Row: {
+                    "created_at": string,"notification_id": string,"payments_enabled": boolean,"payouts_enabled": boolean,"producer_id": string,"requirements_deadline": string | null,"requirements_due": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"notification_id": string,"payments_enabled": boolean,"payouts_enabled": boolean,"producer_id": string,"requirements_deadline"?: string | null,"requirements_due": boolean
+                  }
+                  Update: {
+                    "created_at"?: string,"notification_id"?: string,"payments_enabled"?: boolean,"payouts_enabled"?: boolean,"producer_id"?: string,"requirements_deadline"?: string | null,"requirements_due"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "producer_stripe_notices_notification_id_fkey"
+      columns: ["notification_id"]
+isOneToOne: true
+      referencedRelation: "sent_notifications"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "producer_stripe_notices_producer_id_fkey"
+      columns: ["producer_id"]
+isOneToOne: false
+      referencedRelation: "producers"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"producers": {
                   Row: {
                     "application_fee_percent": number,"created_at": string,"id": string,"invitation_id": string,"member_id": string,"removed_at": string | null,"stripe_account_attempted_at": string | null,"stripe_account_id": string | null,"stripe_checked_at": string | null,"stripe_payments_enabled": boolean,"stripe_payouts_enabled": boolean,"stripe_requirements_deadline": string | null,"stripe_requirements_due": boolean,"stripe_state_version": number,"terms_agreed_at": string

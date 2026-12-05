@@ -1,7 +1,7 @@
 -- 生産者の Stripe のアカウントの状態(Issue #276)の関数を確かめる。
 -- 知らせを送る条件(IF-083。同じ求めを何度も知らせない)は、このテストで決める(Issue #276 の完了の条件)。
 begin;
-select plan(45);
+select plan(49);
 
 -- 関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -130,6 +130,12 @@ select results_eq(
     where id = '50000000-0000-0000-0000-000000000011'$$,
   $$values ('producer_stripe_requirements', '30000000-0000-0000-0000-000000000001'::uuid, null::timestamptz)$$,
   '知らせは、生産者を宛先にして、送る前のものとして記録する(IF-057、IF-105)'
+);
+select results_eq(
+  $$select producer_id, payments_enabled, requirements_due, requirements_deadline, payouts_enabled
+    from public.producer_stripe_notices where notification_id = '50000000-0000-0000-0000-000000000011'$$,
+  $$values ('30000000-0000-0000-0000-000000000001'::uuid, false, true, null::timestamptz, false)$$,
+  '知らせで伝える中身を、知らせを記録したときの状態のまま、同じ書き込みで記録する(送り直しでも同じ文面にするため。IF-105)'
 );
 select results_eq(
   $$select stripe_payments_enabled, stripe_requirements_due, stripe_requirements_deadline, stripe_payouts_enabled,
@@ -273,6 +279,17 @@ select results_eq(
   $$values (false, true, '2027-04-01 00:00:00+00'::timestamptz, false)$$,
   '支払いの受け付けが止まったときは、状態と、比べる記録を、同じ書き込みで書く(TRN-036)'
 );
+select results_eq(
+  $$select payments_enabled, requirements_due, requirements_deadline, payouts_enabled
+    from public.producer_stripe_notices where notification_id = '50000000-0000-0000-0000-000000000041'$$,
+  $$values (false, true, '2027-04-01 00:00:00+00'::timestamptz, false)$$,
+  '知らせで伝える中身には、止まったものと、求めと期限が入る'
+);
+select is(
+  (select count(*)::integer from public.producer_stripe_notices),
+  (select count(*)::integer from public.sent_notifications where kind = 'producer_stripe_requirements'),
+  '知らせで伝える中身は、Stripe の求めの知らせと1つずつ対応する'
+);
 set local role service_role;
 select is(
   public.producer_sync_stripe_account('30000000-0000-0000-0000-000000000001', 15, false, true,
@@ -360,6 +377,11 @@ select is(
   '選んでも、版は上げない(選んだあとに読み直した結果が、conflict にならない)'
 );
 
+select ok(
+  not has_table_privilege('service_role', 'public.producer_stripe_notices', 'insert')
+  and not has_table_privilege('service_role', 'public.producer_stripe_notices', 'update'),
+  '知らせで伝える中身の表は、service_role から直接書き込めない(書き込みは関数で行う)'
+);
 select ok(
   not has_table_privilege('service_role', 'public.producers', 'update'),
   '生産者の表は、service_role から直接書き換えられないまま(書き込みは関数で行う)'

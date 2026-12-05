@@ -11,6 +11,8 @@ export type ProducerReadDeps = {
   db: SupabaseClient<Database>;
   // リンクの URL は「会員とログイン」が作る(SYS-049)。
   expiringLinkUrl: (path: string, linkId: string) => string;
+  // 会員のメールアドレスは「会員とログイン」が読む(SYS-043)。
+  getMemberRecipient: (memberId: string) => Promise<{ to: string } | null>;
   now: () => Date;
 };
 
@@ -57,5 +59,48 @@ export async function getProducerInvitationRecipient(
   return {
     to: invitation.email,
     inviteUrl: deps.expiringLinkUrl(PRODUCER_INVITATION_PATH, link.id),
+  };
+}
+
+// Stripe の求めと、受け付けが止まった知らせ(IF-083)の宛先と、伝える中身。中身は、知らせを記録したときの状態である
+// (producer_stripe_notices。送り直しでも同じ文面にするため。IF-105)。
+// 宛先は、生産者の会員のメールアドレスである。会員を読めないとき(退会した会員)は null を返し、メールを送らない。
+// 生産者の役割が外れた生産者には、登録したメールアドレス(ENT-005)に送る(ADR-0012 の「影響とリスク」)。
+// 役割が外れるとき(TRN-041)に、そのメールアドレスを生産者に写す作りは、生産者の退会で作る。
+export type ProducerStripeNoticeRecipient = {
+  to: string;
+  paymentsEnabled: boolean;
+  requirementsDue: boolean;
+  deadline: string | null;
+  payoutsEnabled: boolean;
+};
+
+export async function getProducerStripeNoticeRecipient(
+  deps: ProducerReadDeps,
+  notificationId: string,
+): Promise<ProducerStripeNoticeRecipient | null> {
+  const { data: notice, error } = await deps.db
+    .from("producer_stripe_notices")
+    .select(
+      "payments_enabled, requirements_due, requirements_deadline, payouts_enabled, producers (member_id)",
+    )
+    .eq("notification_id", notificationId)
+    .maybeSingle();
+  if (error) {
+    throw error;
+  }
+  if (!notice?.producers) {
+    return null;
+  }
+  const recipient = await deps.getMemberRecipient(notice.producers.member_id);
+  if (!recipient) {
+    return null;
+  }
+  return {
+    to: recipient.to,
+    paymentsEnabled: notice.payments_enabled,
+    requirementsDue: notice.requirements_due,
+    deadline: notice.requirements_deadline,
+    payoutsEnabled: notice.payouts_enabled,
   };
 }

@@ -3,11 +3,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import type { StripeGateway } from "@/modules/stripe";
 
+import { syncStripeAccountState } from "./stripe-account-state";
+
 // 生産者の Stripe のアカウントを作り、その ID を生産者(ENT-005)に記録する(基本設計書の IF-009、TRN-034)。
 // Stripe を呼ぶのは「Stripe の窓口」で、ID を記録するのは、データを持つ「生産者」である(SYS-046)。
 // 同意の確定のあとに、同意した生産者のアカウントを作る。作れなかった生産者は、1時間ごとの処理が、上限の数まで選んで作り直す(OPS-031)。
 // 同じ処理が重なって動いても、選ぶ関数が同じ生産者を二重に選ばない(OPS-032)。重なって同じ生産者に作っても、
 // Stripe は同じ Idempotency-Key に同じアカウントを返し、記録の関数は ID が空のときだけ書くため、アカウントは1つになる。
+// ID を記録したあと、同じ処理の中で、そのアカウントを1回読み直して状態を合わせる(議事録_2026_1205 の (6))。
+// アカウントを作った時点の Stripe の知らせは、ID を記録する前に届くことがあり、そのときは何もしないため(IF-053)、
+// 読み直さないと、アカウントができた直後の知らせ(受け取りの登録を促す1通)が、次の突き合わせまで届かない。
 
 type Db = SupabaseClient<Database>;
 
@@ -16,12 +21,23 @@ export const STRIPE_ACCOUNT_LIMIT = 20;
 export type StripeAccountDeps = {
   db: Db;
   // 窓口は、作る生産者がいるときにだけ作る。鍵の置き間違いのとき(OPS-010)は、作るときに投げる。
-  createStripeGateway: () => Pick<StripeGateway, "createProducerAccount">;
+  createStripeGateway: () => Gateway;
   siteUrl: string;
   appEnv: string | undefined;
+  newId: () => string;
 };
 
-export type StripeAccountResult = { created: number; failed: number };
+type Gateway = Pick<
+  StripeGateway,
+  "createProducerAccount" | "readProducerAccountStatus"
+>;
+
+// notificationIds は、ID を記録したあとの読み直しで記録した知らせ。入口が、この id で送る(IF-105)。
+export type StripeAccountResult = {
+  created: number;
+  failed: number;
+  notificationIds: string[];
+};
 
 // 生産者のページ(SCR-010)の URL。
 export function producerPageUrl(siteUrl: string, producerId: string): string {
@@ -61,10 +77,10 @@ export async function createPendingStripeAccounts(
     throw error;
   }
   if (producerIds.length === 0) {
-    return { created: 0, failed: 0 };
+    return { created: 0, failed: 0, notificationIds: [] };
   }
 
-  let gateway: Pick<StripeGateway, "createProducerAccount">;
+  let gateway: Gateway;
   try {
     gateway = deps.createStripeGateway();
   } catch (gatewayError) {
@@ -72,24 +88,50 @@ export async function createPendingStripeAccounts(
       "生産者の Stripe のアカウントを作れなかった: Stripe の窓口を作れない",
       gatewayError,
     );
-    return { created: 0, failed: producerIds.length };
+    return { created: 0, failed: producerIds.length, notificationIds: [] };
   }
 
-  let created = 0;
-  let failed = 0;
+  const result: StripeAccountResult = {
+    created: 0,
+    failed: 0,
+    notificationIds: [],
+  };
   for (const producerId of producerIds) {
     if (await createOne(deps, gateway, producerId)) {
-      created += 1;
+      result.created += 1;
+      const notificationId = await syncAfterRecord(deps, gateway, producerId);
+      if (notificationId) {
+        result.notificationIds.push(notificationId);
+      }
     } else {
-      failed += 1;
+      result.failed += 1;
     }
   }
-  return { created, failed };
+  return result;
+}
+
+// ID を記録したあとに、アカウントを1回読み直す。失敗しても、アカウントを作ったことは変わらないため、作れなかったとは数えない。
+// 読み直せなかった分は、Stripe の知らせと、1日1回の突き合わせ(OPS-041)が拾う。
+async function syncAfterRecord(
+  deps: StripeAccountDeps,
+  gateway: Gateway,
+  producerId: string,
+): Promise<string | null> {
+  try {
+    const result = await syncStripeAccountState(deps, producerId, gateway);
+    return result.outcome === "notified" ? result.notificationId : null;
+  } catch (syncError) {
+    console.error(
+      `生産者の Stripe のアカウントを、ID を記録したあとに読み直せなかった(生産者 ${producerId})`,
+      syncError,
+    );
+    return null;
+  }
 }
 
 async function createOne(
   deps: StripeAccountDeps,
-  gateway: Pick<StripeGateway, "createProducerAccount">,
+  gateway: Gateway,
   producerId: string,
 ): Promise<boolean> {
   let accountId: string;

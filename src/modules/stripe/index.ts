@@ -37,7 +37,8 @@ export type StripeGateway = {
 };
 
 // 窓口を作る。テストは、置き換えた Stripe と環境を渡す(TST-014、TST-039)。
-// 知らせの署名の鍵(環境ごとに1つ。OPS-009)は、知らせを確かめるときにだけ使う。ないときは、確かめずに受け付けることはせず、例外を投げる。
+// 知らせの署名の鍵(環境ごとに1つ。OPS-009)は、知らせを確かめるときにだけ使う。ないときは、確かめずに受け付けることはせず、
+// StripeBlockedError を投げる(署名が合わないときの例外と分け、入口が、設定の誤りとして扱えるようにする)。
 export function createStripeGateway(
   options: {
     env?: StripeEnvironment;
@@ -65,7 +66,9 @@ export function createStripeGateway(
       producerAccountStatus.readProducerAccountStatus(client, accountId),
     parseEventNotification: (payload, signature) => {
       if (!webhookSecret) {
-        throw new Error("STRIPE_WEBHOOK_SECRET が設定されていません");
+        throw new StripeBlockedError(
+          "STRIPE_WEBHOOK_SECRET が設定されていません",
+        );
       }
       return eventNotification.parseEventNotification(
         client,

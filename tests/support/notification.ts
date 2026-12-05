@@ -9,7 +9,10 @@ import {
 } from "@/modules/account/notification-recipients";
 import { getAdminRecipient } from "@/modules/admin/recipients";
 import { expiringLinkUrl } from "@/modules/account/expiring-link";
-import { getProducerInvitationRecipient } from "@/modules/producer/notification-recipients";
+import {
+  getProducerInvitationRecipient,
+  getProducerStripeNoticeRecipient,
+} from "@/modules/producer/notification-recipients";
 import type { MailSender } from "@/modules/notification/mail-sender";
 import type { NotificationDeps } from "@/modules/notification/send";
 import { createNotificationStore } from "@/modules/notification/store";
@@ -60,6 +63,18 @@ export function createTestNotificationDeps(
     siteUrl: testSiteUrl,
     now,
   };
+  const producerReadDeps = {
+    db,
+    expiringLinkUrl: (path: string, id: string) =>
+      expiringLinkUrl(
+        { linkTokenSecret: testLinkTokenSecret, siteUrl: testSiteUrl },
+        path,
+        id,
+      ),
+    getMemberRecipient: (memberId: string) =>
+      getMemberRecipient(readDeps, memberId),
+    now,
+  };
   return {
     store: createNotificationStore(db),
     mailSender: options.mailSender,
@@ -73,19 +88,9 @@ export function createTestNotificationDeps(
       getSecondFactorEnrollmentRecipient: (linkId) =>
         getSecondFactorEnrollmentRecipient(readDeps, linkId),
       getProducerInvitationRecipient: (linkId) =>
-        getProducerInvitationRecipient(
-          {
-            db,
-            expiringLinkUrl: (path, id) =>
-              expiringLinkUrl(
-                { linkTokenSecret: testLinkTokenSecret, siteUrl: testSiteUrl },
-                path,
-                id,
-              ),
-            now,
-          },
-          linkId,
-        ),
+        getProducerInvitationRecipient(producerReadDeps, linkId),
+      getProducerStripeNoticeRecipient: (notificationId) =>
+        getProducerStripeNoticeRecipient(producerReadDeps, notificationId),
     },
     recipientPolicy: {
       appEnv: "development",

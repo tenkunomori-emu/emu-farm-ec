@@ -47,6 +47,23 @@ alter table public.sent_notifications
     or (kind = 'producer_stripe_requirements' and recipient_producer_id is not null)
   );
 
+-- Stripe の求めの知らせ(IF-083)で伝える中身。知らせを記録したときの状態を写して持つ。
+-- メールの文面は、送り直しでも同じ中身にする(IF-105。同じ鍵で中身が違うと、メールを送るサービスが受け付けない)。
+-- 送るときの生産者の状態から作ると、送り直しの間に状態が変わったとき、中身が変わるためである。
+-- データを持つのは「生産者」で、「知らせ」は、送るときに読む(IF-057、SYS-043)。
+create table public.producer_stripe_notices (
+  notification_id uuid primary key references public.sent_notifications (id),
+  producer_id uuid not null references public.producers (id),
+  payments_enabled boolean not null,
+  requirements_due boolean not null,
+  requirements_deadline timestamptz,
+  payouts_enabled boolean not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.producer_stripe_notices enable row level security;
+grant select on public.producer_stripe_notices to service_role;
+
 -- Stripe から読み直した生産者のアカウントの状態を書き、知らせるときは、同じ書き込みで知らせを記録する(IF-044、IF-105)。
 -- 引数:
 --   p_expected_version: Stripe を読む前に読んだ版の番号。
@@ -57,7 +74,7 @@ alter table public.sent_notifications
 --   p_payouts_enabled: 入金が active か。Stripe が処理している間(pending)は null にし、前の値のままにする。
 -- 空にできる2つは、既定値を null にして最後に置く(データベースの型で、省略できる引数になるため)。
 -- 返す値:
---   notified: 書き、知らせを記録した。呼んだ処理が、この id で知らせを送る。
+--   notified: 書き、知らせと、知らせで伝える中身を記録した。呼んだ処理が、この id で知らせを送る。
 --   synced: 書いた。知らせない。
 --   conflict: 版の番号が変わっていた。何も書かない。呼んだ処理が、記録と Stripe を読み直して、やり直す。
 --   not_found: 生産者がないか、Stripe のアカウントの ID がない。
@@ -68,7 +85,7 @@ alter table public.sent_notifications
 --   支払いの受け付けが、有効から無効に変わった(TRN-036)。
 -- 生産者の役割が外れた生産者にも知らせる(ADR-0012 の「影響とリスク」)。
 -- 読み直すたびに版を上げる。値が変わらないときに上げないと、その間に古い状態を読んだ処理が、新しい状態を上書きできるためである。
--- 生産者の表と、送った知らせの表に書くため、定義した者(postgres)の権限で動かす。
+-- 生産者の表、送った知らせの表、知らせで伝える中身の表に書くため、定義した者(postgres)の権限で動かす。
 create function public.producer_sync_stripe_account(
   p_producer_id uuid,
   p_expected_version integer,
@@ -127,6 +144,10 @@ begin
   if v_notify then
     insert into public.sent_notifications (id, kind, recipient_producer_id)
     values (p_notification_id, 'producer_stripe_requirements', p_producer_id);
+    insert into public.producer_stripe_notices (
+      notification_id, producer_id, payments_enabled, requirements_due, requirements_deadline, payouts_enabled
+    )
+    values (p_notification_id, p_producer_id, p_payments_enabled, p_requirements_due, v_deadline, v_payouts);
     return 'notified';
   end if;
   return 'synced';
