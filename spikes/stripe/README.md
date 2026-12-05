@@ -12,5 +12,7 @@ Stripe のサンドボックスで、お金の流れの前提(生産者のアカ
 ## 決まり
 
 - Stripe のサンドボックスの鍵だけを使う。本番の鍵は入れない。
+- `.env` に入れるのは、開発のサンドボックス(`emu-farm-ec-development`)の鍵だけにする。検証のサンドボックス(`emu-farm-ec-staging`)で確かめるときは、鍵をファイルに保存せず、`read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY` で入れてから、`--env-file` を付けずに動かす(開発の進め方([CONTRIBUTING.md](../../CONTRIBUTING.md#stripe-のサンドボックス))の「Stripe のサンドボックス」)。
+- 結果を ADR に書く前に、どのサンドボックスで動かしたかを、Stripe のダッシュボードで確かめる。
 - `.env` はコミットしない(リポジトリの `.gitignore` で除いている)。
 - 1つのファイルで1つのことを確かめ、何を確かめるかをファイルの冒頭に書く。

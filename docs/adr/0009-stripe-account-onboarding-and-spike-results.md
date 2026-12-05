@@ -3,6 +3,7 @@
 - 日付: 2026-11-21
 - ステータス: 採用
 - 更新(2026-11-28): 有効になった支払いの受け付けを無効に戻せるかと、アカウントの管理の部品で情報を直す操作、確かめ用のアカウントを閉じる操作を、検証のサンドボックスで確かめた(Issue #221)。「確認できた事実(2026-11-28 の追加、Issue #221)」を足し、「影響とリスク」に追記した。
+- 更新(2026-12-05、Issue #223): 「確認できた事実(2026-12-05 の追加、Issue #270)」の確かめを動かしたサンドボックスを、「検証のサンドボックス」から、方式検証に使ってきたサンドボックスに直した。確かめた結果と決定は変えていない。
 - 更新(2026-12-05): 生産者のアカウントを作る求めの形(事業形態を入れないこと、ウェブサイトを入れること、Idempotency-Key で送り直すこと)を、検証のサンドボックスで確かめた(Issue #270)。「確認できた事実(2026-12-05 の追加、Issue #270)」を足し、「影響とリスク」のウェブサイトの項目を、基本設計書の IF-009 の決定に合わせて直した。
 
 ## 背景
@@ -107,7 +108,7 @@
 
 ## 確認できた事実(2026-12-05 の追加、Issue #270)
 
-検証のサンドボックスで、「1. 生産者のアカウントの設定」のアカウントを、事業形態(identity.entity_type)と表示名(display_name)を入れず、ウェブサイト(defaults.profile.business_url)と Idempotency-Key を付けて作った。方式検証のコードは、[spikes/stripe/](../../spikes/stripe/) の 18-account-create-options.ts、19-account-create-replay.ts、embedded/onboarding-server.ts である。
+開発、CI、検証の3つを作る前から方式検証に使ってきたサンドボックス(検証のサンドボックスではない)で、「1. 生産者のアカウントの設定」のアカウントを、事業形態(identity.entity_type)と表示名(display_name)を入れず、ウェブサイト(defaults.profile.business_url)と Idempotency-Key を付けて作った。同じ形の求めで、検証のサンドボックスにアカウントができることは、検証環境での人の確かめで確かめた(Issue #270)。方式検証のコードは、[spikes/stripe/](../../spikes/stripe/) の 18-account-create-options.ts、19-account-create-replay.ts、embedded/onboarding-server.ts である。
 
 | 確かめたこと | 結果 |
 |---|---|
