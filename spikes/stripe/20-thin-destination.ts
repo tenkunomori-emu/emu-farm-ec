@@ -10,7 +10,8 @@
 //   list: サンドボックスにある送信先を、すべて表示する。
 //   delete: 送信先を消す。
 //
-// 動かし方(spikes/stripe のフォルダーで):
+// 動かし方(spikes/stripe のフォルダーで)。.env の鍵は、開発のサンドボックスのものである。
+// 検証のサンドボックスで動かすときは、README.md の「決まり」のとおり、鍵をファイルに保存せずに入れ、--env-file を付けずに動かす。
 //   node --env-file=.env 20-thin-destination.ts create [both か self か accounts]
 //   node --env-file=.env 20-thin-destination.ts list
 //   node --env-file=.env 20-thin-destination.ts delete <送信先の ID>

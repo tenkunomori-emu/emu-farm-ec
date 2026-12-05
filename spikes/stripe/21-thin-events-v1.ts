@@ -21,7 +21,8 @@
 //     支払いは、ブラウザーからしか送れないため、この出来事だけ、人が起こす。支払ったあと、events で見る。
 //   events: 指定した日時(省くと30分前)から後のイベントを表示する。不審請求の結果など、あとから起きるイベントを見るときに使う。
 //
-// 動かし方(spikes/stripe のフォルダーで):
+// 動かし方(spikes/stripe のフォルダーで)。.env の鍵は、開発のサンドボックスのものである。
+// 検証のサンドボックスで動かすときは、README.md の「決まり」のとおり、鍵をファイルに保存せずに入れ、--env-file を付けずに動かす。
 //   node --env-file=.env 21-thin-events-v1.ts run <連結アカウントの ID>
 //   node --env-file=.env 21-thin-events-v1.ts checkout <連結アカウントの ID>
 //   node --env-file=.env 21-thin-events-v1.ts events <連結アカウントの ID> [ISO 8601 の日時]
