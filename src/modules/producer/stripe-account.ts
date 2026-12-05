@@ -18,14 +18,30 @@ export type StripeAccountDeps = {
   // 窓口は、作る生産者がいるときにだけ作る。鍵の置き間違いのとき(OPS-010)は、作るときに投げる。
   createStripeGateway: () => Pick<StripeGateway, "createProducerAccount">;
   siteUrl: string;
+  appEnv: string | undefined;
 };
 
 export type StripeAccountResult = { created: number; failed: number };
 
-// 生産者のページ(SCR-010)の URL。Stripe のアカウントのウェブサイトの項目に入れる。
-// 同じ生産者には、いつも同じ値になる(同じ Idempotency-Key では、同じ中身の求めしか送れないため)。
+// 生産者のページ(SCR-010)の URL。
 export function producerPageUrl(siteUrl: string, producerId: string): string {
   return new URL(`/producers/${producerId}`, siteUrl).toString();
+}
+
+// 手元と CI(APP_ENV が development)で、ウェブサイトの項目に入れる、Stripe のテスト用の値。
+// 手元と CI のサイトの URL(http://localhost:3000)は、Stripe が受け付けない(ADR-0009)。
+export const DEVELOPMENT_BUSINESS_URL = "https://accessible.stripe.com";
+
+// Stripe のアカウントのウェブサイトの項目に入れる値(IF-009)。検証と本番は、生産者のページの URL を入れる。
+// 同じ環境の同じ生産者には、いつも同じ値になる(同じ Idempotency-Key では、同じ中身の求めしか送れないため)。
+export function stripeBusinessUrl(
+  appEnv: string | undefined,
+  siteUrl: string,
+  producerId: string,
+): string {
+  return appEnv === "development"
+    ? DEVELOPMENT_BUSINESS_URL
+    : producerPageUrl(siteUrl, producerId);
 }
 
 // producerId を渡したときは、その生産者だけを作る(同意の確定のあと)。渡さないときは、アカウントがない生産者を、
@@ -80,7 +96,7 @@ async function createOne(
   try {
     accountId = await gateway.createProducerAccount({
       producerId,
-      businessUrl: producerPageUrl(deps.siteUrl, producerId),
+      businessUrl: stripeBusinessUrl(deps.appEnv, deps.siteUrl, producerId),
     });
   } catch (stripeError) {
     // 作れなかった生産者は、次の回に作り直す。ログには、生産者の id だけを出す。

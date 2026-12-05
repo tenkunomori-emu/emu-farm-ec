@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // 入口は、だれのリクエストかを確かめ、モジュールを呼ぶだけである(SYS-050)。モジュールの処理は、モジュールの単体テストで確かめる
 // (src/modules/account/cleanup.serial.test.ts)。ここでは、モジュールを置き換え、秘密の値のない呼び出しを受け付けないこと(TST-037)と、
-// 1時間ごとの処理(OPS-039、生産者の Stripe のアカウントの作り直し)をすべて呼び、1つが失敗しても残りを呼ぶことを確かめる。
+// 1時間ごとの処理(OPS-039、OPS-050)をすべて呼び、1つが失敗しても残りを呼ぶことを確かめる。
 
 const mocks = vi.hoisted(() => ({
   deleteExpiredApplications: vi.fn(),

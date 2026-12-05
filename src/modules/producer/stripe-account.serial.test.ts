@@ -12,8 +12,10 @@ import { StripeBlockedError } from "../stripe/environment";
 
 import {
   createPendingStripeAccounts,
+  DEVELOPMENT_BUSINESS_URL,
   producerPageUrl,
   type StripeAccountDeps,
+  stripeBusinessUrl,
 } from "./stripe-account";
 
 // 生産者の Stripe のアカウントを作り、ID を記録すること(IF-009、TRN-034、OPS-030〜OPS-032)を、
@@ -21,7 +23,7 @@ import {
 // アカウントがない生産者をすべて選ぶため、ほかのテストと同時に動かさず(TST-023)、テストごとに記録を消してから始める。
 
 const db = createTestSupabase();
-const siteUrl = "http://localhost:3000";
+const siteUrl = "https://example.com";
 
 // 生産者ごとに、決まった ID を返す、置き換えた窓口。
 function fakeGateway(fail: (producerId: string) => boolean = () => false) {
@@ -40,7 +42,7 @@ function deps(
   gateway: ReturnType<typeof fakeGateway>,
   createStripeGateway = vi.fn(() => gateway),
 ): StripeAccountDeps & { createStripeGateway: typeof createStripeGateway } {
-  return { db, siteUrl, createStripeGateway };
+  return { db, siteUrl, appEnv: "staging", createStripeGateway };
 }
 
 async function stripeAccountOf(producerId: string) {
@@ -270,6 +272,23 @@ describe("createPendingStripeAccounts(生産者を指定したとき)", () => {
     expect((await stripeAccountOf(other.producerId)).stripe_account_id).toBe(
       null,
     );
+  });
+});
+
+describe("stripeBusinessUrl", () => {
+  it("検証と本番では、生産者のページの URL を入れる(IF-009)", () => {
+    expect(stripeBusinessUrl("staging", "https://example.com", "p-1")).toBe(
+      "https://example.com/producers/p-1",
+    );
+    expect(stripeBusinessUrl("production", "https://example.com", "p-1")).toBe(
+      "https://example.com/producers/p-1",
+    );
+  });
+
+  it("手元と CI では、Stripe のテスト用の値を入れる(手元のサイトの URL を、Stripe が受け付けないため)", () => {
+    expect(
+      stripeBusinessUrl("development", "http://localhost:3000", "p-1"),
+    ).toBe(DEVELOPMENT_BUSINESS_URL);
   });
 });
 

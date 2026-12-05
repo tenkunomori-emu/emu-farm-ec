@@ -101,7 +101,7 @@ async function memberIdOfEmail(email: string): Promise<string> {
   return data.id;
 }
 
-// 同意のあと、生産者の Stripe のアカウントが作られ、ウェブサイトの項目に生産者のページの URL が入っていることを確かめ(IF-009)、
+// 同意のあと、生産者の Stripe のアカウントが作られ、ウェブサイトの項目に値が入っていることを確かめ(IF-009)、
 // そのアカウントを閉じる。サイトは、応答を返したあとにアカウントを作るため、ID が記録されるまで待つ。
 async function expectStripeAccountCreatedAndClose(
   memberId: string,
@@ -146,8 +146,9 @@ async function expectStripeAccountCreatedAndClose(
       requirements_collector: "stripe",
     });
     expect(account.metadata?.producer_id).toBe(producerId);
-    expect(account.defaults?.profile?.business_url).toMatch(
-      new RegExp(`/producers/${producerId}$`),
+    // 手元と CI では、ウェブサイトに Stripe のテスト用の値を入れる(IF-009)。生産者のページの URL の形は、単体テストで確かめる。
+    expect(account.defaults?.profile?.business_url).toBe(
+      "https://accessible.stripe.com",
     );
   } finally {
     await stripe.v2.core.accounts.close(id, {

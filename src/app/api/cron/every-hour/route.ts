@@ -81,7 +81,7 @@ export async function GET(request: Request): Promise<Response> {
     ok = false;
   }
 
-  // Stripe のアカウントを作れなかった生産者に、作り直す(IF-009、OPS-030)。
+  // Stripe のアカウントを作れなかった生産者に、作り直す(IF-009、OPS-050)。
   try {
     const result = await createPendingProducerStripeAccounts();
     if (result.failed > 0) {

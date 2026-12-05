@@ -63,7 +63,7 @@ export async function submitConsent(
   switch (result.status) {
     case "accepted": {
       // 生産者の Stripe のアカウントは、応答を返したあとに作る(IF-009)。同意の画面は、Stripe を待たない。
-      // 作れなかったときは、1時間ごとの処理が作り直す(OPS-030)。
+      // 作れなかったときは、1時間ごとの処理が作り直す(OPS-050)。
       const producerId = result.producerId;
       if (producerId) {
         after(async () => {

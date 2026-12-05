@@ -153,6 +153,7 @@ function createStripeAccountDeps(): stripeAccount.StripeAccountDeps {
     db: createAdminClient(),
     createStripeGateway: () => createStripeGateway(),
     siteUrl: requireEnv("SITE_URL"),
+    appEnv: process.env.APP_ENV,
   };
 }
 
@@ -166,7 +167,7 @@ export function createProducerStripeAccount(
   });
 }
 
-// Stripe のアカウントがまだない生産者に、Stripe のアカウントを作り直す(IF-009、OPS-030)。1時間ごとの処理が呼ぶ。
+// Stripe のアカウントがまだない生産者に、Stripe のアカウントを作り直す(IF-009、OPS-050)。1時間ごとの処理が呼ぶ。
 export function createPendingProducerStripeAccounts(): Promise<stripeAccount.StripeAccountResult> {
   return stripeAccount.createPendingStripeAccounts(createStripeAccountDeps());
 }
