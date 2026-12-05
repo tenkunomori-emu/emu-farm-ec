@@ -35,14 +35,27 @@ function fakeGateway(fail: (producerId: string) => boolean = () => false) {
       return `acct_${input.producerId.replaceAll("-", "")}`;
     },
   );
-  return { createProducerAccount };
+  // ID を記録したあとの読み直し(基本設計書の「生産者のアカウント」の節の注記)では、作った直後のアカウントの状態を返す。
+  const readProducerAccountStatus = vi.fn(async () => ({
+    paymentsEnabled: false,
+    requirementsDue: true,
+    deadline: null,
+    payoutsEnabled: false,
+  }));
+  return { createProducerAccount, readProducerAccountStatus };
 }
 
 function deps(
   gateway: ReturnType<typeof fakeGateway>,
   createStripeGateway = vi.fn(() => gateway),
 ): StripeAccountDeps & { createStripeGateway: typeof createStripeGateway } {
-  return { db, siteUrl, appEnv: "staging", createStripeGateway };
+  return {
+    db,
+    siteUrl,
+    appEnv: "staging",
+    newId: () => crypto.randomUUID(),
+    createStripeGateway,
+  };
 }
 
 async function stripeAccountOf(producerId: string) {
@@ -72,7 +85,7 @@ describe("createPendingStripeAccounts", () => {
     const gateway = fakeGateway();
     const d = deps(gateway);
 
-    await expect(createPendingStripeAccounts(d)).resolves.toEqual({
+    await expect(createPendingStripeAccounts(d)).resolves.toMatchObject({
       created: 0,
       failed: 0,
     });
@@ -84,7 +97,9 @@ describe("createPendingStripeAccounts", () => {
     const p2 = await createProducer(db);
     const gateway = fakeGateway();
 
-    await expect(createPendingStripeAccounts(deps(gateway))).resolves.toEqual({
+    await expect(
+      createPendingStripeAccounts(deps(gateway)),
+    ).resolves.toMatchObject({
       created: 2,
       failed: 0,
     });
@@ -105,12 +120,56 @@ describe("createPendingStripeAccounts", () => {
     );
   });
 
+  it("ID を記録したあと、そのアカウントを読み直して状態を合わせ、記録した知らせの id を返す(「生産者のアカウント」の節の注記)", async () => {
+    const producer = await createProducer(db);
+    const gateway = fakeGateway();
+
+    const result = await createPendingStripeAccounts(deps(gateway));
+
+    expect(result).toMatchObject({ created: 1, failed: 0 });
+    expect(result.notificationIds).toHaveLength(1);
+    expect(gateway.readProducerAccountStatus).toHaveBeenCalledWith(
+      expectedAccountId(producer.producerId),
+    );
+    const { data, error } = await db
+      .from("producers")
+      .select("stripe_requirements_due, stripe_state_version")
+      .eq("id", producer.producerId)
+      .single();
+    if (error) {
+      throw error;
+    }
+    expect(data).toEqual({
+      stripe_requirements_due: true,
+      stripe_state_version: 1,
+    });
+  });
+
+  it("ID を記録したあとの読み直しに失敗しても、作れたと数え、知らせの id は返さない(次の知らせと突き合わせが拾う)", async () => {
+    const producer = await createProducer(db);
+    const gateway = fakeGateway();
+    gateway.readProducerAccountStatus.mockRejectedValue(
+      new Error("stripe error"),
+    );
+
+    await expect(createPendingStripeAccounts(deps(gateway))).resolves.toEqual({
+      created: 1,
+      failed: 0,
+      notificationIds: [],
+    });
+    expect((await stripeAccountOf(producer.producerId)).stripe_account_id).toBe(
+      expectedAccountId(producer.producerId),
+    );
+  });
+
   it("役割が外れた生産者と、アカウントがある生産者には作らない", async () => {
     const removed = await createProducer(db, { removed: true });
     await createProducer(db, { stripeAccountId: "acct_existing" });
     const gateway = fakeGateway();
 
-    await expect(createPendingStripeAccounts(deps(gateway))).resolves.toEqual({
+    await expect(
+      createPendingStripeAccounts(deps(gateway)),
+    ).resolves.toMatchObject({
       created: 0,
       failed: 0,
     });
@@ -128,7 +187,9 @@ describe("createPendingStripeAccounts", () => {
       (producerId) => producerId === failing.producerId && failOnce,
     );
 
-    await expect(createPendingStripeAccounts(deps(gateway))).resolves.toEqual({
+    await expect(
+      createPendingStripeAccounts(deps(gateway)),
+    ).resolves.toMatchObject({
       created: 1,
       failed: 1,
     });
@@ -141,7 +202,9 @@ describe("createPendingStripeAccounts", () => {
 
     // 5分以内の回では、選ばない。
     failOnce = false;
-    await expect(createPendingStripeAccounts(deps(gateway))).resolves.toEqual({
+    await expect(
+      createPendingStripeAccounts(deps(gateway)),
+    ).resolves.toMatchObject({
       created: 0,
       failed: 0,
     });
@@ -150,7 +213,9 @@ describe("createPendingStripeAccounts", () => {
       failing.producerId,
       new Date(Date.now() - 6 * 60 * 1000),
     );
-    await expect(createPendingStripeAccounts(deps(gateway))).resolves.toEqual({
+    await expect(
+      createPendingStripeAccounts(deps(gateway)),
+    ).resolves.toMatchObject({
       created: 1,
       failed: 0,
     });
@@ -189,7 +254,7 @@ describe("createPendingStripeAccounts", () => {
       }),
     );
 
-    await expect(createPendingStripeAccounts(d)).resolves.toEqual({
+    await expect(createPendingStripeAccounts(d)).resolves.toMatchObject({
       created: 0,
       failed: 1,
     });
@@ -207,10 +272,10 @@ describe("createPendingStripeAccounts", () => {
 
     await expect(
       createPendingStripeAccounts(deps(gateway), { limit: 2 }),
-    ).resolves.toEqual({ created: 2, failed: 0 });
+    ).resolves.toMatchObject({ created: 2, failed: 0 });
     await expect(
       createPendingStripeAccounts(deps(gateway), { limit: 2 }),
-    ).resolves.toEqual({ created: 1, failed: 0 });
+    ).resolves.toMatchObject({ created: 1, failed: 0 });
   });
 
   it("作れない生産者が残っても、一度も試していない生産者を先に作る", async () => {
@@ -263,7 +328,7 @@ describe("createPendingStripeAccounts(生産者を指定したとき)", () => {
       createPendingStripeAccounts(deps(gateway), {
         producerId: target.producerId,
       }),
-    ).resolves.toEqual({ created: 1, failed: 0 });
+    ).resolves.toMatchObject({ created: 1, failed: 0 });
 
     expect(gateway.createProducerAccount).toHaveBeenCalledTimes(1);
     expect((await stripeAccountOf(target.producerId)).stripe_account_id).toBe(

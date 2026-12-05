@@ -10,6 +10,7 @@ import {
   deleteInvitedAccount,
   expiringLinkTokenHash,
   expiringLinkUrl,
+  getMemberRecipient,
   getSignedInAccount,
   issueExpiringLink,
 } from "@/modules/account";
@@ -19,6 +20,7 @@ import * as consent from "./consent";
 import * as invitations from "./invitations";
 import * as recipients from "./notification-recipients";
 import * as stripeAccount from "./stripe-account";
+import * as stripeAccountState from "./stripe-account-state";
 
 // 生産者(基本設計書の SYS-034)。生産者の招待(ENT-006)と、生産者(ENT-005)のデータを持つ。
 
@@ -35,8 +37,12 @@ export type {
   ReissueResult,
   UnusableInvitationStatus,
 } from "./consent";
-export type { ProducerInvitationRecipient } from "./notification-recipients";
+export type {
+  ProducerInvitationRecipient,
+  ProducerStripeNoticeRecipient,
+} from "./notification-recipients";
 export type { StripeAccountResult } from "./stripe-account";
+export type { CheckResult, SyncResult } from "./stripe-account-state";
 export { PRODUCER_INVITATION_PATH } from "./invitations";
 
 function createInvitationDeps(): invitations.InvitationDeps {
@@ -89,11 +95,25 @@ export function listOpenProducerInvitations(
   return invitations.listOpenInvitations({ createUserClient }, accessToken);
 }
 
+function createReadDeps(): recipients.ProducerReadDeps {
+  return {
+    db: createAdminClient(),
+    expiringLinkUrl,
+    getMemberRecipient,
+    now: () => new Date(),
+  };
+}
+
 // 生産者の招待のメールの宛先(IF-057、IF-090)。「知らせ」が、送るときに呼ぶ。
 export function getProducerInvitationRecipient(linkId: string) {
-  return recipients.getProducerInvitationRecipient(
-    { db: createAdminClient(), expiringLinkUrl, now: () => new Date() },
-    linkId,
+  return recipients.getProducerInvitationRecipient(createReadDeps(), linkId);
+}
+
+// Stripe の求めと、受け付けが止まった知らせ(IF-083)の宛先と中身(IF-057)。「知らせ」が、送るときに呼ぶ。
+export function getProducerStripeNoticeRecipient(notificationId: string) {
+  return recipients.getProducerStripeNoticeRecipient(
+    createReadDeps(),
+    notificationId,
   );
 }
 
@@ -154,6 +174,7 @@ function createStripeAccountDeps(): stripeAccount.StripeAccountDeps {
     createStripeGateway: () => createStripeGateway(),
     siteUrl: requireEnv("SITE_URL"),
     appEnv: process.env.APP_ENV,
+    newId: randomUUID,
   };
 }
 
@@ -170,4 +191,30 @@ export function createProducerStripeAccount(
 // Stripe のアカウントがまだない生産者に、Stripe のアカウントを作り直す(IF-009、OPS-050)。1時間ごとの処理が呼ぶ。
 export function createPendingProducerStripeAccounts(): Promise<stripeAccount.StripeAccountResult> {
   return stripeAccount.createPendingStripeAccounts(createStripeAccountDeps());
+}
+
+function createStripeAccountStateDeps(): stripeAccountState.StripeAccountStateDeps {
+  return {
+    db: createAdminClient(),
+    createStripeGateway: () => createStripeGateway(),
+    newId: randomUUID,
+  };
+}
+
+// Stripe の知らせ(IF-053)が指すアカウントの生産者を読み直し、状態を合わせる。Stripe の知らせの入口が、署名を確かめたあとに呼ぶ。
+// notified のときは、入口が、返した id で知らせを送る。
+export function syncProducerStripeAccountByAccountId(
+  accountId: string,
+): Promise<stripeAccountState.SyncResult> {
+  return stripeAccountState.syncStripeAccountStateByAccountId(
+    createStripeAccountStateDeps(),
+    accountId,
+  );
+}
+
+// 生産者の Stripe のアカウントの、1日1回の突き合わせ(OPS-041、IF-047)。1日1回の処理の入口が呼び、返した id で知らせを送る。
+export function checkProducerStripeAccounts(): Promise<stripeAccountState.CheckResult> {
+  return stripeAccountState.checkStripeAccountStates(
+    createStripeAccountStateDeps(),
+  );
 }

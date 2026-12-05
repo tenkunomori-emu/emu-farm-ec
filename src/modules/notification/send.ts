@@ -7,6 +7,7 @@ import {
   memberRegistrationRefusedMail,
   passwordResetMail,
   producerInvitationMail,
+  producerStripeRequirementsMail,
   registrationConfirmationMail,
   secondFactorEnrollmentMail,
   secondFactorRegisteredMail,
@@ -39,6 +40,14 @@ export type RecipientReader = {
   getProducerInvitationRecipient(
     linkId: string,
   ): Promise<{ to: string; inviteUrl: string } | null>;
+  // 中身は、知らせを記録したときの状態である(送り直しでも同じ文面にするため。IF-105)。
+  getProducerStripeNoticeRecipient(notificationId: string): Promise<{
+    to: string;
+    paymentsEnabled: boolean;
+    requirementsDue: boolean;
+    deadline: string | null;
+    payoutsEnabled: boolean;
+  } | null>;
 };
 
 export type NotificationDeps = {
@@ -241,6 +250,21 @@ async function compose(
       );
       return (
         recipient && producerInvitationMail(recipient.to, recipient.inviteUrl)
+      );
+    }
+    case "producer_stripe_requirements": {
+      // 宛先は生産者である(表の決まり sent_notifications_kind_recipient_check)。中身は、知らせの id で読む。
+      requireRecipient(notification.recipient_producer_id, notification);
+      const recipient = await deps.recipients.getProducerStripeNoticeRecipient(
+        notification.id,
+      );
+      return (
+        recipient &&
+        producerStripeRequirementsMail(
+          recipient.to,
+          recipient,
+          new URL("/login", deps.siteUrl).toString(),
+        )
       );
     }
   }

@@ -63,12 +63,15 @@ export async function submitConsent(
   switch (result.status) {
     case "accepted": {
       // 生産者の Stripe のアカウントは、応答を返したあとに作る(IF-009)。同意の画面は、Stripe を待たない。
-      // 作れなかったときは、1時間ごとの処理が作り直す(OPS-050)。
+      // 作れなかったときは、1時間ごとの処理が作り直す(OPS-050)。作ったあとの読み直しで記録した知らせ(IF-083)を送る。
       const producerId = result.producerId;
       if (producerId) {
         after(async () => {
           try {
-            await createProducerStripeAccount(producerId);
+            const created = await createProducerStripeAccount(producerId);
+            for (const notificationId of created.notificationIds) {
+              await sendNotification(notificationId);
+            }
           } catch (error) {
             console.error(
               "生産者の Stripe のアカウントを作る処理に失敗した",

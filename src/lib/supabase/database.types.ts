@@ -121,16 +121,42 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"producers": {
+                },"producer_stripe_notices": {
                   Row: {
-                    "application_fee_percent": number,"created_at": string,"id": string,"invitation_id": string,"member_id": string,"removed_at": string | null,"stripe_account_attempted_at": string | null,"stripe_account_id": string | null,"terms_agreed_at": string
+                    "created_at": string,"notification_id": string,"payments_enabled": boolean,"payouts_enabled": boolean,"producer_id": string,"requirements_deadline": string | null,"requirements_due": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "application_fee_percent"?: number,"created_at"?: string,"id"?: string,"invitation_id": string,"member_id": string,"removed_at"?: string | null,"stripe_account_attempted_at"?: string | null,"stripe_account_id"?: string | null,"terms_agreed_at": string
+                    "created_at"?: string,"notification_id": string,"payments_enabled": boolean,"payouts_enabled": boolean,"producer_id": string,"requirements_deadline"?: string | null,"requirements_due": boolean
                   }
                   Update: {
-                    "application_fee_percent"?: number,"created_at"?: string,"id"?: string,"invitation_id"?: string,"member_id"?: string,"removed_at"?: string | null,"stripe_account_attempted_at"?: string | null,"stripe_account_id"?: string | null,"terms_agreed_at"?: string
+                    "created_at"?: string,"notification_id"?: string,"payments_enabled"?: boolean,"payouts_enabled"?: boolean,"producer_id"?: string,"requirements_deadline"?: string | null,"requirements_due"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "producer_stripe_notices_notification_id_fkey"
+      columns: ["notification_id"]
+isOneToOne: true
+      referencedRelation: "sent_notifications"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "producer_stripe_notices_producer_id_fkey"
+      columns: ["producer_id"]
+isOneToOne: false
+      referencedRelation: "producers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"producers": {
+                  Row: {
+                    "application_fee_percent": number,"created_at": string,"id": string,"invitation_id": string,"member_id": string,"removed_at": string | null,"stripe_account_attempted_at": string | null,"stripe_account_id": string | null,"stripe_checked_at": string | null,"stripe_payments_enabled": boolean,"stripe_payouts_enabled": boolean,"stripe_requirements_deadline": string | null,"stripe_requirements_due": boolean,"stripe_state_version": number,"terms_agreed_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "application_fee_percent"?: number,"created_at"?: string,"id"?: string,"invitation_id": string,"member_id": string,"removed_at"?: string | null,"stripe_account_attempted_at"?: string | null,"stripe_account_id"?: string | null,"stripe_checked_at"?: string | null,"stripe_payments_enabled"?: boolean,"stripe_payouts_enabled"?: boolean,"stripe_requirements_deadline"?: string | null,"stripe_requirements_due"?: boolean,"stripe_state_version"?: number,"terms_agreed_at": string
+                  }
+                  Update: {
+                    "application_fee_percent"?: number,"created_at"?: string,"id"?: string,"invitation_id"?: string,"member_id"?: string,"removed_at"?: string | null,"stripe_account_attempted_at"?: string | null,"stripe_account_id"?: string | null,"stripe_checked_at"?: string | null,"stripe_payments_enabled"?: boolean,"stripe_payouts_enabled"?: boolean,"stripe_requirements_deadline"?: string | null,"stripe_requirements_due"?: boolean,"stripe_state_version"?: number,"terms_agreed_at"?: string
                   }
                   Relationships: [
                     {
@@ -149,14 +175,14 @@ isOneToOne: true
                   ]
                 },"sent_notifications": {
                   Row: {
-                    "created_at": string,"id": string,"kind": string,"recipient_admin_id": string | null,"recipient_link_id": string | null,"recipient_member_id": string | null,"second_factor_id": string | null,"sent_at": string | null,"skipped_at": string | null,"undelivered_at": string | null
+                    "created_at": string,"id": string,"kind": string,"recipient_admin_id": string | null,"recipient_link_id": string | null,"recipient_member_id": string | null,"recipient_producer_id": string | null,"second_factor_id": string | null,"sent_at": string | null,"skipped_at": string | null,"undelivered_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id": string,"kind": string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"second_factor_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
+                    "created_at"?: string,"id": string,"kind": string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"recipient_producer_id"?: string | null,"second_factor_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"kind"?: string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"second_factor_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
+                    "created_at"?: string,"id"?: string,"kind"?: string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"recipient_producer_id"?: string | null,"second_factor_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -176,6 +202,12 @@ isOneToOne: false
       columns: ["recipient_member_id"]
 isOneToOne: false
       referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sent_notifications_recipient_producer_id_fkey"
+      columns: ["recipient_producer_id"]
+isOneToOne: false
+      referencedRelation: "producers"
       referencedColumns: ["id"]
     }
                   ]
@@ -399,6 +431,7 @@ isOneToOne: false
 "recipient_admin_id": string | null,
 "recipient_link_id": string | null,
 "recipient_member_id": string | null,
+"recipient_producer_id": string | null,
 "second_factor_id": string | null,
 "sent_at": string | null,
 "skipped_at": string | null,
@@ -432,6 +465,9 @@ isOneToOne: false
       } },
 "producer_claim_pending_stripe_accounts":
 { Args: { "p_limit": number,"p_producer_id"?: string }; Returns: string[]
+                           },
+"producer_claim_stripe_account_checks":
+{ Args: { "p_limit": number }; Returns: string[]
                            },
 "producer_find_by_invitation_token":
 { Args: { "p_token_hash": string }; Returns: string
@@ -470,6 +506,9 @@ isOneToOne: false
                            },
 "producer_send_invitation":
 { Args: { "p_auth_user_id": string,"p_email": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_session_id": string,"p_token_hash": string }; Returns: string
+                           },
+"producer_sync_stripe_account":
+{ Args: { "p_deadline"?: string,"p_expected_version": number,"p_notification_id": string,"p_payments_enabled": boolean,"p_payouts_enabled"?: boolean,"p_producer_id": string,"p_requirements_due": boolean }; Returns: string
                            }
           }
           Enums: {

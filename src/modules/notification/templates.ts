@@ -156,3 +156,64 @@ export function producerInvitationMail(to: string, inviteUrl: string): Mail {
     ].join("\n"),
   };
 }
+
+// Stripe の求めと、受け付けが止まった知らせ(IF-083)。Stripe が生産者に情報を求めたときと、支払いの受け付けか入金を止めたときに
+// 送る(FR-260)。中身は、知らせを記録したときの状態で、送り直しでも変わらない(IF-105)。
+// 生産者は Stripe のダッシュボードを使わず、情報はサイトの中で出す(FR-007、FR-010)。
+export type ProducerStripeNotice = {
+  paymentsEnabled: boolean;
+  requirementsDue: boolean;
+  // 情報を出す期限(ISO 8601)。ないときは null で、期限は書かない。
+  deadline: string | null;
+  payoutsEnabled: boolean;
+};
+
+const deadlineFormat = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+export function producerStripeRequirementsMail(
+  to: string,
+  notice: ProducerStripeNotice,
+  loginUrl: string,
+): Mail {
+  const lines: string[] = [];
+  if (notice.requirementsDue) {
+    lines.push(
+      `${siteName}の決済を扱う Stripe が、売上の受け取りに必要な情報の提出を求めています。`,
+    );
+    if (notice.deadline) {
+      lines.push(
+        `提出の期限は、${deadlineFormat.format(new Date(notice.deadline))}(日本時間)です。`,
+      );
+    }
+  }
+  if (!notice.paymentsEnabled) {
+    lines.push(
+      "Stripe が支払いの受け付けを有効にしていないため、今は、あなたの商品を注文できません。",
+    );
+  }
+  if (!notice.payoutsEnabled) {
+    lines.push("Stripe が、売上の入金を有効にしていません。");
+  }
+  return {
+    to,
+    subject: notice.requirementsDue
+      ? `【${siteName}】Stripe が情報の提出を求めています`
+      : `【${siteName}】Stripe の支払いの受け付けか入金が止まっています`,
+    text: [
+      ...lines,
+      "",
+      "次のページからログインし、生産者の画面で、求められている情報を確かめて提出してください。",
+      "",
+      loginUrl,
+      "",
+      "提出した情報を Stripe が確かめ終えると、支払いの受け付けと入金が有効になります。",
+    ].join("\n"),
+  };
+}

@@ -15,8 +15,13 @@ const producerMocks = vi.hoisted(() => ({
   createPendingProducerStripeAccounts: vi.fn(),
 }));
 
+const notificationMocks = vi.hoisted(() => ({
+  sendNotification: vi.fn(),
+}));
+
 vi.mock("@/modules/account", () => mocks);
 vi.mock("@/modules/producer", () => producerMocks);
+vi.mock("@/modules/notification", () => notificationMocks);
 
 import { GET } from "./route";
 
@@ -39,7 +44,9 @@ beforeEach(() => {
   producerMocks.createPendingProducerStripeAccounts.mockResolvedValue({
     created: 0,
     failed: 0,
+    notificationIds: [],
   });
+  notificationMocks.sendNotification.mockResolvedValue("sent");
   vi.stubEnv("CRON_SECRET", secret);
 });
 
@@ -57,6 +64,7 @@ describe("1時間ごとの処理の入口", () => {
     for (const fn of [
       ...Object.values(mocks),
       ...Object.values(producerMocks),
+      ...Object.values(notificationMocks),
     ]) {
       expect(fn).not.toHaveBeenCalled();
     }
@@ -106,6 +114,7 @@ describe("1時間ごとの処理の入口", () => {
     producerMocks.createPendingProducerStripeAccounts.mockResolvedValue({
       created: 0,
       failed: 1,
+      notificationIds: [],
     });
 
     const response = await GET(request(`Bearer ${secret}`));
@@ -114,6 +123,22 @@ describe("1時間ごとの処理の入口", () => {
     for (const fn of Object.values(mocks)) {
       expect(fn).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it("Stripe のアカウントを作ったあとの読み直しで記録した知らせを送る(IF-083)", async () => {
+    producerMocks.createPendingProducerStripeAccounts.mockResolvedValue({
+      created: 2,
+      failed: 0,
+      notificationIds: ["n1", "n2"],
+    });
+
+    const response = await GET(request(`Bearer ${secret}`));
+
+    expect(response.status).toBe(200);
+    expect(notificationMocks.sendNotification.mock.calls).toEqual([
+      ["n1"],
+      ["n2"],
+    ]);
   });
 
   it("作り直しの処理が例外を投げても 500 を返す", async () => {

@@ -75,3 +75,36 @@ export async function setStripeAccountAttemptedAt(
     await sql.end();
   }
 }
+
+// 生産者の Stripe のアカウントを読み直した日時を変える。1日1回の突き合わせで選ぶ順を、待たずに確かめるためである(TST-025)。
+export async function setStripeCheckedAt(
+  producerId: string,
+  checkedAt: Date | null,
+): Promise<void> {
+  const sql = openTestDatabase();
+  try {
+    await sql`
+      update public.producers
+      set stripe_checked_at = ${checkedAt}
+      where id = ${producerId}
+    `;
+  } finally {
+    await sql.end();
+  }
+}
+
+// 生産者の Stripe のアカウントの状態の版の番号を上げる。ほかの処理が先に書いたこと(同じ時に届いた知らせ)を起こすためである。
+export async function bumpStripeStateVersion(
+  producerId: string,
+): Promise<void> {
+  const sql = openTestDatabase();
+  try {
+    await sql`
+      update public.producers
+      set stripe_state_version = stripe_state_version + 1
+      where id = ${producerId}
+    `;
+  } finally {
+    await sql.end();
+  }
+}
