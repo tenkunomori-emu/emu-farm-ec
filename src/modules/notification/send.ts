@@ -263,7 +263,9 @@ async function compose(
         producerStripeRequirementsMail(
           recipient.to,
           recipient,
-          new URL("/login", deps.siteUrl).toString(),
+          // 生産者の画面の入口(/producer)。Stripe が情報を求めている生産者に、受け取りの登録への案内を示す。
+          // ログインしていないときは、ログインのページを経て、ここに戻る。
+          new URL("/producer", deps.siteUrl).toString(),
         )
       );
     }

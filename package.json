@@ -19,6 +19,8 @@
     "db:types": "supabase gen types --lang typescript --schema public > src/lib/supabase/database.types.ts"
   },
   "dependencies": {
+    "@stripe/connect-js": "3.5.1",
+    "@stripe/react-connect-js": "3.5.2",
     "@supabase/supabase-js": "2.119.2",
     "botid": "1.5.13",
     "next": "16.4.6",

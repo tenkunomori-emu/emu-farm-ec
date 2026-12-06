@@ -1,0 +1,153 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, type Page, test } from "@playwright/test";
+
+import { createMember } from "../support/account-fixtures";
+import { enrollFirstFactor, logInAsMember } from "../support/e2e-member";
+import {
+  createProducer,
+  setStripeAccountState,
+} from "../support/producer-fixtures";
+import { createTestSupabase } from "../support/supabase";
+
+// 生産者の画面の入口と枠、受け取りの登録と設定(SCR-040、SCR-041。FR-010、FR-148)を、本番と同じビルドで、画面から確かめる
+// (基本設計書の TST-003)。生産者は、データベースに直接作る(TST-023)。同意の画面は、tests/e2e/producer-consent.spec.ts で確かめる。
+// Stripe のアカウントがない生産者を使い、Stripe の部品は読み込まない。部品の中身(Stripe のログインと入力)は、
+// SMS の確認コードを使うため、検証の環境で人が確かめる(Issue #280 の完了の条件)。
+
+const password = "correct-horse-battery";
+
+// 文で探すときは、表示しているページの main の中だけを探す。Next.js(Cache Components)は、画面の中で移ったときに、
+// 前のページを隠したまま残すため、ページ全体から文で探すと、隠れた前のページの文も見つかる。
+// 役割で探す(getByRole)と、隠れたものは含まれない。
+function visibleMain(page: Page) {
+  return page.getByRole("main");
+}
+
+test.use({ actionTimeout: 10_000 });
+
+test("Stripe のアカウントがまだない生産者は、注文の履歴から生産者の画面に移れ、受け取りの登録が準備中と示される(FR-148、TRN-034 の下の注記)", async ({
+  page,
+}) => {
+  const producer = await createProducer(createTestSupabase(), { password });
+
+  // 生産者の役割を持つ会員は、ログインのあと、2段階認証の手段の登録を求められる(FR-247)。
+  await logInAsMember(page, producer.email, password);
+  await expect(page).toHaveURL(/\/second-factor(\?|$)/);
+  await enrollFirstFactor(page, producer.email);
+
+  // 注文の履歴に、生産者の画面へのリンクがある(FR-148)。
+  await page.goto("/account/orders");
+  await page.getByRole("link", { name: "生産者の画面へ" }).click();
+  await expect(page).toHaveURL(/\/producer$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "生産者の画面" }),
+  ).toBeVisible();
+  await expect(
+    visibleMain(page).getByText("売上の受け取りの登録を準備しています。"),
+  ).toBeVisible();
+
+  // 枠のリンクから、受け取りの登録に移れる。用意するものの案内があり、部品の代わりに準備中と示す。
+  const nav = page.getByRole("navigation", { name: "生産者の画面" });
+  await expect(
+    nav.getByRole("link", { name: "注文の履歴(購入者の画面)" }),
+  ).toBeVisible();
+  await expect(
+    nav.getByRole("link", { name: "2段階認証の手段" }),
+  ).toBeVisible();
+  await nav.getByRole("link", { name: "受け取りの登録" }).click();
+  await expect(page).toHaveURL(/\/producer\/onboarding$/);
+  await expect(
+    page.getByRole("heading", { level: 2, name: "登録の前に用意するもの" }),
+  ).toBeVisible();
+  await expect(
+    visibleMain(page).getByText("写真付きの身分証明書"),
+  ).toBeVisible();
+  await expect(
+    visibleMain(page).getByText("売上の受け取りの登録を準備しています。"),
+  ).toBeVisible();
+
+  await page
+    .getByRole("navigation", { name: "生産者の画面" })
+    .getByRole("link", { name: "受け取りの設定" })
+    .click();
+  await expect(page).toHaveURL(/\/producer\/settings$/);
+  await expect(
+    visibleMain(page).getByText("売上の受け取りの登録を準備しています。"),
+  ).toBeVisible();
+});
+
+test("Stripe が情報を求めている生産者には、生産者の画面の入口に、期限と、注文できないことと、受け取りの登録へ進む案内を示す(IF-012、FR-260)", async ({
+  page,
+}) => {
+  // Stripe のアカウントの ID は、実在しない値にする。CI には公開可能キーを置かないため、部品は読み込まず、Stripe も呼ばない。
+  const producer = await createProducer(createTestSupabase(), {
+    password,
+    stripeAccountId: `acct_e2e${randomUUID().replaceAll("-", "")}`,
+  });
+  await setStripeAccountState(producer.producerId, {
+    requirementsDue: true,
+    requirementsDeadline: new Date("2027-01-19T15:00:00.000Z"),
+    paymentsEnabled: false,
+  });
+
+  await logInAsMember(page, producer.email, password);
+  await expect(page).toHaveURL(/\/second-factor(\?|$)/);
+  await enrollFirstFactor(page, producer.email);
+
+  await page.goto("/producer");
+  const main = visibleMain(page);
+  await expect(
+    main.getByText(
+      "決済を扱う Stripe が、売上の受け取りに必要な情報の提出を求めています。",
+    ),
+  ).toBeVisible();
+  await expect(
+    main.getByText("提出の期限は、2027年1月20日 0:00(日本時間)です。"),
+  ).toBeVisible();
+  await expect(
+    main.getByText(
+      "Stripe が支払いの受け付けを有効にするまで、あなたの商品は注文できません。",
+    ),
+  ).toBeVisible();
+  await expect(
+    main.getByText("売上の受け取りの登録を準備しています。"),
+  ).toHaveCount(0);
+
+  await main.getByRole("link", { name: "受け取りの登録へ進む" }).click();
+  await expect(page).toHaveURL(/\/producer\/onboarding$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "受け取りの登録" }),
+  ).toBeVisible();
+});
+
+test("ログインしていない人は、生産者の画面を開くとログインのページに移り、生産者の役割がない会員は、ログインしても生産者の画面を開けない(AUTH-007、AUTH-030)", async ({
+  page,
+}) => {
+  const member = await createMember(createTestSupabase(), { password });
+
+  await page.goto("/producer");
+  await expect(page).toHaveURL(/\/login\?next=%2Fproducer$/);
+
+  // ログインのあと、開こうとした生産者の画面に戻るが、役割がないため、ページがないことを示す。
+  await logInAsMember(page, member.email, password, { stayOnPage: true });
+  await expect(page).toHaveURL(/\/producer$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "ページが見つかりません" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "生産者の画面" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("link", { name: "受け取りの登録" })).toHaveCount(
+    0,
+  );
+
+  // 注文の履歴に、生産者の画面へのリンクはない(FR-148)。
+  await page.goto("/account/orders");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "注文の履歴" }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "生産者の画面へ" })).toHaveCount(
+    0,
+  );
+});

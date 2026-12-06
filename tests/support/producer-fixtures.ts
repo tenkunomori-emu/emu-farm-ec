@@ -25,10 +25,12 @@ export async function createProducer(
     createdAt?: Date;
     removed?: boolean;
     stripeAccountId?: string;
+    // ログインを確かめるテスト(E2E テスト)は、パスワードを渡す。
+    password?: string;
   } = {},
 ): Promise<Producer> {
   const staff = await createStaff(db);
-  const member = await createMember(db);
+  const member = await createMember(db, { password: options.password });
   const sql = openTestDatabase();
   try {
     const [invitation] = await sql<{ id: string }[]>`
@@ -102,6 +104,30 @@ export async function bumpStripeStateVersion(
     await sql`
       update public.producers
       set stripe_state_version = stripe_state_version + 1
+      where id = ${producerId}
+    `;
+  } finally {
+    await sql.end();
+  }
+}
+
+// 生産者の、最後に Stripe から読み直した状態を変える。Stripe が情報を求めている生産者の画面を、Stripe を呼ばずに確かめるためである。
+// 期限は、求めがあるときだけ入れられる(producers_stripe_requirements_deadline_check)。
+export async function setStripeAccountState(
+  producerId: string,
+  state: {
+    requirementsDue: boolean;
+    requirementsDeadline: Date | null;
+    paymentsEnabled: boolean;
+  },
+): Promise<void> {
+  const sql = openTestDatabase();
+  try {
+    await sql`
+      update public.producers
+      set stripe_requirements_due = ${state.requirementsDue},
+          stripe_requirements_deadline = ${state.requirementsDeadline},
+          stripe_payments_enabled = ${state.paymentsEnabled}
       where id = ${producerId}
     `;
   } finally {

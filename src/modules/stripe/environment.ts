@@ -34,6 +34,35 @@ export function stripeBlockedReason(env: StripeEnvironment): string | null {
   }
 }
 
+const LIVE_PUBLISHABLE_KEY_PREFIX = "pk_live_";
+const TEST_PUBLISHABLE_KEY_PREFIX = "pk_test_";
+
+// 公開可能キー(Stripe の部品をブラウザで読み込むときに使う。IF-010〜IF-013)の置き間違いの確かめ。
+// シークレットキーと同じく、本番の環境では本番の鍵のときだけ、本番でない環境ではサンドボックスの鍵のときだけ使う。
+// 渡してよいときは null を、渡さないときは理由を返す。理由に鍵の値は入れない。
+export function stripePublishableKeyBlockedReason(env: {
+  appEnv: string | undefined;
+  publishableKey: string | undefined;
+}): string | null {
+  const key = env.publishableKey ?? "";
+  if (key === "") {
+    return "STRIPE_PUBLISHABLE_KEY が設定されていません";
+  }
+  switch (env.appEnv) {
+    case "production":
+      return key.startsWith(LIVE_PUBLISHABLE_KEY_PREFIX)
+        ? null
+        : "本番の環境に、本番の公開可能キーが置かれていません";
+    case "staging":
+    case "development":
+      return key.startsWith(TEST_PUBLISHABLE_KEY_PREFIX)
+        ? null
+        : "本番でない環境に、サンドボックスの公開可能キーが置かれていません";
+    default:
+      return "APP_ENV が設定されていないか、決めた値ではありません";
+  }
+}
+
 // Stripe を呼ばなかったことを示す誤り。呼んだ側は、ほかの誤りと同じく、失敗として扱う(作り直しの対象に残す)。
 export class StripeBlockedError extends Error {
   constructor(reason: string) {

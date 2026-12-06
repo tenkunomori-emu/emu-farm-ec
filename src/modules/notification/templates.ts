@@ -180,7 +180,7 @@ const deadlineFormat = new Intl.DateTimeFormat("ja-JP", {
 export function producerStripeRequirementsMail(
   to: string,
   notice: ProducerStripeNotice,
-  loginUrl: string,
+  producerUrl: string,
 ): Mail {
   const lines: string[] = [];
   if (notice.requirementsDue) {
@@ -209,9 +209,9 @@ export function producerStripeRequirementsMail(
     text: [
       ...lines,
       "",
-      "次のページからログインし、生産者の画面で、求められている情報を確かめて提出してください。",
+      "次のページを開き、求められている情報を確かめて提出してください。ログインしていないときは、ログインを求められます。",
       "",
-      loginUrl,
+      producerUrl,
       "",
       "提出した情報を Stripe が確かめ終えると、支払いの受け付けと入金が有効になります。",
     ].join("\n"),

@@ -14,11 +14,12 @@ import {
   getSignedInAccount,
   issueExpiringLink,
 } from "@/modules/account";
-import { createStripeGateway } from "@/modules/stripe";
+import { createStripeGateway, type ProducerScreen } from "@/modules/stripe";
 
 import * as consent from "./consent";
 import * as invitations from "./invitations";
 import * as recipients from "./notification-recipients";
+import * as screen from "./screen";
 import * as stripeAccount from "./stripe-account";
 import * as stripeAccountState from "./stripe-account-state";
 
@@ -41,6 +42,10 @@ export type {
   ProducerInvitationRecipient,
   ProducerStripeNoticeRecipient,
 } from "./notification-recipients";
+export type {
+  ProducerScreenSessionResult,
+  ProducerScreenState,
+} from "./screen";
 export type { StripeAccountResult } from "./stripe-account";
 export type { CheckResult, SyncResult } from "./stripe-account-state";
 export { PRODUCER_INVITATION_PATH } from "./invitations";
@@ -128,7 +133,8 @@ function createConsentDeps(): consent.ConsentDeps {
   };
 }
 
-// 会員が、役割が外れていない生産者かを返す。退会の画面(SCR-031)で、退会できないことを先に示すために使う(TRN-041)。
+// 会員が、役割が外れていない生産者かを返す。退会の画面(SCR-031)で、退会できないことを先に示すため(TRN-041)と、
+// 注文の履歴(SCR-029)で、生産者の画面へのリンクを示すため(FR-148)に使う。
 // 退会できるかを最後に決めるのは、退会の書き込みのデータベースの関数である。
 export async function isActiveProducerMember(
   memberId: string,
@@ -216,5 +222,28 @@ export function syncProducerStripeAccountByAccountId(
 export function checkProducerStripeAccounts(): Promise<stripeAccountState.CheckResult> {
   return stripeAccountState.checkStripeAccountStates(
     createStripeAccountStateDeps(),
+  );
+}
+
+// ログインしている会員の、生産者の状態を返す。生産者の役割がない、または外れた会員には null を返す。
+// 生産者の画面のページが、表示のたびに呼ぶ(AUTH-030)。
+export function getProducerScreenState(
+  memberId: string,
+): Promise<screen.ProducerScreenState | null> {
+  return screen.getProducerScreenState({ db: createAdminClient() }, memberId);
+}
+
+// 生産者の画面の、そのページで使う部品を使う許可を作る(IF-020)。部品の許可の入口が、許可を作るたびに呼ぶ。
+export function createProducerScreenSession(
+  memberId: string,
+  producerScreen: ProducerScreen,
+): Promise<screen.ProducerScreenSessionResult> {
+  return screen.createProducerScreenSession(
+    {
+      db: createAdminClient(),
+      createStripeGateway: () => createStripeGateway(),
+    },
+    memberId,
+    producerScreen,
   );
 }

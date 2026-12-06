@@ -9,6 +9,7 @@ import {
   createStaff,
   testLinkTokenSecret,
 } from "../../../tests/support/account-fixtures";
+import { createProducer } from "../../../tests/support/producer-fixtures";
 import {
   createTestNotificationDeps,
   fakeMailSender,
@@ -72,6 +73,36 @@ describe("sendNotification", () => {
     expect(delivered[0].mail.to).toBe(member.email);
     expect(delivered[0].mail.text).toContain(`${testSiteUrl}/login`);
     expect(delivered[0].mail.text).toContain("再設定");
+  });
+
+  it("Stripe の求めの知らせには、生産者の画面の入口へのリンクを入れる(IF-083。ログインのページではない)", async () => {
+    const producer = await createProducer(db, {
+      stripeAccountId: `acct_${randomUUID().replaceAll("-", "")}`,
+    });
+    const notificationId = randomUUID();
+    const { data: outcome, error } = await db.rpc(
+      "producer_sync_stripe_account",
+      {
+        p_producer_id: producer.producerId,
+        p_expected_version: 0,
+        p_payments_enabled: false,
+        p_requirements_due: true,
+        p_notification_id: notificationId,
+      },
+    );
+    expect(error).toBeNull();
+    expect(outcome).toBe("notified");
+    const { mailSender, delivered } = fakeMailSender();
+    const deps = createTestNotificationDeps(db, {
+      mailSender,
+      allowedRecipients: [producer.email],
+    });
+
+    expect(await sendNotification(deps, notificationId)).toBe("sent");
+
+    expect(delivered[0].mail.to).toBe(producer.email);
+    expect(delivered[0].mail.text).toContain(`${testSiteUrl}/producer`);
+    expect(delivered[0].mail.text).not.toContain(`${testSiteUrl}/login`);
   });
 
   it("会員に登録できない知らせは、管理者のメールアドレスに送る(IF-085)", async () => {
