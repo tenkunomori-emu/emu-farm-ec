@@ -69,6 +69,8 @@ test("2段階認証が要る会員も、ヘッダーの「アカウント」か�
 }) => {
   const producer = await createProducer(createTestSupabase(), { password });
   await logInAsMember(page, producer.email, password);
+  // 手段を登録するためのリンクは、2段階目の画面に移ったあとに記録されるため、移るのを待つ。
+  await expect(page).toHaveURL(/\/second-factor(\?|$)/);
   const secret = await enrollFirstFactor(page, producer.email);
 
   // 手段を登録したのとは別のブラウザーで、ログインしていない状態から始める。
