@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 
-import { MoveAfterLogin } from "@/components/move-after-login";
+import { MoveAfterLogin, ScriptedMarker } from "@/components/move-after-login";
 
 import { submitSecondFactorCode } from "./actions";
 import {
@@ -27,6 +27,7 @@ export function SecondFactorCodeForm({ next }: { next: string }) {
 
   return (
     <form action={formAction} className="mt-6 space-y-5" noValidate>
+      <ScriptedMarker />
       {message && (
         <p
           role="alert"

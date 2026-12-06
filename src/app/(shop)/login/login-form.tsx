@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 
-import { MoveAfterLogin } from "@/components/move-after-login";
+import { MoveAfterLogin, ScriptedMarker } from "@/components/move-after-login";
 import { PasswordInput } from "@/components/password-input";
 
 import { submitLogin } from "./actions";
@@ -30,6 +30,7 @@ export function LoginForm({ next }: { next: string }) {
 
   return (
     <form action={formAction} className="mt-6 space-y-5" noValidate>
+      <ScriptedMarker />
       {message && (
         <p
           role="alert"

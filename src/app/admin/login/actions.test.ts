@@ -29,6 +29,11 @@ vi.mock("next/headers", () => ({
   }),
   headers: async () => new Headers({ "x-forwarded-for": mocks.forwardedFor }),
 }));
+vi.mock("next/navigation", () => ({
+  redirect: (path: string) => {
+    throw new Error(`redirect:${path}`);
+  },
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({
   // 応答のあとに行う処理は、すぐに行う。
@@ -66,9 +71,10 @@ vi.mock("@/modules/account", async () => {
 import { submitAdminLogin } from "./actions";
 import { initialAdminLoginFormState } from "./state";
 
+// scripted は、画面のスクリプトが動いてから送られたフォームの印である(src/components/move-after-login.tsx)。
 function form(fields: Record<string, string>): FormData {
   const formData = new FormData();
-  for (const [name, value] of Object.entries(fields)) {
+  for (const [name, value] of Object.entries({ scripted: "1", ...fields })) {
     formData.set(name, value);
   }
   return formData;
@@ -271,6 +277,29 @@ describe("submitAdminLogin", () => {
     });
 
     expect(mocks.logOut).toHaveBeenCalledWith("old-access", "203.0.113.7");
+    expect(mocks.cookies.get("login_access_token")?.value).toBe("new-access");
+  });
+});
+
+describe("submitAdminLogin(画面のスクリプトが動く前に送られたとき)", () => {
+  it("移り先を返さず、redirect() で移す(Issue #284)", async () => {
+    mocks.logIn.mockResolvedValue({
+      status: "logged_in",
+      tokens,
+      resetMarkerUsed: true,
+      secondFactor: "verify",
+    });
+
+    await expect(
+      submitAdminLogin(
+        initialAdminLoginFormState,
+        form({
+          scripted: "",
+          email: "admin@example.com",
+          password: "password",
+        }),
+      ),
+    ).rejects.toThrow("redirect:/second-factor");
     expect(mocks.cookies.get("login_access_token")?.value).toBe("new-access");
   });
 });

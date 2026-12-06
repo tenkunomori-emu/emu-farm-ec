@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { isHumanRequest } from "@/lib/bot-check";
 import { clientIpFrom } from "@/lib/client-ip";
 import {
+  moveAfterLogin,
   pathAfterPassword,
   sendAfterResponse,
   setLoginCookies,
@@ -74,7 +75,7 @@ export async function submitAdminLogin(
   // 管理者には、いつも2段階認証が要る(AUTH-008)。要らないと返ったときも、管理者の画面が確かめる(AUTH-030)。
   return {
     status: "logged_in",
-    to: pathAfterPassword(result, ADMIN_HOME_PATH),
+    to: moveAfterLogin(formData, pathAfterPassword(result, ADMIN_HOME_PATH)),
   };
 }
 

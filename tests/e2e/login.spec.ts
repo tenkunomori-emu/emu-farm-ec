@@ -145,10 +145,10 @@ test("ログインの途中の会員が、ヘッダーの「アカウント」�
   await other.close();
 });
 
-// 画面のスクリプトが動く前に送られたときは、ブラウザーがフォームをそのまま送り、ページ全体が作り直される。
-// スクリプトが動くまでは、ページを読み込み直せないため、次のページへのリンクを示す(src/components/move-after-login.tsx)。
-// スクリプトのファイルの読み込みを止めて、動く前の状態を作る(ページに埋め込まれたスクリプトは動く)。
-test("画面のスクリプトが動く前にログインを送ったときは、次のページへのリンクを示す(FR-145)", async ({
+// 画面のスクリプトが動く前に送られたときは、ブラウザーがフォームをそのまま送る。入口は、redirect() で移す
+// (src/lib/login-flow.ts の moveAfterLogin)。スクリプトのファイルの読み込みを止めて、動く前の状態を作る
+// (ページに埋め込まれたスクリプトは動く)。
+test("画面のスクリプトが動く前にログインを送っても、注文の履歴へ移る(FR-145)", async ({
   page,
 }) => {
   const member = await createMember(createTestSupabase(), {
@@ -162,7 +162,6 @@ test("画面のスクリプトが動く前にログインを送ったときは�
   await page.getByLabel("パスワード").fill(password);
   await page.getByRole("button", { name: "ログインする" }).click();
 
-  await page.getByRole("link", { name: "次のページへ進む" }).click();
   await expect(page).toHaveURL(/\/account\/orders$/);
   await expect(
     page.getByRole("heading", { level: 1, name: "注文の履歴" }),

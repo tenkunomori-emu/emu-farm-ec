@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { isHumanRequest } from "@/lib/bot-check";
 import { clientIpFrom } from "@/lib/client-ip";
 import {
+  moveAfterLogin,
   pathAfterPassword,
   sendAfterResponse,
   setLoginCookies,
@@ -72,7 +73,10 @@ export async function submitLogin(
     sendAfterResponse([result.enrollmentLink.notificationId]);
   }
   const next = safeNextPath(text(formData.get("next")));
-  return { status: "logged_in", to: pathAfterPassword(result, next, next) };
+  return {
+    status: "logged_in",
+    to: moveAfterLogin(formData, pathAfterPassword(result, next, next)),
+  };
 }
 
 function text(value: FormDataEntryValue | null): string {

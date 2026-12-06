@@ -8,6 +8,7 @@ import { clientIpFrom } from "@/lib/client-ip";
 import { getCurrentLoginStatus } from "@/lib/current-login";
 import {
   deleteResetMarkerCookies,
+  moveAfterLogin,
   pathAfterSecondFactor,
   readLoginTokens,
   sendAfterResponse,
@@ -60,7 +61,10 @@ export async function submitSecondFactorCode(
       sendAfterResponse(result.notificationIds);
       return {
         status: "verified",
-        to: pathAfterSecondFactor(result.accountKind, next || undefined),
+        to: moveAfterLogin(
+          formData,
+          pathAfterSecondFactor(result.accountKind, next || undefined),
+        ),
       };
     case "not_pending":
     case "no_factor":
