@@ -164,6 +164,9 @@ jobs:
           MAIL_ALLOWED_RECIPIENTS: delivered+e2e-signup@resend.dev
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_TEST_CONNECTED_ACCOUNT_ID: ${{ vars.STRIPE_TEST_CONNECTED_ACCOUNT_ID }}
+          # 生産者の画面の Stripe の部品を読み込もうとさせ、読み込めないときの表示を確かめる(IF-102、TST-039)。
+          # 公開可能キーはブラウザに渡す値のため、Secrets ではなく Variables に置く。STRIPE_SECRET_KEY と同じ CI のサンドボックスの値である。
+          STRIPE_PUBLISHABLE_KEY: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
 
   build:
     runs-on: ubuntu-latest

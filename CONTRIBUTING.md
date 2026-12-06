@@ -254,7 +254,7 @@ Stripe のサンドボックスは、開発、CI、検証の3つを持ち、鍵�
 | `emu-farm-ec-ci` | CI | GitHub の Actions のシークレット(このリポジトリのブランチからの PR にだけ渡す。TST-009) |
 | `emu-farm-ec-staging` | 検証環境 | Vercel の検証のプロジェクトの Production 環境 |
 
-公開可能キー(`STRIPE_PUBLISHABLE_KEY`。`pk_test_` で始まるもの)は、生産者の画面の Stripe の部品を読み込むときに使う。シークレットキーと同じサンドボックスの値を、開発は `.env.local` に、検証は Vercel の検証のプロジェクトの Production 環境に置く。違うサンドボックスの鍵を組み合わせると、部品は読み込めない(鍵の初めの文字では見分けられない)。CI には置かない(E2E テストは、Stripe の部品を読み込まない)。
+公開可能キー(`STRIPE_PUBLISHABLE_KEY`。`pk_test_` で始まるもの)は、生産者の画面の Stripe の部品を読み込むときに使う。シークレットキーと同じサンドボックスの値を、開発は `.env.local` に、検証は Vercel の検証のプロジェクトの Production 環境に置く。違うサンドボックスの鍵を組み合わせると、部品は読み込めない(鍵の初めの文字では見分けられない)。CI は、Actions の変数 `STRIPE_PUBLISHABLE_KEY` に置く(E2E テストが、部品を読み込もうとさせ、読み込めないときの表示を確かめるため。IF-102、TST-039)。公開可能キーはブラウザに渡す値のため、シークレットではなく変数に置く。
 
 **サンドボックスの作り方**
 
@@ -529,7 +529,7 @@ PR を下書きから「Ready for review」にすると、AI がレビューの�
 
 `lint` のチェックは、Lint(`npm run lint`)と書式の確認(`npm run format:check`)を実行する。書式は Prettier で統一する。PR を作る前に、`npm run format` で書式を整える。
 
-`integration` と `e2e` のチェックは、結合テスト(`npm run test:integration`)と E2E テスト(`npm run test:e2e`)を実行する。CI のサンドボックス(`emu-farm-ec-ci`)の鍵は、Actions のシークレット `STRIPE_SECRET_KEY` に、連結アカウントの ID は、Actions の変数 `STRIPE_TEST_CONNECTED_ACCOUNT_ID` に置いている。フォークからの PR には、シークレットが渡されないため、この2つのチェックは失敗する。フォークからの PR は、メンバーが中身を確かめ、このリポジトリのブランチに取り込んでから実行する(基本設計書の TST-009)。
+`integration` と `e2e` のチェックは、結合テスト(`npm run test:integration`)と E2E テスト(`npm run test:e2e`)を実行する。CI のサンドボックス(`emu-farm-ec-ci`)の鍵は、Actions のシークレット `STRIPE_SECRET_KEY` に、連結アカウントの ID と公開可能キーは、Actions の変数 `STRIPE_TEST_CONNECTED_ACCOUNT_ID` と `STRIPE_PUBLISHABLE_KEY` に置いている。フォークからの PR には、シークレットが渡されないため、この2つのチェックは失敗する。フォークからの PR は、メンバーが中身を確かめ、このリポジトリのブランチに取り込んでから実行する(基本設計書の TST-009)。
 
 ### セキュリティのチェック
 
