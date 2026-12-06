@@ -3,11 +3,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { requireProducer } from "@/lib/current-producer";
-import { getStripePublishableKey, StripeBlockedError } from "@/modules/stripe";
 
 import { ProducerNav } from "./producer-nav";
-import { StripeComponentUnavailable } from "./stripe-component-unavailable";
-import { ProducerStripePanel } from "./stripe-panel-loader";
+import {
+  PreparingStripeAccount,
+  ProducerStripeSection,
+} from "./stripe-section";
 
 export const metadata: Metadata = {
   title: "生産者の画面",
@@ -47,9 +48,7 @@ async function ProducerHome() {
     <>
       <ProducerNav current={path} />
       {producer.stripeAccountId === null ? (
-        <p className="mt-6">
-          売上の受け取りの登録を準備しています。1時間ほどたってから、もう一度開いてください。
-        </p>
+        <PreparingStripeAccount />
       ) : (
         <>
           <StripeStatus
@@ -57,7 +56,7 @@ async function ProducerHome() {
             requirementsDeadline={producer.requirementsDeadline}
             paymentsEnabled={producer.paymentsEnabled}
           />
-          <StripePanel />
+          <ProducerStripeSection screen="home" label="Stripe からのお知らせ" />
         </>
       )}
     </>
@@ -112,19 +111,4 @@ function StripeStatus({
       )}
     </section>
   );
-}
-
-// 公開可能キーを渡せないとき(鍵の置き間違い。OPS-010)は、部品を読み込まず、読み込めないことを示す(IF-102)。
-function StripePanel() {
-  let publishableKey: string;
-  try {
-    publishableKey = getStripePublishableKey();
-  } catch (error) {
-    if (error instanceof StripeBlockedError) {
-      console.error(error.message);
-      return <StripeComponentUnavailable label="Stripe からのお知らせ" />;
-    }
-    throw error;
-  }
-  return <ProducerStripePanel publishableKey={publishableKey} screen="home" />;
 }
