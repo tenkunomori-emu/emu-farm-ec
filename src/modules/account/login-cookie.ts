@@ -29,6 +29,9 @@ export const ADMIN_HOME_PATH = "/admin";
 export const SECOND_FACTOR_PATH = "/second-factor";
 export const SECOND_FACTOR_METHODS_PATH = "/second-factor/methods";
 
+// 生産者の画面の入口の URL。2段階認証の手段(SCR-028)の「サイトに戻る」の先に使う(AUTH-046)。
+export const PRODUCER_HOME_PATH = "/producer";
+
 export type LoginCookieEnv = { appEnv: string | undefined; onVercel: boolean };
 
 export type LoginCookieOptions = {
@@ -118,4 +121,13 @@ export function safeNextPath(value: string | null | undefined): string {
     return AFTER_LOGIN_PATH;
   }
   return value;
+}
+
+// 移り先の URL に、戻るページ(next)を付ける。戻るページがないときは、何も付けない。
+// 受け付けるかどうかは、受け取る画面が safeNextPath で確かめる(AUTH-046)。
+export function withNextPath(
+  path: string,
+  next: string | null | undefined,
+): string {
+  return next ? `${path}?next=${encodeURIComponent(next)}` : path;
 }

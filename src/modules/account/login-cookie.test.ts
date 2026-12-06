@@ -7,6 +7,7 @@ import {
   needsRefresh,
   safeNextPath,
   sessionIdOf,
+  withNextPath,
 } from "./login-cookie";
 
 // 形だけの JWT を作る(署名は確かめないため、中身を読む処理のテストに使う)。
@@ -106,5 +107,19 @@ describe("safeNextPath", () => {
   it("ログインのページ自身は、注文の履歴にする", () => {
     expect(safeNextPath("/login")).toBe(AFTER_LOGIN_PATH);
     expect(safeNextPath("/login?next=/account/orders")).toBe(AFTER_LOGIN_PATH);
+  });
+});
+
+describe("withNextPath", () => {
+  it("戻るページを、URL のクエリ next に付ける", () => {
+    expect(withNextPath("/login", "/producer/orders/1?tab=messages")).toBe(
+      "/login?next=%2Fproducer%2Forders%2F1%3Ftab%3Dmessages",
+    );
+  });
+
+  it("戻るページがないときは、何も付けない", () => {
+    expect(withNextPath("/login", "")).toBe("/login");
+    expect(withNextPath("/second-factor", undefined)).toBe("/second-factor");
+    expect(withNextPath("/second-factor", null)).toBe("/second-factor");
   });
 });

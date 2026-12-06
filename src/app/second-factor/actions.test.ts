@@ -210,6 +210,43 @@ describe("submitSecondFactorCode", () => {
       ).rejects.toThrow(/^redirect:\/second-factor$/);
     },
   );
+
+  it.each(["not_pending", "no_factor"] as const)(
+    "ログインの途中でない、または、手段がないとき(%s)も、戻るページを引き継ぐ(AUTH-046)",
+    async (status) => {
+      mocks.verifySecondFactor.mockResolvedValue({ status });
+
+      await expect(
+        submitSecondFactorCode(
+          initialSecondFactorCodeFormState,
+          form({ code: "123456", next: "/producer" }),
+        ),
+      ).rejects.toThrow(/^redirect:\/second-factor\?next=%2Fproducer$/);
+    },
+  );
+
+  it("ログインの状態の Cookie がないときは、戻るページを引き継いで、会員の入口へ移す(AUTH-046)", async () => {
+    mocks.cookies.clear();
+
+    await expect(
+      submitSecondFactorCode(
+        initialSecondFactorCodeFormState,
+        form({ code: "123456", next: "/producer" }),
+      ),
+    ).rejects.toThrow(/^redirect:\/login\?next=%2Fproducer$/);
+    expect(mocks.verifySecondFactor).not.toHaveBeenCalled();
+  });
+
+  it("ログインの状態の Cookie がなく、戻るページもないときは、何も付けずに、会員の入口へ移す", async () => {
+    mocks.cookies.clear();
+
+    await expect(
+      submitSecondFactorCode(
+        initialSecondFactorCodeFormState,
+        form({ code: "123456" }),
+      ),
+    ).rejects.toThrow(/^redirect:\/login$/);
+  });
 });
 
 describe("submitPendingLogout", () => {

@@ -82,8 +82,17 @@ test("2段階認証が要る会員も、ヘッダーの「アカウント」か�
   await expect(page).toHaveURL(/\/second-factor(\?|$)/);
   const secret = await enrollFirstFactor(page, producer.email);
 
-  // 手段の登録を終えた画面の「サイトに戻る」は、ルーターの中で、注文の履歴へ移る。
+  // 手段の登録を終えた画面の「サイトに戻る」は、生産者の画面へ移る(AUTH-046)。
   await page.getByRole("link", { name: "サイトに戻る" }).click();
+  await expect(page).toHaveURL(/\/producer$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "生産者の画面" }),
+  ).toBeVisible();
+  // 生産者の画面から、ルーターの中で、注文の履歴へ移る。
+  await page
+    .getByRole("navigation", { name: "生産者の画面" })
+    .getByRole("link", { name: "注文の履歴(購入者の画面)" })
+    .click();
   await expect(page).toHaveURL(/\/account\/orders$/);
   await expect(
     page.getByRole("heading", { level: 1, name: "注文の履歴" }),

@@ -13,6 +13,7 @@ import {
   LOGIN_PATH,
   type LoginResult,
   type LoginTokens,
+  PRODUCER_HOME_PATH,
   RESET_MARKER_COOKIE,
   safeNextPath,
   SECOND_FACTOR_PATH,
@@ -94,6 +95,13 @@ export function pathAfterSecondFactor(
     : next
       ? safeNextPath(next)
       : AFTER_LOGIN_PATH;
+}
+
+// 2段階認証の手段(SCR-028)の「サイトに戻る」の先(AUTH-046)。管理者は管理者の画面(SCR-046)、会員は生産者の画面である。
+// 手段を持つ会員は、生産者の役割を持つ会員だけである(AUTH-013)。Stripe の求めの知らせ(IF-083)のリンクから来た生産者が、
+// 最初の手段を登録したあと、生産者の画面に戻れるようにする。
+export function pathAfterMethods(accountKind: "member" | "admin"): string {
+  return accountKind === "admin" ? ADMIN_HOME_PATH : PRODUCER_HOME_PATH;
 }
 
 // ログインの状態を Cookie に置いたあとの移り方を決める(Issue #284)。
