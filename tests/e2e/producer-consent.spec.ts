@@ -11,9 +11,12 @@ import {
   uniqueEmail,
 } from "../support/account-fixtures";
 import {
+  clickAccountInHeader,
   enrollFirstFactor,
+  expectSameDocument,
   linkTokenSecret,
   logInAsMember,
+  markDocument,
 } from "../support/e2e-member";
 import { createTestSupabase } from "../support/supabase";
 
@@ -163,8 +166,27 @@ test("会員が招待に同意すると生産者になり、Stripe のアカウ�
     page.getByRole("heading", { level: 1, name: "注文の履歴" }),
   ).toBeVisible();
 
-  await page.goto(await createInvitation(member.email));
-  await expect(page.getByText(member.email)).toBeVisible();
+  // 招待を受ける画面から、ヘッダーの「アカウント」で、ログインした状態の注文の履歴をルーターの中で開き、
+  // ブラウザーの「戻る」で招待を受ける画面に戻る(Issue #286)。同意のあとに、ルーターがこの結果を使い回すと、
+  // ログインしていたときの注文の履歴が出る。ページを読み込み直したとき(画面のスクリプトが動く前に押したとき)は、
+  // 印が消えるため、やり直す。
+  const invitationUrl = await createInvitation(member.email);
+  await expect(async () => {
+    await page.goto(invitationUrl);
+    await markDocument(page);
+    await page.getByRole("link", { name: "アカウント" }).click();
+    await expect(page).toHaveURL(/\/account\/orders$/, { timeout: 5_000 });
+    await expectSameDocument(page);
+  }).toPass();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "注文の履歴" }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/producer-invitation\?token=/);
+  // Next.js は、前に開いたページを見えない状態で残すため、見えているものだけを探す。
+  await expect(
+    page.getByText(member.email).filter({ visible: true }),
+  ).toBeVisible();
   await expect(page.getByLabel("パスワード", { exact: true })).toHaveCount(0);
 
   // 生産者向けの利用規約に同意しないと、登録しない(FR-002)。
@@ -181,9 +203,12 @@ test("会員が招待に同意すると生産者になり、Stripe のアカウ�
   await expect(page).toHaveURL(/\/producer-invitation\/done$/);
   await expectStripeAccountCreatedAndClose(member.memberId);
 
-  // 役割が付くと、このブラウザのログインも終わっている(FR-253)。
-  await page.goto("/account/orders");
-  await expect(page).toHaveURL(/\/login/);
+  // 役割が付くと、このブラウザのログインも終わっている(FR-253)。ヘッダーの「アカウント」を押すと、
+  // ログインしていたときの注文の履歴ではなく、ログインのページが出る(Issue #286)。
+  await clickAccountInHeader(page);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "ログイン" }),
+  ).toBeVisible();
 
   await logInAsMember(page, member.email, password);
   await expect(page).toHaveURL(/\/second-factor(\?|$)/);
