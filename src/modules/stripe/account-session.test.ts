@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   accountSessionComponents,
   createAccountSession,
+  isProducerScreen,
 } from "./account-session";
 
 // 置き換えた Stripe で、部品を使う許可に入れる部品を確かめる(TST-014)。
@@ -77,4 +78,29 @@ describe("createAccountSession", () => {
       createAccountSession(fakeStripe(create), "acct_1", "home"),
     ).rejects.toBe(error);
   });
+});
+
+describe("isProducerScreen", () => {
+  it.each(["home", "onboarding", "settings"])(
+    "%s は、画面の名前として受け付ける",
+    (value) => {
+      expect(isProducerScreen(value)).toBe(true);
+    },
+  );
+
+  it.each([
+    "",
+    "payouts",
+    "account_onboarding",
+    "HOME",
+    null,
+    undefined,
+    1,
+    {},
+  ])(
+    "%s は、受け付けない(ブラウザーから、ほかの部品の許可を取れないようにする。IF-020)",
+    (value) => {
+      expect(isProducerScreen(value)).toBe(false);
+    },
+  );
 });

@@ -18,6 +18,7 @@ import * as producerAccountStatus from "./producer-account-status";
 // 鍵の置き間違いがあるときは、Stripe を呼ばずに StripeBlockedError を投げる(OPS-010)。
 
 export type { ProducerScreen } from "./account-session";
+export { isProducerScreen } from "./account-session";
 export { StripeBlockedError } from "./environment";
 export type { StripeEventNotice } from "./event-notification";
 export type { ProducerAccountInput } from "./producer-account";

@@ -20,6 +20,17 @@ export type ProducerScreen =
   // 受け取りの設定(/producer/settings。SCR-041)。アカウントの管理の部品(IF-011)と、書類の部品(IF-013)を置く。
   | "settings";
 
+// ブラウザーから届いた画面の名前を確かめる。部品の許可の入口は、この確かめを通った名前だけを窓口に渡す。
+export const PRODUCER_SCREENS: readonly ProducerScreen[] = [
+  "home",
+  "onboarding",
+  "settings",
+];
+
+export function isProducerScreen(value: unknown): value is ProducerScreen {
+  return (PRODUCER_SCREENS as readonly unknown[]).includes(value);
+}
+
 type Components = Stripe.AccountSessionCreateParams.Components;
 
 const notificationBanner: Components["notification_banner"] = {
