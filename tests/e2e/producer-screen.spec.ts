@@ -154,13 +154,18 @@ test("生産者の画面のあいだを移ったときは、そのときの Stri
   ).toBeVisible();
   await expect(visibleMain(page).getByText(stopped)).toHaveCount(0);
 
-  // 受け取りの登録に移り、枠のリンク(生産者の画面へのリンクを含む)を表示し終えるまで待つ。
-  const nav = page.getByRole("navigation", { name: "生産者の画面" });
-  await nav.getByRole("link", { name: "受け取りの登録" }).click();
+  // 受け取りの登録に移り、生産者の画面へ戻るリンクが表示されるまで待つ。
+  await page
+    .getByRole("navigation", { name: "生産者の画面" })
+    .getByRole("link", { name: "受け取りの登録" })
+    .click();
   await expect(
     page.getByRole("heading", { level: 1, name: "受け取りの登録" }),
   ).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  const backLink = page
+    .getByRole("navigation", { name: "生産者の画面" })
+    .getByRole("link", { name: "生産者の画面" });
+  await expect(backLink).toBeVisible();
 
   // その間に、Stripe が支払いの受け付けを止めた(知らせの入口が状態を書いた)ことにする。
   await setStripeAccountState(producer.producerId, {
@@ -169,10 +174,7 @@ test("生産者の画面のあいだを移ったときは、そのときの Stri
     paymentsEnabled: false,
   });
 
-  await page
-    .getByRole("navigation", { name: "生産者の画面" })
-    .getByRole("link", { name: "生産者の画面" })
-    .click();
+  await backLink.click();
   await expect(page).toHaveURL(/\/producer$/);
   await expect(visibleMain(page).getByText(stopped)).toBeVisible();
   // 求めがなく、受け付けが無効のとき(提出の直後の、Stripe の確認を待つ間など)は、読み込み直しを案内する。
