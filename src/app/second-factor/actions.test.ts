@@ -71,9 +71,10 @@ vi.mock("@/modules/account", async () => {
 import { submitPendingLogout, submitSecondFactorCode } from "./actions";
 import { initialSecondFactorCodeFormState } from "./state";
 
+// scripted は、画面のスクリプトが動いてから送られたフォームの印である(src/components/move-after-login.tsx)。
 function form(fields: Record<string, string>): FormData {
   const formData = new FormData();
-  for (const [name, value] of Object.entries(fields)) {
+  for (const [name, value] of Object.entries({ scripted: "1", ...fields })) {
     formData.set(name, value);
   }
   return formData;
@@ -132,7 +133,7 @@ describe("submitSecondFactorCode", () => {
         initialSecondFactorCodeFormState,
         form({ code: "123 456", next: "" }),
       ),
-    ).rejects.toThrow(/^redirect:\/admin$/);
+    ).resolves.toEqual({ status: "verified", to: "/admin" });
 
     expect(mocks.verifySecondFactor).toHaveBeenCalledWith(
       { accessToken: "access", refreshToken: "refresh" },
@@ -164,7 +165,10 @@ describe("submitSecondFactorCode", () => {
         initialSecondFactorCodeFormState,
         form({ code: "123456", next: "/account/orders?page=2" }),
       ),
-    ).rejects.toThrow("redirect:/account/orders?page=2");
+    ).resolves.toEqual({
+      status: "verified",
+      to: "/account/orders?page=2",
+    });
   });
 
   it.each(["invalid_code", "locked", "rate_limited"] as const)(
@@ -226,4 +230,24 @@ describe("submitPendingLogout", () => {
       expect(mocks.cookies.has("login_refresh_token")).toBe(false);
     },
   );
+});
+
+describe("submitSecondFactorCode(画面のスクリプトが動く前に送られたとき)", () => {
+  it("移り先を返さず、redirect() で移す(Issue #284)", async () => {
+    mocks.verifySecondFactor.mockResolvedValue({
+      status: "verified",
+      tokens: newTokens,
+      accountKind: "member",
+      notificationIds: [],
+      resetMarkerUsed: true,
+    });
+
+    await expect(
+      submitSecondFactorCode(
+        initialSecondFactorCodeFormState,
+        form({ scripted: "", code: "123456", next: "/account/orders?page=2" }),
+      ),
+    ).rejects.toThrow("redirect:/account/orders?page=2");
+    expect(mocks.cookies.get("login_access_token")?.value).toBe("aal2-access");
+  });
 });

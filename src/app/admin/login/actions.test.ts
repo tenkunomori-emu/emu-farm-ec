@@ -71,9 +71,10 @@ vi.mock("@/modules/account", async () => {
 import { submitAdminLogin } from "./actions";
 import { initialAdminLoginFormState } from "./state";
 
+// scripted は、画面のスクリプトが動いてから送られたフォームの印である(src/components/move-after-login.tsx)。
 function form(fields: Record<string, string>): FormData {
   const formData = new FormData();
-  for (const [name, value] of Object.entries(fields)) {
+  for (const [name, value] of Object.entries({ scripted: "1", ...fields })) {
     formData.set(name, value);
   }
   return formData;
@@ -147,7 +148,10 @@ describe("submitAdminLogin", () => {
           next: "/account/orders",
         }),
       ),
-    ).rejects.toThrow("redirect:/second-factor");
+    ).resolves.toEqual({
+      status: "logged_in",
+      to: "/second-factor",
+    });
 
     expect(mocks.logIn).toHaveBeenCalledWith(
       { email: "admin@example.com", password: "password", resetMarker: null },
@@ -190,7 +194,10 @@ describe("submitAdminLogin", () => {
           initialAdminLoginFormState,
           form({ email: "admin@example.com", password: "password" }),
         ),
-      ).rejects.toThrow("redirect:/second-factor");
+      ).resolves.toEqual({
+        status: "logged_in",
+        to: "/second-factor",
+      });
 
       expect(mocks.logIn).toHaveBeenCalledWith(
         {
@@ -219,7 +226,10 @@ describe("submitAdminLogin", () => {
         initialAdminLoginFormState,
         form({ email: "admin@example.com", password: "password" }),
       ),
-    ).rejects.toThrow("redirect:/second-factor");
+    ).resolves.toEqual({
+      status: "logged_in",
+      to: "/second-factor",
+    });
     expect(mocks.sendNotification).toHaveBeenCalledWith("notification-1");
   });
 
@@ -237,7 +247,10 @@ describe("submitAdminLogin", () => {
         initialAdminLoginFormState,
         form({ email: "admin@example.com", password: "password" }),
       ),
-    ).rejects.toThrow("redirect:/second-factor?link=failed");
+    ).resolves.toEqual({
+      status: "logged_in",
+      to: "/second-factor?link=failed",
+    });
     expect(mocks.sendNotification).not.toHaveBeenCalled();
   });
 
@@ -258,9 +271,35 @@ describe("submitAdminLogin", () => {
         initialAdminLoginFormState,
         form({ email: "admin@example.com", password: "password" }),
       ),
-    ).rejects.toThrow("redirect:/second-factor");
+    ).resolves.toEqual({
+      status: "logged_in",
+      to: "/second-factor",
+    });
 
     expect(mocks.logOut).toHaveBeenCalledWith("old-access", "203.0.113.7");
+    expect(mocks.cookies.get("login_access_token")?.value).toBe("new-access");
+  });
+});
+
+describe("submitAdminLogin(画面のスクリプトが動く前に送られたとき)", () => {
+  it("移り先を返さず、redirect() で移す(Issue #284)", async () => {
+    mocks.logIn.mockResolvedValue({
+      status: "logged_in",
+      tokens,
+      resetMarkerUsed: true,
+      secondFactor: "verify",
+    });
+
+    await expect(
+      submitAdminLogin(
+        initialAdminLoginFormState,
+        form({
+          scripted: "",
+          email: "admin@example.com",
+          password: "password",
+        }),
+      ),
+    ).rejects.toThrow("redirect:/second-factor");
     expect(mocks.cookies.get("login_access_token")?.value).toBe("new-access");
   });
 });

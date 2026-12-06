@@ -8,6 +8,7 @@ import { clientIpFrom } from "@/lib/client-ip";
 import { getCurrentLoginStatus } from "@/lib/current-login";
 import {
   deleteResetMarkerCookies,
+  moveAfterLogin,
   pathAfterSecondFactor,
   readLoginTokens,
   sendAfterResponse,
@@ -30,6 +31,7 @@ import type { SecondFactorCodeFormState } from "./state";
 //
 // コードが合ったら、新しいトークンを Cookie に置き(AUTH-002)、再設定のあとの印の Cookie を消し(AUTH-027)、
 // 手段の登録の知らせ(IF-089)を、応答を返したあとに送って、終えたあとの画面へ移る。
+// 移り方は、src/lib/login-flow.ts の moveAfterLogin が決める(Issue #284)。
 export async function submitSecondFactorCode(
   _previous: SecondFactorCodeFormState,
   formData: FormData,
@@ -57,7 +59,13 @@ export async function submitSecondFactorCode(
       setLoginCookies(cookieStore, result.tokens);
       deleteResetMarkerCookies(cookieStore);
       sendAfterResponse(result.notificationIds);
-      redirect(pathAfterSecondFactor(result.accountKind, next || undefined));
+      return {
+        status: "verified",
+        to: moveAfterLogin(
+          formData,
+          pathAfterSecondFactor(result.accountKind, next || undefined),
+        ),
+      };
     case "not_pending":
     case "no_factor":
       // ログインの途中でない、または、確認済みの手段がない。どこへ移るかは、ページが決める。

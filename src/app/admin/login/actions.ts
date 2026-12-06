@@ -1,11 +1,11 @@
 "use server";
 
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
 
 import { isHumanRequest } from "@/lib/bot-check";
 import { clientIpFrom } from "@/lib/client-ip";
 import {
+  moveAfterLogin,
   pathAfterPassword,
   sendAfterResponse,
   setLoginCookies,
@@ -73,7 +73,10 @@ export async function submitAdminLogin(
     sendAfterResponse([result.enrollmentLink.notificationId]);
   }
   // 管理者には、いつも2段階認証が要る(AUTH-008)。要らないと返ったときも、管理者の画面が確かめる(AUTH-030)。
-  redirect(pathAfterPassword(result, ADMIN_HOME_PATH));
+  return {
+    status: "logged_in",
+    to: moveAfterLogin(formData, pathAfterPassword(result, ADMIN_HOME_PATH)),
+  };
 }
 
 function text(value: FormDataEntryValue | null): string {

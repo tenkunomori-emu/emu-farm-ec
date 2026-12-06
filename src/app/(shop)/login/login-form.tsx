@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 
+import { MoveAfterLogin, ScriptedMarker } from "@/components/move-after-login";
 import { PasswordInput } from "@/components/password-input";
 
 import { submitLogin } from "./actions";
 import { initialLoginFormState, type LoginFormState } from "./state";
 
-// ログインのフォーム(SCR-024)。ログインできたときは、入口が移り先へ移す。
+// ログインのフォーム(SCR-024)。ログインできたときは、入口が返した移り先へ、ページを読み込み直して移る(Issue #284)。
 // メールアドレスかパスワードが違うときと、ログインを受け付けないアカウントのときは、同じ表示にする(AUTH-012)。
 // メールアドレスは、状態(useState)で持ち、誤りを返したときに消さない。パスワードは、送るたびに空に戻す。
 // 画面のスクリプトが動く前に送られたときは、ページ全体が作り直される。そのときは、入口が返したメールアドレスを、
@@ -20,13 +21,16 @@ export function LoginForm({ next }: { next: string }) {
     submitLogin,
     initialLoginFormState,
   );
-  const [email, setEmail] = useState(
-    state.status === "idle" ? "" : state.email,
-  );
+  const [email, setEmail] = useState("email" in state ? state.email : "");
   const message = alertMessage(state);
+
+  if (state.status === "logged_in") {
+    return <MoveAfterLogin to={state.to} />;
+  }
 
   return (
     <form action={formAction} className="mt-6 space-y-5" noValidate>
+      <ScriptedMarker />
       {message && (
         <p
           role="alert"
@@ -94,6 +98,7 @@ export function LoginForm({ next }: { next: string }) {
 function alertMessage(state: LoginFormState): string | null {
   switch (state.status) {
     case "idle":
+    case "logged_in":
       return null;
     case "invalid":
       return "メールアドレスとパスワードを入れてください。";

@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { after } from "next/server";
 
 import {
@@ -93,4 +94,15 @@ export function pathAfterSecondFactor(
     : next
       ? safeNextPath(next)
       : AFTER_LOGIN_PATH;
+}
+
+// ログインの状態を Cookie に置いたあとの移り方を決める(Issue #284)。
+// 画面のスクリプトが動いてから送られたフォーム(scripted=1。src/components/move-after-login.tsx)には、移り先を返す。
+// フォームが、ページを読み込み直して移る。ルーターの中で移ると、ログインの前に読んだ画面の結果が使われることがあるためである。
+// スクリプトが動く前に送られたフォームは、ブラウザーがページを読み込んで移るため、redirect() で移す。
+export function moveAfterLogin(formData: FormData, to: string): string {
+  if (formData.get("scripted") !== "1") {
+    redirect(to);
+  }
+  return to;
 }

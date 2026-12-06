@@ -35,10 +35,11 @@ export async function logInAsMember(
 }
 
 // 手段を登録するためのリンク(FR-247)から、最初の手段を登録して、2段階目を終える。
+// 認証アプリの秘密の文字を返す。次のログインで、コードを作るために使う。
 export async function enrollFirstFactor(
   page: Page,
   email: string,
-): Promise<void> {
+): Promise<string> {
   const db = createTestSupabase();
   const { data: target, error: targetError } = await db.rpc(
     "account_find_registration_target",
@@ -68,4 +69,28 @@ export async function enrollFirstFactor(
     .fill(totpCode(secret));
   await page.getByRole("button", { name: "登録する" }).click();
   await expect(page).toHaveURL(/\/second-factor\/methods$/);
+  return secret;
+}
+
+// ヘッダーの「アカウント」を押して、ルーターの中で、ログインのページ(ログインの途中の人は、2段階認証の確認)に移る(Issue #284)。
+// 画面のスクリプトが動く前に押すと、ブラウザーがページを読み込み直すため、ルーターの中で移ったときの不具合を確かめられない。
+// 移る前に window に印を置き、移ったあとに印が残っていること(ページを読み込み直していないこと)を確かめる。
+// 印が消えていたら、トップページからやり直す。
+export async function openAccountFromHeader(
+  page: Page,
+  landing: RegExp = /\/login\?next=%2Faccount%2Forders$/,
+): Promise<void> {
+  await expect(async () => {
+    await page.goto("/");
+    await page.evaluate(() => {
+      (window as { sameDocument?: boolean }).sameDocument = true;
+    });
+    await page.getByRole("link", { name: "アカウント" }).click();
+    await expect(page).toHaveURL(landing, { timeout: 5_000 });
+    expect(
+      await page.evaluate(
+        () => (window as { sameDocument?: boolean }).sameDocument === true,
+      ),
+    ).toBe(true);
+  }).toPass();
 }

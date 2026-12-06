@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 
+import { MoveAfterLogin, ScriptedMarker } from "@/components/move-after-login";
 import { PasswordInput } from "@/components/password-input";
 
 import { submitAdminLogin } from "./actions";
@@ -17,13 +18,16 @@ export function AdminLoginForm() {
     submitAdminLogin,
     initialAdminLoginFormState,
   );
-  const [email, setEmail] = useState(
-    state.status === "idle" ? "" : state.email,
-  );
+  const [email, setEmail] = useState("email" in state ? state.email : "");
   const message = alertMessage(state);
+
+  if (state.status === "logged_in") {
+    return <MoveAfterLogin to={state.to} />;
+  }
 
   return (
     <form action={formAction} className="mt-6 space-y-5" noValidate>
+      <ScriptedMarker />
       {message && (
         <p
           role="alert"
@@ -86,6 +90,7 @@ export function AdminLoginForm() {
 function alertMessage(state: AdminLoginFormState): string | null {
   switch (state.status) {
     case "idle":
+    case "logged_in":
       return null;
     case "invalid":
       return "メールアドレスとパスワードを入れてください。";
