@@ -24,6 +24,10 @@ function visibleMain(page: Page) {
   return page.getByRole("main");
 }
 
+// 求めがなく、支払いの受け付けが無効のときに示す案内。
+const waiting =
+  "情報を提出した直後は、Stripe の確認に数分かかることがあります。しばらくしてから、このページを読み込み直してください。";
+
 test.use({ actionTimeout: 10_000 });
 
 test("Stripe のアカウントがまだない生産者は、注文の履歴から生産者の画面に移れ、受け取りの登録が準備中と示される(FR-148、TRN-034 の下の注記)", async ({
@@ -114,6 +118,9 @@ test("Stripe が情報を求めている生産者には、生産者の画面の�
     main.getByText("売上の受け取りの登録を準備しています。"),
   ).toHaveCount(0);
 
+  // 求めがあるときは、確認を待つ案内ではなく、受け取りの登録への案内を示す。
+  await expect(main.getByText(waiting)).toHaveCount(0);
+
   await main.getByRole("link", { name: "受け取りの登録へ進む" }).click();
   await expect(page).toHaveURL(/\/producer\/onboarding$/);
   await expect(
@@ -121,7 +128,7 @@ test("Stripe が情報を求めている生産者には、生産者の画面の�
   ).toBeVisible();
 });
 
-test("生産者の画面のあいだを移ったときは、移る前に読んだ表示ではなく、そのときの Stripe の状態を示す(IF-012、FR-260)", async ({
+test("生産者の画面のあいだを移ったときは、そのときの Stripe の状態を示し、求めがなく受け付けが無効のときは、Stripe の確認を待つ案内を示す(IF-012、FR-260)", async ({
   page,
 }) => {
   // 支払いの受け付けが有効で、求めのない生産者から始める。Stripe のアカウントの ID は、実在しない値にする(部品は読み込まない)。
@@ -168,6 +175,11 @@ test("生産者の画面のあいだを移ったときは、移る前に読ん�
     .click();
   await expect(page).toHaveURL(/\/producer$/);
   await expect(visibleMain(page).getByText(stopped)).toBeVisible();
+  // 求めがなく、受け付けが無効のとき(提出の直後の、Stripe の確認を待つ間など)は、読み込み直しを案内する。
+  await expect(visibleMain(page).getByText(waiting)).toBeVisible();
+  await expect(
+    visibleMain(page).getByRole("link", { name: "受け取りの登録へ進む" }),
+  ).toHaveCount(0);
 });
 
 test("ログインしていない人は、生産者の画面を開くとログインのページに移り、生産者の役割がない会員は、ログインしても生産者の画面を開けない(AUTH-007、AUTH-030)", async ({
