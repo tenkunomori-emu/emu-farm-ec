@@ -72,44 +72,47 @@ export async function enrollFirstFactor(
   return secret;
 }
 
+// 今のページ(ドキュメント)に印を置く。ルーターの中で移るあいだは印が残り、ページを読み込み直すと消える。
+export async function markDocument(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    (window as { sameDocument?: boolean }).sameDocument = true;
+  });
+}
+
+// markDocument で置いた印が残っていること(そのあと、ページを読み込み直していないこと)を確かめる。
+export async function expectSameDocument(page: Page): Promise<void> {
+  expect(
+    await page.evaluate(
+      () => (window as { sameDocument?: boolean }).sameDocument === true,
+    ),
+  ).toBe(true);
+}
+
 // ヘッダーの「アカウント」を押して、ルーターの中で、ログインのページ(ログインの途中の人は、2段階認証の確認)に移る(Issue #284)。
 // 画面のスクリプトが動く前に押すと、ブラウザーがページを読み込み直すため、ルーターの中で移ったときの不具合を確かめられない。
-// 移る前に window に印を置き、移ったあとに印が残っていること(ページを読み込み直していないこと)を確かめる。
-// 印が消えていたら、トップページからやり直す。
+// 印が消えていたら(ページを読み込み直していたら)、トップページからやり直す。
 export async function openAccountFromHeader(
   page: Page,
   landing: RegExp = /\/login\?next=%2Faccount%2Forders$/,
 ): Promise<void> {
   await expect(async () => {
     await page.goto("/");
-    await page.evaluate(() => {
-      (window as { sameDocument?: boolean }).sameDocument = true;
-    });
+    await markDocument(page);
     await page.getByRole("link", { name: "アカウント" }).click();
     await expect(page).toHaveURL(landing, { timeout: 5_000 });
-    expect(
-      await page.evaluate(
-        () => (window as { sameDocument?: boolean }).sameDocument === true,
-      ),
-    ).toBe(true);
+    await expectSameDocument(page);
   }).toPass();
 }
 
-// 今のページのまま、ヘッダーの「アカウント」を押して、ルーターの中で移ったことを確かめる(Issue #286)。
-// ログインの Cookie を消す操作(退会、招待への同意)のあとに使う。その操作の完了のページへは、Server Actions の
-// redirect() でルーターの中で移っているため、画面のスクリプトはすでに動いている。
+// ログインの Cookie を消す操作(退会、招待への同意)のあとに、ヘッダーの「アカウント」を押して、ログインのページが出ることを
+// 確かめる(Issue #286)。Issue #284 の不具合は、同じページの中で前に開いた結果を、ルーターが使い回して起きた。
+// そのため、呼ぶ側は、操作の前に markDocument で印を置き、ログインした状態の注文の履歴をルーターの中で開いておく。
+// ここでは、操作の前から一度もページを読み込み直していないこと(印が残っていること)も確かめる。
 export async function clickAccountInHeader(
   page: Page,
   landing: RegExp = /\/login\?next=%2Faccount%2Forders$/,
 ): Promise<void> {
-  await page.evaluate(() => {
-    (window as { sameDocument?: boolean }).sameDocument = true;
-  });
   await page.getByRole("link", { name: "アカウント" }).click();
   await expect(page).toHaveURL(landing);
-  expect(
-    await page.evaluate(
-      () => (window as { sameDocument?: boolean }).sameDocument === true,
-    ),
-  ).toBe(true);
+  await expectSameDocument(page);
 }

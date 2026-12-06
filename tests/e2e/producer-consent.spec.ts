@@ -13,8 +13,10 @@ import {
 import {
   clickAccountInHeader,
   enrollFirstFactor,
+  expectSameDocument,
   linkTokenSecret,
   logInAsMember,
+  markDocument,
 } from "../support/e2e-member";
 import { createTestSupabase } from "../support/supabase";
 
@@ -164,7 +166,23 @@ test("会員が招待に同意すると生産者になり、Stripe のアカウ�
     page.getByRole("heading", { level: 1, name: "注文の履歴" }),
   ).toBeVisible();
 
-  await page.goto(await createInvitation(member.email));
+  // 招待を受ける画面から、ヘッダーの「アカウント」で、ログインした状態の注文の履歴をルーターの中で開き、
+  // ブラウザーの「戻る」で招待を受ける画面に戻る(Issue #286)。同意のあとに、ルーターがこの結果を使い回すと、
+  // ログインしていたときの注文の履歴が出る。ページを読み込み直したとき(画面のスクリプトが動く前に押したとき)は、
+  // 印が消えるため、やり直す。
+  const invitationUrl = await createInvitation(member.email);
+  await expect(async () => {
+    await page.goto(invitationUrl);
+    await markDocument(page);
+    await page.getByRole("link", { name: "アカウント" }).click();
+    await expect(page).toHaveURL(/\/account\/orders$/, { timeout: 5_000 });
+    await expectSameDocument(page);
+  }).toPass();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "注文の履歴" }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/producer-invitation\?token=/);
   await expect(page.getByText(member.email)).toBeVisible();
   await expect(page.getByLabel("パスワード", { exact: true })).toHaveCount(0);
 
