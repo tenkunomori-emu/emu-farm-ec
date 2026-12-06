@@ -4,7 +4,7 @@ import { createMember, uniqueEmail } from "../support/account-fixtures";
 import {
   enrollFirstFactor,
   logInAsMember,
-  openLoginFromHeader,
+  openAccountFromHeader,
 } from "../support/e2e-member";
 import { createProducer } from "../support/producer-fixtures";
 import { createTestSupabase } from "../support/supabase";
@@ -45,7 +45,7 @@ test("ログインしていないと、注文の履歴からログインのペ�
 });
 
 // Issue #284。ルーターの中で移ってきたログインのページから、ページを読み込み直さずにログインする。
-test("ヘッダーの「アカウント」からログインすると、注文の履歴へ移り、ログアウトのあとはログインのページが出る(FR-236、AUTH-013、AUTH-031)", async ({
+test("ヘッダーの「アカウント」からログインすると、注文の履歴へ移り、ログアウトのあとはログインのページが出る(FR-145、AUTH-006、AUTH-031)", async ({
   page,
 }) => {
   const member = await createMember(createTestSupabase(), {
@@ -53,7 +53,7 @@ test("ヘッダーの「アカウント」からログインすると、注文�
     password,
   });
 
-  await openLoginFromHeader(page);
+  await openAccountFromHeader(page);
   await logInAsMember(page, member.email, password, { stayOnPage: true });
 
   await expect(page).toHaveURL(/\/account\/orders$/);
@@ -72,7 +72,7 @@ test("ヘッダーの「アカウント」からログインすると、注文�
 });
 
 // Issue #284。2段階認証が要る会員(生産者の役割)は、2段階目を終えたあとに、注文の履歴へ移る。
-test("2段階認証が要る会員も、ヘッダーの「アカウント」からログインすると、2段階目のあとに注文の履歴へ移る(FR-236、AUTH-023)", async ({
+test("2段階認証が要る会員も、ヘッダーの「アカウント」からログインすると、2段階目のあとに注文の履歴へ移る(FR-147、AUTH-007、AUTH-023)", async ({
   page,
   browser,
 }) => {
@@ -82,10 +82,17 @@ test("2段階認証が要る会員も、ヘッダーの「アカウント」か�
   await expect(page).toHaveURL(/\/second-factor(\?|$)/);
   const secret = await enrollFirstFactor(page, producer.email);
 
+  // 手段の登録を終えた画面の「サイトに戻る」は、ルーターの中で、注文の履歴へ移る。
+  await page.getByRole("link", { name: "サイトに戻る" }).click();
+  await expect(page).toHaveURL(/\/account\/orders$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "注文の履歴" }),
+  ).toBeVisible();
+
   // 手段を登録したのとは別のブラウザーで、ログインしていない状態から始める。
   const other = await browser.newContext();
   const otherPage = await other.newPage();
-  await openLoginFromHeader(otherPage);
+  await openAccountFromHeader(otherPage);
   await logInAsMember(otherPage, producer.email, password, {
     stayOnPage: true,
   });
@@ -102,6 +109,64 @@ test("2段階認証が要る会員も、ヘッダーの「アカウント」か�
     otherPage.getByRole("heading", { level: 1, name: "注文の履歴" }),
   ).toBeVisible();
   await other.close();
+});
+
+// Issue #284。ログインの途中の会員が、ルーターの中で2段階認証の確認に移ってきたときも、2段階目のあとに、戻るページへ移る。
+// 2段階目を終えると、開いている2段階認証の確認のページも、サーバーが注文の履歴へ移そうとする(requirePendingSecondFactor)。
+// フォームがページを読み込み直すのと重なっても、注文の履歴が出ることを確かめる。
+test("ログインの途中の会員が、ヘッダーの「アカウント」から2段階認証の確認に移ると、2段階目のあとに注文の履歴へ移る(FR-147、AUTH-013、AUTH-023)", async ({
+  page,
+  browser,
+}) => {
+  const producer = await createProducer(createTestSupabase(), { password });
+  await logInAsMember(page, producer.email, password);
+  await expect(page).toHaveURL(/\/second-factor(\?|$)/);
+  const secret = await enrollFirstFactor(page, producer.email);
+
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  await logInAsMember(otherPage, producer.email, password);
+  await expect(otherPage).toHaveURL(/\/second-factor(\?|$)/);
+
+  // ログインの途中のまま、トップページから「アカウント」を押す。注文の履歴は使えず、2段階認証の確認に移る(AUTH-013)。
+  await openAccountFromHeader(
+    otherPage,
+    /\/second-factor\?next=%2Faccount%2Forders$/,
+  );
+  await otherPage
+    .getByLabel("認証アプリに表示されている6桁のコード")
+    .fill(totpCode(secret));
+  await otherPage.getByRole("button", { name: "確認する" }).click();
+
+  await expect(otherPage).toHaveURL(/\/account\/orders$/);
+  await expect(
+    otherPage.getByRole("heading", { level: 1, name: "注文の履歴" }),
+  ).toBeVisible();
+  await other.close();
+});
+
+// 画面のスクリプトが動かないブラウザーでは、ページを読み込み直せないため、次のページへのリンクを示す(src/components/move-after-login.tsx)。
+test("画面のスクリプトが動かないときは、ログインのあとに、次のページへのリンクを示す(FR-145)", async ({
+  browser,
+}) => {
+  const member = await createMember(createTestSupabase(), {
+    email: uniqueEmail(),
+    password,
+  });
+  const noScript = await browser.newContext({ javaScriptEnabled: false });
+  const page = await noScript.newPage();
+
+  await page.goto("/login?next=%2Faccount%2Forders");
+  await page.getByLabel("メールアドレス").fill(member.email);
+  await page.getByLabel("パスワード").fill(password);
+  await page.getByRole("button", { name: "ログインする" }).click();
+
+  await page.getByRole("link", { name: "次のページへ進む" }).click();
+  await expect(page).toHaveURL(/\/account\/orders$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "注文の履歴" }),
+  ).toBeVisible();
+  await noScript.close();
 });
 
 test("パスワードが違うと、ログインできず、誤りの文を示し、メールアドレスを残す(AUTH-012)", async ({

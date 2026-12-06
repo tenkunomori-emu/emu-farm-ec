@@ -72,20 +72,21 @@ export async function enrollFirstFactor(
   return secret;
 }
 
-// ヘッダーの「アカウント」を押して、ログインのページに移る(Issue #284)。
+// ヘッダーの「アカウント」を押して、ルーターの中で、ログインのページ(ログインの途中の人は、2段階認証の確認)に移る(Issue #284)。
 // 画面のスクリプトが動く前に押すと、ブラウザーがページを読み込み直すため、ルーターの中で移ったときの不具合を確かめられない。
 // 移る前に window に印を置き、移ったあとに印が残っていること(ページを読み込み直していないこと)を確かめる。
 // 印が消えていたら、トップページからやり直す。
-export async function openLoginFromHeader(page: Page): Promise<void> {
+export async function openAccountFromHeader(
+  page: Page,
+  landing: RegExp = /\/login\?next=%2Faccount%2Forders$/,
+): Promise<void> {
   await expect(async () => {
     await page.goto("/");
     await page.evaluate(() => {
       (window as { sameDocument?: boolean }).sameDocument = true;
     });
     await page.getByRole("link", { name: "アカウント" }).click();
-    await expect(page).toHaveURL(/\/login\?next=%2Faccount%2Forders$/, {
-      timeout: 5_000,
-    });
+    await expect(page).toHaveURL(landing, { timeout: 5_000 });
     expect(
       await page.evaluate(
         () => (window as { sameDocument?: boolean }).sameDocument === true,
