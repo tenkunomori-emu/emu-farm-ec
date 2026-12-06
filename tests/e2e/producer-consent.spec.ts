@@ -11,6 +11,7 @@ import {
   uniqueEmail,
 } from "../support/account-fixtures";
 import {
+  clickAccountInHeader,
   enrollFirstFactor,
   linkTokenSecret,
   logInAsMember,
@@ -181,9 +182,12 @@ test("会員が招待に同意すると生産者になり、Stripe のアカウ�
   await expect(page).toHaveURL(/\/producer-invitation\/done$/);
   await expectStripeAccountCreatedAndClose(member.memberId);
 
-  // 役割が付くと、このブラウザのログインも終わっている(FR-253)。
-  await page.goto("/account/orders");
-  await expect(page).toHaveURL(/\/login/);
+  // 役割が付くと、このブラウザのログインも終わっている(FR-253)。ヘッダーの「アカウント」を押すと、
+  // ログインしていたときの注文の履歴ではなく、ログインのページが出る(Issue #286)。
+  await clickAccountInHeader(page);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "ログイン" }),
+  ).toBeVisible();
 
   await logInAsMember(page, member.email, password);
   await expect(page).toHaveURL(/\/second-factor(\?|$)/);

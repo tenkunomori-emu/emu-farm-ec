@@ -94,3 +94,22 @@ export async function openAccountFromHeader(
     ).toBe(true);
   }).toPass();
 }
+
+// 今のページのまま、ヘッダーの「アカウント」を押して、ルーターの中で移ったことを確かめる(Issue #286)。
+// ログインの Cookie を消す操作(退会、招待への同意)のあとに使う。その操作の完了のページへは、Server Actions の
+// redirect() でルーターの中で移っているため、画面のスクリプトはすでに動いている。
+export async function clickAccountInHeader(
+  page: Page,
+  landing: RegExp = /\/login\?next=%2Faccount%2Forders$/,
+): Promise<void> {
+  await page.evaluate(() => {
+    (window as { sameDocument?: boolean }).sameDocument = true;
+  });
+  await page.getByRole("link", { name: "アカウント" }).click();
+  await expect(page).toHaveURL(landing);
+  expect(
+    await page.evaluate(
+      () => (window as { sameDocument?: boolean }).sameDocument === true,
+    ),
+  ).toBe(true);
+}

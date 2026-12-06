@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { createMember, uniqueEmail } from "../support/account-fixtures";
+import { clickAccountInHeader } from "../support/e2e-member";
 import { createTestSupabase } from "../support/supabase";
 
 // 会員の退会(SCR-031。FR-157、FR-161、AUTH-045)を、本番と同じビルドで、画面から確かめる(基本設計書の TST-003)。
@@ -46,9 +47,12 @@ test("パスワードを入れ直して退会すると、完了のページが�
     page.getByRole("heading", { level: 1, name: "退会しました" }),
   ).toBeVisible();
 
-  // 退会したあとは、ログインのページへ移り、同じメールアドレスとパスワードでは、ログインできない。
-  await page.goto("/account/orders");
-  await expect(page).toHaveURL(/\/login\?next=%2Faccount%2Forders$/);
+  // 退会したあとに、ヘッダーの「アカウント」を押すと、ログインしていたときの注文の履歴ではなく、
+  // ログインのページが出る(Issue #286)。同じメールアドレスとパスワードでは、ログインできない。
+  await clickAccountInHeader(page);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "ログイン" }),
+  ).toBeVisible();
   await page.getByLabel("メールアドレス").fill(member.email);
   await page
     .getByLabel("パスワード", { exact: true })
