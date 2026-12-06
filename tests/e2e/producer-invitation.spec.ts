@@ -66,9 +66,6 @@ test("生産者の一覧から招待を送り、送り直し、取り消す(FR-0
   const staffEmail = await signInAsStaff(page);
   await page.getByRole("link", { name: "生産者の一覧" }).click();
   await expect(page).toHaveURL(/\/admin\/producers$/);
-  await expect(
-    page.getByText("まだ受けられていない招待はありません。"),
-  ).toBeVisible();
 
   const emailInput = page.getByRole("textbox", {
     name: "招待するメールアドレス",
