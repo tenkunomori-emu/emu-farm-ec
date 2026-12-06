@@ -283,11 +283,27 @@ test("Stripe の部品のスクリプトが読み込めないときは、部品�
 test("部品を使う許可を作れないときは、部品の場所に、読み込めないことを示す(IF-102、IF-020)", async ({
   page,
 }) => {
-  // Stripe のアカウントの ID を、実在しない値にする。Stripe は許可を作らず、サイトの入口は誤りを投げる。
+  // Stripe のアカウントの ID を、実在しない値にする。Stripe は許可を作らず、サイトの入口は誤りを投げ、部品が onLoadError を呼ぶ。
+  // スクリプトが読み込めないときも同じ文が出る(useScriptLoadFailure)ため、スクリプトが読み込めたことを確かめてから、表示を確かめる。
+  const scriptLoaded = page.waitForResponse(
+    (response) =>
+      response.url() === "https://connect-js.stripe.com/v1.0/connect.js" &&
+      response.ok(),
+  );
   await openSettingsAsProducer(
     page,
     `acct_e2e${randomUUID().replaceAll("-", "")}`,
   );
+  await scriptLoaded;
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          typeof (window as { StripeConnect?: { init?: unknown } })
+            .StripeConnect?.init === "function",
+      ),
+    )
+    .toBe(true);
 
   for (const text of unavailableSettings) {
     await expect(visibleMain(page).getByText(text)).toBeVisible();
