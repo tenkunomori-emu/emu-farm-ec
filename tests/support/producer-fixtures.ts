@@ -25,10 +25,12 @@ export async function createProducer(
     createdAt?: Date;
     removed?: boolean;
     stripeAccountId?: string;
+    // ログインを確かめるテスト(E2E テスト)は、パスワードを渡す。
+    password?: string;
   } = {},
 ): Promise<Producer> {
   const staff = await createStaff(db);
-  const member = await createMember(db);
+  const member = await createMember(db, { password: options.password });
   const sql = openTestDatabase();
   try {
     const [invitation] = await sql<{ id: string }[]>`

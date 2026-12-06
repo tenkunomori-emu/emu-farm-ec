@@ -152,6 +152,8 @@ jobs:
       - run: npm run test:e2e
         env:
           APP_ENV: development
+          # テストが、生産者などの記録を、データベースに直接作るために使う(TST-023。tests/support/producer-fixtures.ts)。
+          TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
           SUPABASE_URL: ${{ steps.supabase.outputs.api_url }}
           SUPABASE_PUBLISHABLE_KEY: ${{ steps.supabase.outputs.publishable_key }}
           SUPABASE_SECRET_KEY: ${{ steps.supabase.outputs.secret_key }}

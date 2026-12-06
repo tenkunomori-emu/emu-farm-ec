@@ -33,8 +33,8 @@ const deadlineFormat = new Intl.DateTimeFormat("ja-JP", {
 export default function ProducerHomePage() {
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 py-8">
-      <h1 className="text-2xl font-semibold">生産者の画面</h1>
-      {/* ログインの状態と生産者の役割は、求めのたびに確かめるため、Suspense の中で読む(Next.js の Cache Components) */}
+      {/* ログインの状態と生産者の役割は、求めのたびに確かめるため、Suspense の中で読む(Next.js の Cache Components)。
+          見出しも中に置き、生産者でない会員には、生産者の画面の見出しを示さない */}
       <Suspense>
         <ProducerHome />
       </Suspense>
@@ -46,6 +46,7 @@ async function ProducerHome() {
   const { producer } = await requireProducer(path);
   return (
     <>
+      <h1 className="text-2xl font-semibold">生産者の画面</h1>
       <ProducerNav current={path} />
       {producer.stripeAccountId === null ? (
         <PreparingStripeAccount />
