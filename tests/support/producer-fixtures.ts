@@ -110,3 +110,27 @@ export async function bumpStripeStateVersion(
     await sql.end();
   }
 }
+
+// 生産者の、最後に Stripe から読み直した状態を変える。Stripe が情報を求めている生産者の画面を、Stripe を呼ばずに確かめるためである。
+// 期限は、求めがあるときだけ入れられる(producers_stripe_requirements_deadline_check)。
+export async function setStripeAccountState(
+  producerId: string,
+  state: {
+    requirementsDue: boolean;
+    requirementsDeadline: Date | null;
+    paymentsEnabled: boolean;
+  },
+): Promise<void> {
+  const sql = openTestDatabase();
+  try {
+    await sql`
+      update public.producers
+      set stripe_requirements_due = ${state.requirementsDue},
+          stripe_requirements_deadline = ${state.requirementsDeadline},
+          stripe_payments_enabled = ${state.paymentsEnabled}
+      where id = ${producerId}
+    `;
+  } finally {
+    await sql.end();
+  }
+}

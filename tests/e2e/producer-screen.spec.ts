@@ -1,8 +1,13 @@
+import { randomUUID } from "node:crypto";
+
 import { expect, type Page, test } from "@playwright/test";
 
 import { createMember } from "../support/account-fixtures";
 import { enrollFirstFactor, logInAsMember } from "../support/e2e-member";
-import { createProducer } from "../support/producer-fixtures";
+import {
+  createProducer,
+  setStripeAccountState,
+} from "../support/producer-fixtures";
 import { createTestSupabase } from "../support/supabase";
 
 // 生産者の画面の入口と枠、受け取りの登録と設定(SCR-040、SCR-041。FR-010、FR-148)を、本番と同じビルドで、画面から確かめる
@@ -69,6 +74,50 @@ test("Stripe のアカウントがまだない生産者は、注文の履歴か�
   await expect(page).toHaveURL(/\/producer\/settings$/);
   await expect(
     visibleMain(page).getByText("売上の受け取りの登録を準備しています。"),
+  ).toBeVisible();
+});
+
+test("Stripe が情報を求めている生産者には、生産者の画面の入口に、期限と、注文できないことと、受け取りの登録へ進む案内を示す(IF-012、FR-260)", async ({
+  page,
+}) => {
+  // Stripe のアカウントの ID は、実在しない値にする。CI には公開可能キーを置かないため、部品は読み込まず、Stripe も呼ばない。
+  const producer = await createProducer(createTestSupabase(), {
+    password,
+    stripeAccountId: `acct_e2e${randomUUID().replaceAll("-", "")}`,
+  });
+  await setStripeAccountState(producer.producerId, {
+    requirementsDue: true,
+    requirementsDeadline: new Date("2027-01-19T15:00:00.000Z"),
+    paymentsEnabled: false,
+  });
+
+  await logInAsMember(page, producer.email, password);
+  await expect(page).toHaveURL(/\/second-factor(\?|$)/);
+  await enrollFirstFactor(page, producer.email);
+
+  await page.goto("/producer");
+  const main = visibleMain(page);
+  await expect(
+    main.getByText(
+      "決済を扱う Stripe が、売上の受け取りに必要な情報の提出を求めています。",
+    ),
+  ).toBeVisible();
+  await expect(
+    main.getByText("提出の期限は、2027年1月20日 0:00(日本時間)です。"),
+  ).toBeVisible();
+  await expect(
+    main.getByText(
+      "Stripe が支払いの受け付けを有効にするまで、あなたの商品は注文できません。",
+    ),
+  ).toBeVisible();
+  await expect(
+    main.getByText("売上の受け取りの登録を準備しています。"),
+  ).toHaveCount(0);
+
+  await main.getByRole("link", { name: "受け取りの登録へ進む" }).click();
+  await expect(page).toHaveURL(/\/producer\/onboarding$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "受け取りの登録" }),
   ).toBeVisible();
 });
 
