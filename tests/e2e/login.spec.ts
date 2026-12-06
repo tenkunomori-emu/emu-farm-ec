@@ -145,16 +145,17 @@ test("ログインの途中の会員が、ヘッダーの「アカウント」�
   await other.close();
 });
 
-// 画面のスクリプトが動かないブラウザーでは、ページを読み込み直せないため、次のページへのリンクを示す(src/components/move-after-login.tsx)。
-test("画面のスクリプトが動かないときは、ログインのあとに、次のページへのリンクを示す(FR-145)", async ({
-  browser,
+// 画面のスクリプトが動く前に送られたときは、ブラウザーがフォームをそのまま送り、ページ全体が作り直される。
+// スクリプトが動くまでは、ページを読み込み直せないため、次のページへのリンクを示す(src/components/move-after-login.tsx)。
+// スクリプトのファイルの読み込みを止めて、動く前の状態を作る(ページに埋め込まれたスクリプトは動く)。
+test("画面のスクリプトが動く前にログインを送ったときは、次のページへのリンクを示す(FR-145)", async ({
+  page,
 }) => {
   const member = await createMember(createTestSupabase(), {
     email: uniqueEmail(),
     password,
   });
-  const noScript = await browser.newContext({ javaScriptEnabled: false });
-  const page = await noScript.newPage();
+  await page.route(/\/_next\/static\/.*\.js(\?.*)?$/, (route) => route.abort());
 
   await page.goto("/login?next=%2Faccount%2Forders");
   await page.getByLabel("メールアドレス").fill(member.email);
@@ -166,7 +167,6 @@ test("画面のスクリプトが動かないときは、ログインのあと�
   await expect(
     page.getByRole("heading", { level: 1, name: "注文の履歴" }),
   ).toBeVisible();
-  await noScript.close();
 });
 
 test("パスワードが違うと、ログインできず、誤りの文を示し、メールアドレスを残す(AUTH-012)", async ({
