@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { createMember } from "../support/account-fixtures";
 import { enrollFirstFactor, logInAsMember } from "../support/e2e-member";
@@ -11,6 +11,13 @@ import { createTestSupabase } from "../support/supabase";
 // SMS の確認コードを使うため、検証の環境で人が確かめる(Issue #280 の完了の条件)。
 
 const password = "correct-horse-battery";
+
+// 文で探すときは、表示しているページの main の中だけを探す。Next.js(Cache Components)は、画面の中で移ったときに、
+// 前のページを隠したまま残すため、ページ全体から文で探すと、隠れた前のページの文も見つかる。
+// 役割で探す(getByRole)と、隠れたものは含まれない。
+function visibleMain(page: Page) {
+  return page.getByRole("main");
+}
 
 test.use({ actionTimeout: 10_000 });
 
@@ -32,7 +39,7 @@ test("Stripe のアカウントがまだない生産者は、注文の履歴か�
     page.getByRole("heading", { level: 1, name: "生産者の画面" }),
   ).toBeVisible();
   await expect(
-    page.getByText("売上の受け取りの登録を準備しています。"),
+    visibleMain(page).getByText("売上の受け取りの登録を準備しています。"),
   ).toBeVisible();
 
   // 枠のリンクから、受け取りの登録に移れる。用意するものの案内があり、部品の代わりに準備中と示す。
@@ -48,9 +55,11 @@ test("Stripe のアカウントがまだない生産者は、注文の履歴か�
   await expect(
     page.getByRole("heading", { level: 2, name: "登録の前に用意するもの" }),
   ).toBeVisible();
-  await expect(page.getByText("写真付きの身分証明書")).toBeVisible();
   await expect(
-    page.getByText("売上の受け取りの登録を準備しています。"),
+    visibleMain(page).getByText("写真付きの身分証明書"),
+  ).toBeVisible();
+  await expect(
+    visibleMain(page).getByText("売上の受け取りの登録を準備しています。"),
   ).toBeVisible();
 
   await page
@@ -59,7 +68,7 @@ test("Stripe のアカウントがまだない生産者は、注文の履歴か�
     .click();
   await expect(page).toHaveURL(/\/producer\/settings$/);
   await expect(
-    page.getByText("売上の受け取りの登録を準備しています。"),
+    visibleMain(page).getByText("売上の受け取りの登録を準備しています。"),
   ).toBeVisible();
 });
 
