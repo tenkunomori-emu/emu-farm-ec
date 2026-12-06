@@ -183,7 +183,10 @@ test("会員が招待に同意すると生産者になり、Stripe のアカウ�
   ).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/producer-invitation\?token=/);
-  await expect(page.getByText(member.email)).toBeVisible();
+  // Next.js は、前に開いたページを見えない状態で残すため、見えているものだけを探す。
+  await expect(
+    page.getByText(member.email).filter({ visible: true }),
+  ).toBeVisible();
   await expect(page.getByLabel("パスワード", { exact: true })).toHaveCount(0);
 
   // 生産者向けの利用規約に同意しないと、登録しない(FR-002)。
