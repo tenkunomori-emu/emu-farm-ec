@@ -134,3 +134,18 @@ export async function setStripeAccountState(
     await sql.end();
   }
 }
+
+// Stripe のアカウントの ID を、ほかの生産者から外す。ID は生産者の表で1つにしか付けられないため、
+// 実在するテスト用のアカウント(STRIPE_TEST_CONNECTED_ACCOUNT_ID)を使う前に、手元で前に動かしたテストの記録から外す。
+export async function releaseStripeAccountId(accountId: string): Promise<void> {
+  const sql = openTestDatabase();
+  try {
+    await sql`
+      update public.producers
+      set stripe_account_id = null
+      where stripe_account_id = ${accountId}
+    `;
+  } finally {
+    await sql.end();
+  }
+}

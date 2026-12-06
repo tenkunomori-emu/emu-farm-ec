@@ -6,14 +6,15 @@ import { createMember } from "../support/account-fixtures";
 import { enrollFirstFactor, logInAsMember } from "../support/e2e-member";
 import {
   createProducer,
+  releaseStripeAccountId,
   setStripeAccountState,
 } from "../support/producer-fixtures";
 import { createTestSupabase } from "../support/supabase";
 
 // 生産者の画面の入口と枠、受け取りの登録と設定(SCR-040、SCR-041。FR-010、FR-148)を、本番と同じビルドで、画面から確かめる
 // (基本設計書の TST-003)。生産者は、データベースに直接作る(TST-023)。同意の画面は、tests/e2e/producer-consent.spec.ts で確かめる。
-// Stripe のアカウントがない生産者を使い、Stripe の部品は読み込まない。部品の中身(Stripe のログインと入力)は、
-// SMS の確認コードを使うため、検証の環境で人が確かめる(Issue #280 の完了の条件)。
+// 部品の中身(Stripe のログインと入力)は確かめない。SMS の確認コードを使うため、検証の環境で人が確かめる(Issue #280 の完了の条件)。
+// 部品が読み込めないときの表示は、ブラウザーの読み込みを止めるか、部品を使う許可を作れない生産者で確かめる(IF-102、TST-039)。
 
 const password = "correct-horse-battery";
 
@@ -84,7 +85,7 @@ test("Stripe のアカウントがまだない生産者は、注文の履歴か�
 test("Stripe が情報を求めている生産者には、生産者の画面の入口に、期限と、注文できないことと、受け取りの登録へ進む案内を示す(IF-012、FR-260)", async ({
   page,
 }) => {
-  // Stripe のアカウントの ID は、実在しない値にする。CI には公開可能キーを置かないため、部品は読み込まず、Stripe も呼ばない。
+  // Stripe のアカウントの ID は、実在しない値にする。部品を使う許可は作れず、部品の場所には、読み込めないことを示す。
   const producer = await createProducer(createTestSupabase(), {
     password,
     stripeAccountId: `acct_e2e${randomUUID().replaceAll("-", "")}`,
@@ -131,7 +132,7 @@ test("Stripe が情報を求めている生産者には、生産者の画面の�
 test("生産者の画面のあいだを移ったときは、そのときの Stripe の状態を示し、求めがなく受け付けが無効のときは、Stripe の確認を待つ案内を示す(IF-012、FR-260)", async ({
   page,
 }) => {
-  // 支払いの受け付けが有効で、求めのない生産者から始める。Stripe のアカウントの ID は、実在しない値にする(部品は読み込まない)。
+  // 支払いの受け付けが有効で、求めのない生産者から始める。Stripe のアカウントの ID は、実在しない値にする(部品を使う許可は作れない)。
   const producer = await createProducer(createTestSupabase(), {
     password,
     stripeAccountId: `acct_e2e${randomUUID().replaceAll("-", "")}`,
@@ -213,4 +214,82 @@ test("ログインしていない人は、生産者の画面を開くとログ�
   await expect(page.getByRole("link", { name: "生産者の画面へ" })).toHaveCount(
     0,
   );
+});
+
+// Stripe の部品が読み込めないときは、その部品の場所に、読み込めないことを示す(IF-102、Issue #289)。
+// 読み込めないことは、ブラウザーの読み込みを止めて起こす(TST-039)。部品を読み込もうとさせるため、
+// CI には、CI のサンドボックスの公開可能キーを置く(STRIPE_PUBLISHABLE_KEY)。
+const unavailableSettings = [
+  "「登録した情報」を読み込めませんでした。",
+  "「Stripe からの書類」を読み込めませんでした。",
+  "「Stripe からのお知らせ」を読み込めませんでした。",
+];
+
+function stripeTestConnectedAccountId(): string {
+  const accountId = process.env.STRIPE_TEST_CONNECTED_ACCOUNT_ID;
+  if (!accountId) {
+    throw new Error(
+      "環境変数 STRIPE_TEST_CONNECTED_ACCOUNT_ID が設定されていません",
+    );
+  }
+  return accountId;
+}
+
+async function openSettingsAsProducer(
+  page: Page,
+  stripeAccountId: string,
+): Promise<void> {
+  const producer = await createProducer(createTestSupabase(), {
+    password,
+    stripeAccountId,
+  });
+  await setStripeAccountState(producer.producerId, {
+    requirementsDue: false,
+    requirementsDeadline: null,
+    paymentsEnabled: true,
+  });
+  await logInAsMember(page, producer.email, password);
+  await expect(page).toHaveURL(/\/second-factor(\?|$)/);
+  await enrollFirstFactor(page, producer.email);
+  await page.goto("/producer/settings");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "受け取りの設定" }),
+  ).toBeVisible();
+}
+
+test("Stripe の部品のスクリプトが読み込めないときは、部品の場所に、読み込めないことを示す(IF-102、TST-039)", async ({
+  page,
+}) => {
+  // 部品を使う許可は作れるよう、実在するテスト用のアカウントを使う。読み込めないのは、スクリプトだけにする。
+  const accountId = stripeTestConnectedAccountId();
+  await releaseStripeAccountId(accountId);
+  await page.route("https://connect-js.stripe.com/**", (route) =>
+    route.abort(),
+  );
+
+  await openSettingsAsProducer(page, accountId);
+
+  for (const text of unavailableSettings) {
+    await expect(visibleMain(page).getByText(text)).toBeVisible();
+  }
+  // 部品を使わないリンクは、そのまま使える。
+  await expect(
+    page
+      .getByRole("navigation", { name: "生産者の画面" })
+      .getByRole("link", { name: "生産者の画面" }),
+  ).toBeVisible();
+});
+
+test("部品を使う許可を作れないときは、部品の場所に、読み込めないことを示す(IF-102、IF-020)", async ({
+  page,
+}) => {
+  // Stripe のアカウントの ID を、実在しない値にする。Stripe は許可を作らず、サイトの入口は誤りを投げる。
+  await openSettingsAsProducer(
+    page,
+    `acct_e2e${randomUUID().replaceAll("-", "")}`,
+  );
+
+  for (const text of unavailableSettings) {
+    await expect(visibleMain(page).getByText(text)).toBeVisible();
+  }
 });
