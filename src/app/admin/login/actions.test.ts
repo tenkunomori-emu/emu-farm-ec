@@ -29,11 +29,6 @@ vi.mock("next/headers", () => ({
   }),
   headers: async () => new Headers({ "x-forwarded-for": mocks.forwardedFor }),
 }));
-vi.mock("next/navigation", () => ({
-  redirect: (path: string) => {
-    throw new Error(`redirect:${path}`);
-  },
-}));
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({
   // 応答のあとに行う処理は、すぐに行う。
@@ -147,7 +142,10 @@ describe("submitAdminLogin", () => {
           next: "/account/orders",
         }),
       ),
-    ).rejects.toThrow("redirect:/second-factor");
+    ).resolves.toEqual({
+      status: "logged_in",
+      to: "/second-factor",
+    });
 
     expect(mocks.logIn).toHaveBeenCalledWith(
       { email: "admin@example.com", password: "password", resetMarker: null },
@@ -190,7 +188,10 @@ describe("submitAdminLogin", () => {
           initialAdminLoginFormState,
           form({ email: "admin@example.com", password: "password" }),
         ),
-      ).rejects.toThrow("redirect:/second-factor");
+      ).resolves.toEqual({
+        status: "logged_in",
+        to: "/second-factor",
+      });
 
       expect(mocks.logIn).toHaveBeenCalledWith(
         {
@@ -219,7 +220,10 @@ describe("submitAdminLogin", () => {
         initialAdminLoginFormState,
         form({ email: "admin@example.com", password: "password" }),
       ),
-    ).rejects.toThrow("redirect:/second-factor");
+    ).resolves.toEqual({
+      status: "logged_in",
+      to: "/second-factor",
+    });
     expect(mocks.sendNotification).toHaveBeenCalledWith("notification-1");
   });
 
@@ -237,7 +241,10 @@ describe("submitAdminLogin", () => {
         initialAdminLoginFormState,
         form({ email: "admin@example.com", password: "password" }),
       ),
-    ).rejects.toThrow("redirect:/second-factor?link=failed");
+    ).resolves.toEqual({
+      status: "logged_in",
+      to: "/second-factor?link=failed",
+    });
     expect(mocks.sendNotification).not.toHaveBeenCalled();
   });
 
@@ -258,7 +265,10 @@ describe("submitAdminLogin", () => {
         initialAdminLoginFormState,
         form({ email: "admin@example.com", password: "password" }),
       ),
-    ).rejects.toThrow("redirect:/second-factor");
+    ).resolves.toEqual({
+      status: "logged_in",
+      to: "/second-factor",
+    });
 
     expect(mocks.logOut).toHaveBeenCalledWith("old-access", "203.0.113.7");
     expect(mocks.cookies.get("login_access_token")?.value).toBe("new-access");

@@ -132,7 +132,7 @@ describe("submitSecondFactorCode", () => {
         initialSecondFactorCodeFormState,
         form({ code: "123 456", next: "" }),
       ),
-    ).rejects.toThrow(/^redirect:\/admin$/);
+    ).resolves.toEqual({ status: "verified", to: "/admin" });
 
     expect(mocks.verifySecondFactor).toHaveBeenCalledWith(
       { accessToken: "access", refreshToken: "refresh" },
@@ -164,7 +164,10 @@ describe("submitSecondFactorCode", () => {
         initialSecondFactorCodeFormState,
         form({ code: "123456", next: "/account/orders?page=2" }),
       ),
-    ).rejects.toThrow("redirect:/account/orders?page=2");
+    ).resolves.toEqual({
+      status: "verified",
+      to: "/account/orders?page=2",
+    });
   });
 
   it.each(["invalid_code", "locked", "rate_limited"] as const)(

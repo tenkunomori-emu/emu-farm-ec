@@ -1,7 +1,6 @@
 "use server";
 
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
 
 import { isHumanRequest } from "@/lib/bot-check";
 import { clientIpFrom } from "@/lib/client-ip";
@@ -27,7 +26,7 @@ import type { LoginFormState } from "./state";
 // 同じ送り元から続く送信は、この入口に届く前に、Vercel のファイアウォールが止める(AUTH-043)。
 //
 // ログインできたら、ログインの状態を Cookie に持たせ(AUTH-002)、ログインの前に開こうとしたページか、
-// 注文の履歴(SCR-029)に移る。2段階認証が要る会員(生産者の役割)は、2段階認証の確認(SCR-025)に移り、
+// 注文の履歴(SCR-029)を、移り先として返す。移るのは、フォームが、ページを読み込み直して行う(Issue #284)。2段階認証が要る会員(生産者の役割)は、2段階認証の確認(SCR-025)に移り、
 // 戻るページは、2段階目を終えたあとに使う(AUTH-013、AUTH-023)。確認済みの手段がない会員には、
 // 手段を登録するためのリンク(IF-088)を、応答を返したあとに送る(FR-248)。
 export async function submitLogin(
@@ -73,7 +72,7 @@ export async function submitLogin(
     sendAfterResponse([result.enrollmentLink.notificationId]);
   }
   const next = safeNextPath(text(formData.get("next")));
-  redirect(pathAfterPassword(result, next, next));
+  return { status: "logged_in", to: pathAfterPassword(result, next, next) };
 }
 
 function text(value: FormDataEntryValue | null): string {

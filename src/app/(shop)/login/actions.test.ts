@@ -27,11 +27,6 @@ vi.mock("next/headers", () => ({
   }),
   headers: async () => new Headers({ "x-forwarded-for": mocks.forwardedFor }),
 }));
-vi.mock("next/navigation", () => ({
-  redirect: (path: string) => {
-    throw new Error(`redirect:${path}`);
-  },
-}));
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({
   // 応答のあとに行う処理は、すぐに行う。
@@ -143,7 +138,10 @@ describe("submitLogin", () => {
           next: "/account/orders?page=2",
         }),
       ),
-    ).rejects.toThrow("redirect:/account/orders?page=2");
+    ).resolves.toEqual({
+      status: "logged_in",
+      to: "/account/orders?page=2",
+    });
 
     expect(mocks.logIn).toHaveBeenCalledWith(
       { email: "user@example.com", password: "password", resetMarker: null },
@@ -180,7 +178,10 @@ describe("submitLogin", () => {
         initialLoginFormState,
         form({ email: "user@example.com", password: "password" }),
       ),
-    ).rejects.toThrow("redirect:/account/orders");
+    ).resolves.toEqual({
+      status: "logged_in",
+      to: "/account/orders",
+    });
 
     expect(mocks.logIn).toHaveBeenCalledWith(
       {
@@ -210,9 +211,10 @@ describe("submitLogin", () => {
           next: "/account/orders?page=2",
         }),
       ),
-    ).rejects.toThrow(
-      "redirect:/second-factor?next=%2Faccount%2Forders%3Fpage%3D2",
-    );
+    ).resolves.toEqual({
+      status: "logged_in",
+      to: "/second-factor?next=%2Faccount%2Forders%3Fpage%3D2",
+    });
     expect(mocks.cookies.get("login_access_token")?.value).toBe("new-access");
   });
 
@@ -233,7 +235,10 @@ describe("submitLogin", () => {
           next: "//evil.example",
         }),
       ),
-    ).rejects.toThrow("redirect:/account/orders");
+    ).resolves.toEqual({
+      status: "logged_in",
+      to: "/account/orders",
+    });
   });
 
   it("この画面で前にログインしていたときは、前のログインの状態を終わらせてから置き換える", async () => {
@@ -253,7 +258,10 @@ describe("submitLogin", () => {
         initialLoginFormState,
         form({ email: "user@example.com", password: "password" }),
       ),
-    ).rejects.toThrow("redirect:/account/orders");
+    ).resolves.toEqual({
+      status: "logged_in",
+      to: "/account/orders",
+    });
 
     expect(mocks.logOut).toHaveBeenCalledWith("old-access", "203.0.113.7");
     expect(mocks.cookies.get("login_access_token")?.value).toBe("new-access");

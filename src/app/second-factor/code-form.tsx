@@ -2,6 +2,8 @@
 
 import { useActionState } from "react";
 
+import { MoveAfterLogin } from "@/components/move-after-login";
+
 import { submitSecondFactorCode } from "./actions";
 import {
   initialSecondFactorCodeFormState,
@@ -18,6 +20,10 @@ export function SecondFactorCodeForm({ next }: { next: string }) {
     initialSecondFactorCodeFormState,
   );
   const message = alertMessage(state);
+
+  if (state.status === "verified") {
+    return <MoveAfterLogin to={state.to} />;
+  }
 
   return (
     <form action={formAction} className="mt-6 space-y-5" noValidate>
@@ -61,6 +67,7 @@ export function SecondFactorCodeForm({ next }: { next: string }) {
 function alertMessage(state: SecondFactorCodeFormState): string | null {
   switch (state.status) {
     case "idle":
+    case "verified":
       return null;
     case "invalid_code":
       return "コードが正しくありません。認証アプリに表示されている、いまのコードを入れてください。";

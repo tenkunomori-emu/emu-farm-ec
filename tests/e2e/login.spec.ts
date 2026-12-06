@@ -45,7 +45,7 @@ test("ログインしていないと、注文の履歴からログインのペ�
 });
 
 // Issue #284。ルーターの中で移ってきたログインのページから、ページを読み込み直さずにログインする。
-test("ヘッダーの「アカウント」からログインすると、注文の履歴へ移る(FR-236、AUTH-013)", async ({
+test("ヘッダーの「アカウント」からログインすると、注文の履歴へ移り、ログアウトのあとはログインのページが出る(FR-236、AUTH-013、AUTH-031)", async ({
   page,
 }) => {
   const member = await createMember(createTestSupabase(), {
@@ -59,6 +59,15 @@ test("ヘッダーの「アカウント」からログインすると、注文�
   await expect(page).toHaveURL(/\/account\/orders$/);
   await expect(
     page.getByRole("heading", { level: 1, name: "注文の履歴" }),
+  ).toBeVisible();
+
+  // ログアウトしたあと、ヘッダーの「アカウント」を押すと、ログインしていたときの注文の履歴ではなく、ログインのページが出る。
+  await page.getByRole("button", { name: "ログアウトする" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("link", { name: "アカウント" }).click();
+  await expect(page).toHaveURL(/\/login\?next=%2Faccount%2Forders$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "ログイン" }),
   ).toBeVisible();
 });
 
