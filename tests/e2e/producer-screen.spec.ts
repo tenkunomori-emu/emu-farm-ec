@@ -121,6 +121,55 @@ test("Stripe が情報を求めている生産者には、生産者の画面の�
   ).toBeVisible();
 });
 
+test("生産者の画面のあいだを移ったときは、移る前に読んだ表示ではなく、そのときの Stripe の状態を示す(IF-012、FR-260)", async ({
+  page,
+}) => {
+  // 支払いの受け付けが有効で、求めのない生産者から始める。Stripe のアカウントの ID は、実在しない値にする(部品は読み込まない)。
+  const producer = await createProducer(createTestSupabase(), {
+    password,
+    stripeAccountId: `acct_e2e${randomUUID().replaceAll("-", "")}`,
+  });
+  await setStripeAccountState(producer.producerId, {
+    requirementsDue: false,
+    requirementsDeadline: null,
+    paymentsEnabled: true,
+  });
+  const stopped =
+    "Stripe が支払いの受け付けを有効にするまで、あなたの商品は注文できません。";
+
+  await logInAsMember(page, producer.email, password);
+  await expect(page).toHaveURL(/\/second-factor(\?|$)/);
+  await enrollFirstFactor(page, producer.email);
+
+  await page.goto("/producer");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "生産者の画面" }),
+  ).toBeVisible();
+  await expect(visibleMain(page).getByText(stopped)).toHaveCount(0);
+
+  // 受け取りの登録に移り、枠のリンク(生産者の画面へのリンクを含む)を表示し終えるまで待つ。
+  const nav = page.getByRole("navigation", { name: "生産者の画面" });
+  await nav.getByRole("link", { name: "受け取りの登録" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "受け取りの登録" }),
+  ).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  // その間に、Stripe が支払いの受け付けを止めた(知らせの入口が状態を書いた)ことにする。
+  await setStripeAccountState(producer.producerId, {
+    requirementsDue: false,
+    requirementsDeadline: null,
+    paymentsEnabled: false,
+  });
+
+  await page
+    .getByRole("navigation", { name: "生産者の画面" })
+    .getByRole("link", { name: "生産者の画面" })
+    .click();
+  await expect(page).toHaveURL(/\/producer$/);
+  await expect(visibleMain(page).getByText(stopped)).toBeVisible();
+});
+
 test("ログインしていない人は、生産者の画面を開くとログインのページに移り、生産者の役割がない会員は、ログインしても生産者の画面を開けない(AUTH-007、AUTH-030)", async ({
   page,
 }) => {
