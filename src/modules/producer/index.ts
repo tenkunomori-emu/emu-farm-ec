@@ -133,7 +133,8 @@ function createConsentDeps(): consent.ConsentDeps {
   };
 }
 
-// 会員が、役割が外れていない生産者かを返す。退会の画面(SCR-031)で、退会できないことを先に示すために使う(TRN-041)。
+// 会員が、役割が外れていない生産者かを返す。退会の画面(SCR-031)で、退会できないことを先に示すため(TRN-041)と、
+// 注文の履歴(SCR-029)で、生産者の画面へのリンクを示すため(FR-148)に使う。
 // 退会できるかを最後に決めるのは、退会の書き込みのデータベースの関数である。
 export async function isActiveProducerMember(
   memberId: string,
