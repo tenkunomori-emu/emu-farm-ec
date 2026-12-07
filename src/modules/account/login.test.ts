@@ -268,6 +268,63 @@ describe("refreshLogin", () => {
   });
 });
 
+// Supabase の認証が、アクセストークンの更新を断るときに返すエラーコードを、ローカルの Supabase で確かめる(AUTH-047)。
+// refreshLogin は、ここで確かめたエラーコードで、リフレッシュトークンが使えないか(invalid)を判断する。
+// Supabase の版を上げて、返るエラーコードが変わったときは、このテストが失敗する。
+describe("Supabase の認証が、更新を断るときに返すエラーコード(AUTH-047)", () => {
+  async function refreshErrorCode(refreshToken: string): Promise<string> {
+    const { error } = await createTestSupabase().auth.refreshSession({
+      refresh_token: refreshToken,
+    });
+    if (!error) {
+      return "エラーなし(更新できた)";
+    }
+    return error.code ?? `エラーコードなし(${error.name}、${error.status})`;
+  }
+
+  it("Supabase の認証にないリフレッシュトークンは、refresh_token_not_found を返す", async () => {
+    expect(await refreshErrorCode(randomUUID())).toBe(
+      "refresh_token_not_found",
+    );
+  });
+
+  it("ログアウトしたあとのリフレッシュトークンは、refresh_token_not_found を返す", async () => {
+    const member = await createMember();
+    const tokens = await logInAs(member.email);
+
+    await logOut(deps, tokens.accessToken);
+
+    expect(await refreshErrorCode(tokens.refreshToken)).toBe(
+      "refresh_token_not_found",
+    );
+  });
+
+  // 更新で置き換わったリフレッシュトークンは、10秒の間(supabase/config.toml の refresh_token_reuse_interval)は使える。
+  // 今のリフレッシュトークンの1つ前のものは、10秒を過ぎても使える(Supabase の公式ページ「User sessions」)。
+  // そのため、2回更新して2つ前のものにし、10秒を過ぎてから使う。
+  it("更新で置き換わった、2つ前のリフレッシュトークンを、10秒を過ぎてから使うと、refresh_token_already_used を返し、今のリフレッシュトークンも使えなくなる", async () => {
+    const member = await createMember();
+    const first = await logInAs(member.email);
+    const second = await refreshLogin(deps, first.refreshToken);
+    if (second.status !== "refreshed") {
+      throw new Error(`更新できなかった: ${second.status}`);
+    }
+    const third = await refreshLogin(deps, second.tokens.refreshToken);
+    if (third.status !== "refreshed") {
+      throw new Error(`更新できなかった: ${third.status}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 11_000));
+
+    expect(await refreshErrorCode(first.refreshToken)).toBe(
+      "refresh_token_already_used",
+    );
+    // Supabase の認証は、ログインの状態を終わらせる。正しい持ち主のブラウザーに残る、今のリフレッシュトークンも断る。
+    expect(await refreshErrorCode(third.tokens.refreshToken)).toBe(
+      "refresh_token_already_used",
+    );
+  }, 30_000);
+});
+
 describe("logOut", () => {
   it("操作をした画面のログインの状態だけを終わらせる(AUTH-031)", async () => {
     const member = await createMember();
