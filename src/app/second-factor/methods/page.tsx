@@ -1,18 +1,16 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { clientIpFrom } from "@/lib/client-ip";
-import { pathAfterSecondFactor } from "@/lib/login-flow";
+import { requireSignedInForMethods } from "@/lib/current-login";
+import { pathAfterMethods } from "@/lib/login-flow";
 import {
   authUserIdOf,
   checkEnrollmentLink,
   getLoginStatus,
   getSecondFactorMethods,
   LOGIN_COOKIE,
-  LOGIN_PATH,
-  SECOND_FACTOR_PATH,
 } from "@/modules/account";
 
 import { PendingLogoutButton } from "../logout-button";
@@ -84,26 +82,15 @@ async function Methods({
   );
 }
 
-// ログインを終えた人の、手段の一覧と、追加と削除。
-// ログインの途中の人は、2段階認証の確認へ移す。ログインしていない人と、1時間を過ぎたログインの途中の人は、
-// 会員のログインへ移す。アカウントの種類が分からないため、管理者の入口へは移さない(SCR-044)。
+// ログインを終えた人の、手段の一覧と、追加と削除。ログインを終えていない人の行き先は、
+// requireSignedInForMethods が決める(AUTH-046)。
 async function SignedInMethods() {
-  const accessToken = (await cookies()).get(LOGIN_COOKIE.accessToken)?.value;
-  if (!accessToken) {
-    redirect(LOGIN_PATH);
-  }
-  const loginStatus = await getLoginStatus(accessToken);
-  if (loginStatus?.status === "second_factor_required") {
-    redirect(SECOND_FACTOR_PATH);
-  }
-  if (loginStatus?.status !== "signed_in") {
-    redirect(LOGIN_PATH);
-  }
-  const continuePath = pathAfterSecondFactor(loginStatus.accountKind);
+  const { accessToken, accountKind } = await requireSignedInForMethods();
   const methods = await getSecondFactorMethods(
     accessToken,
     clientIpFrom(await headers()),
   );
+  const continuePath = pathAfterMethods(accountKind, methods !== null);
   if (!methods) {
     return (
       <p className="mt-6">

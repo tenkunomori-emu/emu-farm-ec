@@ -21,6 +21,7 @@ import {
   logOut,
   SECOND_FACTOR_PATH,
   verifySecondFactor,
+  withNextPath,
 } from "@/modules/account";
 
 import type { SecondFactorCodeFormState } from "./state";
@@ -40,14 +41,15 @@ export async function submitSecondFactorCode(
     return { status: "rejected" };
   }
 
+  // 戻るページ(会員だけ)。この入口から、ログインのページか、2段階認証の確認へ移すときも、引き継ぐ(AUTH-046)。
+  const next = text(formData.get("next"));
   const cookieStore = await cookies();
   const tokens = readLoginTokens(cookieStore);
   if (!tokens) {
-    redirect(LOGIN_PATH);
+    redirect(withNextPath(LOGIN_PATH, next));
   }
   // 認証アプリは、コードを「123 456」のように空けて示すことがあるため、空白を除く。
   const code = text(formData.get("code")).replace(/\s/g, "");
-  const next = text(formData.get("next"));
 
   const result = await verifySecondFactor(
     tokens,
@@ -69,7 +71,7 @@ export async function submitSecondFactorCode(
     case "not_pending":
     case "no_factor":
       // ログインの途中でない、または、確認済みの手段がない。どこへ移るかは、ページが決める。
-      redirect(SECOND_FACTOR_PATH);
+      redirect(withNextPath(SECOND_FACTOR_PATH, next));
     case "rejected":
     case "link_unusable":
       return { status: "failed" };

@@ -9,6 +9,7 @@ import {
   LOGIN_COOKIE,
   LOGIN_PATH,
   SECOND_FACTOR_PATH,
+  withNextPath,
 } from "@/modules/account";
 
 // ログインしている会員の id を返す。ログインしていないとき、受け付けないログインの状態のときは、null を返す。
@@ -24,7 +25,8 @@ export async function getLoggedInMemberId(): Promise<string | null> {
 
 // ログインしている会員の id を返す。ログインしていないときは、ログインのページへ移す。
 // ログインの途中(2段階目を終えていない。AUTH-023)の会員は、2段階認証の確認(SCR-025)へ移す(AUTH-013)。
-// currentPath は、ログインのあとに戻るページである。
+// 管理者のログインの状態の人は、会員のページを使えないため(AUTH-008)、会員としてログインできるよう、ログインのページへ移す。
+// currentPath は、ログインのあとに戻るページである(AUTH-046)。
 export async function requireLoggedInMemberId(
   currentPath: string,
 ): Promise<string> {
@@ -33,13 +35,12 @@ export async function requireLoggedInMemberId(
   if (memberId) {
     return memberId;
   }
-  const next = encodeURIComponent(currentPath);
   const loginStatus = accessToken ? await getLoginStatus(accessToken) : null;
   if (
     loginStatus?.status === "second_factor_required" &&
     loginStatus.accountKind === "member"
   ) {
-    redirect(`${SECOND_FACTOR_PATH}?next=${next}`);
+    redirect(withNextPath(SECOND_FACTOR_PATH, currentPath));
   }
-  redirect(`${LOGIN_PATH}?next=${next}`);
+  redirect(withNextPath(LOGIN_PATH, currentPath));
 }
