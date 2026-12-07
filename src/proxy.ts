@@ -9,7 +9,7 @@ import {
 } from "@/modules/account";
 
 // ページの求めと、Server Actions の求め(そのページへの POST)の前に、ログインの状態のアクセストークンを更新する
-// (基本設計書の AUTH-002、AUTH-033)。ページと Server Actions は、Cookie を書き換えられないことがあるため、ここで行う。
+// (基本設計書の AUTH-002、AUTH-033、AUTH-047)。ページと Server Actions は、Cookie を書き換えられないことがあるため、ここで行う。
 //
 // ここでは、ログインの状態を受け付けるかを決めない。決めるのは、ページと Server Actions が求めのたびに行う、
 // データベースでの確かめである(AUTH-030)。Next.js の公式ページ「proxy.js」も、認証と認可の確かめを
