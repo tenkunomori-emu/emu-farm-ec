@@ -29,7 +29,7 @@ export const ADMIN_HOME_PATH = "/admin";
 export const SECOND_FACTOR_PATH = "/second-factor";
 export const SECOND_FACTOR_METHODS_PATH = "/second-factor/methods";
 
-// 生産者の画面の入口の URL。2段階認証の手段(SCR-028)の「サイトに戻る」の先に使う(AUTH-046)。
+// 生産者の画面の入口の URL。生産者の画面の最初の画面(SCR-033)ができるまでは、ここを最初の画面とする。2段階認証の手段(SCR-028)の「サイトに戻る」の先に使う(AUTH-046)。
 export const PRODUCER_HOME_PATH = "/producer";
 
 export type LoginCookieEnv = { appEnv: string | undefined; onVercel: boolean };

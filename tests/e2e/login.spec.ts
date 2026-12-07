@@ -36,14 +36,6 @@ test("ログインしていないと、注文の履歴からログインのペ�
     page.getByRole("heading", { level: 1, name: "注文の履歴" }),
   ).toBeVisible();
 
-  // 2段階認証が要らない会員が、2段階認証の手段(SCR-028)を開くと、「サイトに戻る」は注文の履歴へ移る(AUTH-046)。
-  await page.goto("/second-factor/methods");
-  await expect(
-    page.getByText("このアカウントでは、2段階認証の手段を使いません。"),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "サイトに戻る" }).click();
-  await expect(page).toHaveURL(/\/account\/orders$/);
-
   await page.getByRole("button", { name: "ログアウトする" }).click();
   await expect(page).toHaveURL(/\/$/);
 
@@ -80,7 +72,31 @@ test("ヘッダーの「アカウント」からログインすると、注文�
 });
 
 // Issue #284。2段階認証が要る会員(生産者の役割)は、2段階目を終えたあとに、注文の履歴へ移る。
-test("2段階認証が要る会員も、ヘッダーの「アカウント」からログインすると、2段階目のあとに注文の履歴へ移る(FR-147、AUTH-007、AUTH-023)", async ({
+// 2段階認証の手段(SCR-028)を、ログインせずに開いたときの移り先と、「サイトに戻る」の先(AUTH-046)。
+test("2段階認証が要らない会員が、ログインせずに2段階認証の手段のページを開くと、ログインのあとにそのページへ戻り、「サイトに戻る」は注文の履歴へ移る(FR-145、AUTH-046)", async ({
+  page,
+}) => {
+  const member = await createMember(createTestSupabase(), {
+    email: uniqueEmail(),
+    password,
+  });
+
+  await page.goto("/second-factor/methods");
+  await expect(page).toHaveURL(/\/login\?next=%2Fsecond-factor%2Fmethods$/);
+
+  await page.getByLabel("メールアドレス").fill(member.email);
+  await page.getByLabel("パスワード").fill(password);
+  await page.getByRole("button", { name: "ログインする" }).click();
+
+  await expect(page).toHaveURL(/\/second-factor\/methods$/);
+  await expect(
+    page.getByText("このアカウントでは、2段階認証の手段を使いません。"),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "サイトに戻る" }).click();
+  await expect(page).toHaveURL(/\/account\/orders$/);
+});
+
+test("2段階認証が要る会員は、最初の手段を登録したあとの「サイトに戻る」で生産者の画面へ移り、ヘッダーの「アカウント」からログインすると、2段階目のあとに注文の履歴へ移る(FR-147、AUTH-007、AUTH-023、AUTH-046)", async ({
   page,
   browser,
 }) => {
