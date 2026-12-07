@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // proxy は、ログインの状態のアクセストークンを更新し、Cookie を書き換えるだけである(AUTH-002、AUTH-033、AUTH-047)。
-// 更新の関数(refreshLogin)は置き換え、proxy の分岐と Cookie の扱いを確かめる。更新の関数は src/modules/account/login.test.ts で、
+// 更新の関数(refreshLogin)は置き換え、proxy の分岐と Cookie の扱いを確かめる。更新の関数は src/modules/account/login.test.ts と login-refresh.test.ts で、
 // 期限を読む関数(needsRefresh)と Cookie の設定(loginCookieOptions)は src/modules/account/login-cookie.test.ts で確かめている。
 
 const mocks = vi.hoisted(() => ({
