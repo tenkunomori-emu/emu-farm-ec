@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// proxy は、ログインの状態のアクセストークンを更新し、Cookie を書き換えるだけである(AUTH-002、AUTH-033)。
+// proxy は、ログインの状態のアクセストークンを更新し、Cookie を書き換えるだけである(AUTH-002、AUTH-033、AUTH-047)。
 // 更新の関数(refreshLogin)は置き換え、proxy の分岐と Cookie の扱いを確かめる。更新の関数は src/modules/account/login.test.ts で、
 // 期限を読む関数(needsRefresh)と Cookie の設定(loginCookieOptions)は src/modules/account/login-cookie.test.ts で確かめている。
 
@@ -179,7 +179,7 @@ describe("proxy(ログインの状態の更新)", () => {
     expect(forwardedCookieHeader(response)).toBe("");
   });
 
-  it("更新できなかったとき(Supabase の認証に届かない、更新が多すぎる)は、Cookie を消さず、変えない", async () => {
+  it("使えないと答えた場合のほかで更新できなかったとき(更新の結果が unavailable)は、Cookie を消さず、変えない(AUTH-047)", async () => {
     mocks.refreshLogin.mockResolvedValue({ status: "unavailable" });
 
     const response = await proxy(
