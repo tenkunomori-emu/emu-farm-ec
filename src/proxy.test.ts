@@ -179,7 +179,7 @@ describe("proxy(ログインの状態の更新)", () => {
     expect(forwardedCookieHeader(response)).toBe("");
   });
 
-  it("更新できなかったとき(Supabase の認証に届かない、更新が多すぎる)は、Cookie を消さず、変えない", async () => {
+  it("使えないと答えた場合のほかで更新できなかったとき(更新の結果が unavailable)は、Cookie を消さず、変えない(AUTH-047)", async () => {
     mocks.refreshLogin.mockResolvedValue({ status: "unavailable" });
 
     const response = await proxy(
