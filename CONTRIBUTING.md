@@ -157,10 +157,25 @@ npm ci
 | 単体テスト(ローカルの Supabase に接続する。記録をすべて消す) | `npm test` |
 | 結合テスト(Stripe のサンドボックスを呼ぶ) | `npm run test:integration` |
 | E2E テスト(サイトをビルドして起動し、ブラウザで操作する) | `npm run test:e2e` |
+| テストのカバレッジ(単体テストと結合テストを動かし、通っていない分岐の一覧を作る。下の「テストのカバレッジ」) | `npm run test:coverage` |
 
 結合テストと E2E テストは、`.env.local` の `STRIPE_SECRET_KEY` と `STRIPE_TEST_CONNECTED_ACCOUNT_ID`(開発のサンドボックスの値。「Stripe のサンドボックス」)を使う。E2E テストは、`.env.local` の `TEST_DATABASE_URL` も使い、生産者などの記録を、データベースに直接作る(基本設計書の TST-023)。E2E テストは、`.env.local` の Resend の鍵(下の「メールを送るサービスの鍵」)も使い、Resend のテスト用の宛先 `delivered+e2e-signup@resend.dev` に、登録の確認のメールを送る。`MAIL_ALLOWED_RECIPIENTS` には、自分のメールアドレスと、この宛先をコンマで区切って入れる(基本設計書の OPS-011)。E2E テストを初めて実行する前に、`npx playwright install chromium` で、テストに使うブラウザを入れる。
 
 開発中に、ページの左下に、Next.js が「Issue」の表示を出すことがある。このうち、`<html>` や `<body>` に、サイトのコードにない属性が足された、という表示は、ブラウザの拡張機能がページを書き換えたものである。拡張機能の動かないシークレット ウィンドウで開いて、表示が出ないことを確かめる。サイトのコードで表示を消すことはしない(本当のずれも見えなくなるため)。
+
+### テストのカバレッジ
+
+単体テストと結合テストが、`src` の下のコードのどの分岐を通っているかを測る。数値の基準は付けず、カバレッジの値で CI は失敗しない。一覧は、テストの抜けを見つけるために使う。見つかった抜けを直すかは、一覧を見て決め、直すものは Issue にする。
+
+- CI では、`test` と `integration` のジョブがテストを動かしながら測り、`coverage` のジョブが2つの結果を1つにまとめる。`coverage` のジョブは、マージに必須のチェックではない(下の「main の保護」)。テストが失敗したジョブがあるときは、`coverage` のジョブは動かない。
+- 一覧は、`coverage` のジョブのログ(ファイルごとの割合と、通っていない行)と、そのジョブの成果物 `coverage`(PR の「Checks」から開く実行の画面の「Artifacts」)にある。成果物の `index.html` を開くと、通っていない分岐が色で示される。`coverage-final.json` には、通っていない分岐の場所(ファイルと行)が入っている。
+- 手元では、`npm run test:coverage` が、単体テスト、結合テスト、まとめの順に動かし、`coverage/` に同じ一覧を作る。単体テストと結合テストの前の準備(ローカルの Supabase の起動、`.env.local` の Stripe の鍵)が要る。
+- 設定は、`vitest.coverage.mts` に置き、単体テストと結合テストの設定から読む。コマンドは、`scripts/test-coverage.sh` にまとめてある。
+
+この一覧で分からないこと:
+
+- データベースの関数と、行ごとの決まり(RLS)の分岐。測るのは TypeScript だけである。データベースの関数は pgTAP で確かめており、pgTAP の抜けは、この一覧に出ない。
+- E2E テストでしか通らないコード(ページ、画面の部品)。E2E テストは別のプロセスでサイトを動かすため測らず、0% と出る。ページの中に分岐が残っている場所の目印として使う。
 
 ### 手元の Supabase
 
@@ -530,6 +545,8 @@ PR を下書きから「Ready for review」にすると、AI がレビューの�
 `lint` のチェックは、Lint(`npm run lint`)と書式の確認(`npm run format:check`)を実行する。書式は Prettier で統一する。PR を作る前に、`npm run format` で書式を整える。
 
 `integration` と `e2e` のチェックは、結合テスト(`npm run test:integration`)と E2E テスト(`npm run test:e2e`)を実行する。CI のサンドボックス(`emu-farm-ec-ci`)の鍵は、Actions のシークレット `STRIPE_SECRET_KEY` に、連結アカウントの ID と公開可能キーは、Actions の変数 `STRIPE_TEST_CONNECTED_ACCOUNT_ID` と `STRIPE_PUBLISHABLE_KEY` に置いている。フォークからの PR には、シークレットが渡されないため、この2つのチェックは失敗する。フォークからの PR は、メンバーが中身を確かめ、このリポジトリのブランチに取り込んでから実行する(基本設計書の TST-009)。
+
+`test` と `integration` のチェックは、テストを動かしながらカバレッジも測る。まとめる `coverage` のチェックは、マージに必須にしない(「開発環境の作り方」の「テストのカバレッジ」)。
 
 ### セキュリティのチェック
 

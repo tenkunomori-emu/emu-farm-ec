@@ -20,6 +20,8 @@ const eslintConfig = defineConfig([
     // Playwright の結果
     "test-results/**",
     "playwright-report/**",
+    // テストのカバレッジの結果(html に JavaScript のファイルが含まれる)
+    "coverage/**",
   ]),
 ]);
 
