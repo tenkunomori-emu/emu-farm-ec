@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { clientIpFrom } from "@/lib/client-ip";
 import { requireSignedInForMethods } from "@/lib/current-login";
-import { pathAfterMethods, pathAfterSecondFactor } from "@/lib/login-flow";
+import { pathAfterMethods } from "@/lib/login-flow";
 import {
   authUserIdOf,
   checkEnrollmentLink,
@@ -90,18 +90,17 @@ async function SignedInMethods() {
     accessToken,
     clientIpFrom(await headers()),
   );
+  const continuePath = pathAfterMethods(accountKind, methods !== null);
   if (!methods) {
-    // 2段階認証が要らない会員(生産者の役割がない)は、生産者の画面を使えないため、注文の履歴へ戻す。
     return (
       <p className="mt-6">
         このアカウントでは、2段階認証の手段を使いません。{" "}
-        <a href={pathAfterSecondFactor(accountKind)} className="underline">
+        <a href={continuePath} className="underline">
           サイトに戻る
         </a>
       </p>
     );
   }
-  const continuePath = pathAfterMethods(accountKind);
   return (
     <MethodsPanel
       methods={methods.factors.map((factor) => ({

@@ -36,6 +36,14 @@ test("ログインしていないと、注文の履歴からログインのペ�
     page.getByRole("heading", { level: 1, name: "注文の履歴" }),
   ).toBeVisible();
 
+  // 2段階認証が要らない会員が、2段階認証の手段(SCR-028)を開くと、「サイトに戻る」は注文の履歴へ移る(AUTH-046)。
+  await page.goto("/second-factor/methods");
+  await expect(
+    page.getByText("このアカウントでは、2段階認証の手段を使いません。"),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "サイトに戻る" }).click();
+  await expect(page).toHaveURL(/\/account\/orders$/);
+
   await page.getByRole("button", { name: "ログアウトする" }).click();
   await expect(page).toHaveURL(/\/$/);
 

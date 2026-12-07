@@ -16,11 +16,15 @@ vi.mock("@/modules/account", async () => {
 import { pathAfterMethods } from "./login-flow";
 
 describe("pathAfterMethods", () => {
-  it("会員は、生産者の画面へ戻す(手段を持つ会員は、生産者の役割を持つ会員だけである)", () => {
-    expect(pathAfterMethods("member")).toBe("/producer");
+  it("手段を持つ会員は、生産者の画面へ戻す(手段を持つ会員は、生産者の役割を持つ会員だけである)", () => {
+    expect(pathAfterMethods("member", true)).toBe("/producer");
+  });
+
+  it("手段を持たない会員(2段階認証が要らない会員)は、注文の履歴へ戻す", () => {
+    expect(pathAfterMethods("member", false)).toBe("/account/orders");
   });
 
   it("管理者は、管理者の画面へ戻す", () => {
-    expect(pathAfterMethods("admin")).toBe("/admin");
+    expect(pathAfterMethods("admin", true)).toBe("/admin");
   });
 });
