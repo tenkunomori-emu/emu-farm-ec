@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // 入口は、だれのリクエストかを確かめ、モジュールを呼ぶだけである(SYS-050)。モジュールの処理は、モジュールの単体テストで確かめる
-// (src/modules/notification/send.test.ts)。ここでは、モジュールを置き換え、秘密の値のない呼び出しを受け付けないこと(TST-037)と、
+// (src/modules/notification/send.serial.test.ts)。ここでは、モジュールを置き換え、秘密の値のない呼び出しを受け付けないこと(TST-037)と、
 // 5分ごとの処理(OPS-035)を呼ぶことを確かめる。
 
 const notificationMocks = vi.hoisted(() => ({
