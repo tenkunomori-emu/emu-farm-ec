@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { defineConfig } from "vitest/config";
+import { coverage } from "./vitest.coverage.mjs";
 
 // 手元では、.env.local の値(ローカルの Supabase の URL と鍵)を読む。
 // CI には .env.local がなく、ワークフローが環境変数を渡す。
@@ -14,6 +15,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // 単体テストと結合テストの結果をまとめるとき(--merge-reports)も、この設定を使う
+    coverage,
     // 単体テストは、テストするファイルの隣に置く。データベースは、ローカルの Supabase を使う(TST-004)
     projects: [
       {

@@ -64,13 +64,20 @@ jobs:
         id: supabase
         run: bash scripts/ci-supabase-env.sh
       # 単体テストも、データベースは置き換えず、起動した Supabase に接続する(TST-004、TST-013)。
-      - run: npm test
+      # npm test と同じテストを、カバレッジを測りながら動かす(CONTRIBUTING.md の「テストのカバレッジ」)。
+      - run: bash scripts/test-coverage.sh unit
         env:
           SUPABASE_URL: ${{ steps.supabase.outputs.api_url }}
           SUPABASE_PUBLISHABLE_KEY: ${{ steps.supabase.outputs.publishable_key }}
           SUPABASE_SECRET_KEY: ${{ steps.supabase.outputs.secret_key }}
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
           TEST_MAILBOX_URL: http://127.0.0.1:54324
+      # coverage のジョブが、結合テストの結果とまとめる。
+      - uses: actions/upload-artifact@v7
+        with:
+          name: blob-report-unit
+          path: blob-report/unit.json
+          retention-days: 1
       - run: npm run db:test
 
   integration:
@@ -100,7 +107,8 @@ jobs:
         id: supabase
         run: bash scripts/ci-supabase-env.sh
       # 鍵は、テストを実行するステップにだけ渡す。
-      - run: npm run test:integration
+      # npm run test:integration と同じテストを、カバレッジを測りながら動かす(CONTRIBUTING.md の「テストのカバレッジ」)。
+      - run: bash scripts/test-coverage.sh integration
         env:
           APP_ENV: development
           SUPABASE_URL: ${{ steps.supabase.outputs.api_url }}
@@ -110,6 +118,36 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_TEST_CONNECTED_ACCOUNT_ID: ${{ vars.STRIPE_TEST_CONNECTED_ACCOUNT_ID }}
+      # coverage のジョブが、単体テストの結果とまとめる。
+      - uses: actions/upload-artifact@v7
+        with:
+          name: blob-report-integration
+          path: blob-report/integration.json
+          retention-days: 1
+
+  # 単体テストと結合テストのカバレッジを1つにまとめ、通っていない分岐の一覧を出す(CONTRIBUTING.md の「テストのカバレッジ」)。
+  # 数値の基準は付けない。マージに必須のチェックにしない。
+  coverage:
+    needs: [test, integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: blob-report-*
+          path: blob-report
+          merge-multiple: true
+      - run: bash scripts/test-coverage.sh merge
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage
 
   e2e:
     runs-on: ubuntu-latest
