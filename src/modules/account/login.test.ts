@@ -261,11 +261,82 @@ describe("refreshLogin", () => {
     );
   });
 
-  it("使えないリフレッシュトークンは、invalid を返す", async () => {
+  it("形の正しくないリフレッシュトークンは、invalid を返す", async () => {
     expect(await refreshLogin(deps, randomUUID())).toEqual({
       status: "invalid",
     });
   });
+
+  it("形は正しいが、Supabase の認証にないリフレッシュトークンは、invalid を返す", async () => {
+    const unknownToken = randomUUID().replaceAll("-", "").slice(0, 12);
+
+    expect(await refreshLogin(deps, unknownToken)).toEqual({
+      status: "invalid",
+    });
+  });
+});
+
+// Supabase の認証が、アクセストークンの更新を断るときに返すエラーコードを、ローカルの Supabase で確かめる(AUTH-047)。
+// refreshLogin は、ここで確かめたエラーコードで、リフレッシュトークンが使えないか(invalid)を判断する。
+// Supabase の版を上げて、返るエラーコードが変わったときは、このテストが失敗する。
+describe("Supabase の認証が、更新を断るときに返すエラーコード(AUTH-047)", () => {
+  async function refreshErrorCode(refreshToken: string): Promise<string> {
+    const { error } = await createTestSupabase().auth.refreshSession({
+      refresh_token: refreshToken,
+    });
+    if (!error) {
+      return "エラーなし(更新できた)";
+    }
+    return error.code ?? `エラーコードなし(${error.name}、${error.status})`;
+  }
+
+  it("形の正しくないリフレッシュトークンは、validation_failed を返す", async () => {
+    expect(await refreshErrorCode(randomUUID())).toBe("validation_failed");
+  });
+
+  // 12文字の英小文字と数字は、Supabase の認証が受け付けるリフレッシュトークンの形の1つである。
+  it("形は正しいが、Supabase の認証にないリフレッシュトークンは、refresh_token_not_found を返す", async () => {
+    const unknownToken = randomUUID().replaceAll("-", "").slice(0, 12);
+
+    expect(await refreshErrorCode(unknownToken)).toBe(
+      "refresh_token_not_found",
+    );
+  });
+
+  it("ログアウトしたあとのリフレッシュトークンは、refresh_token_not_found を返す", async () => {
+    const member = await createMember();
+    const tokens = await logInAs(member.email);
+
+    await logOut(deps, tokens.accessToken);
+
+    expect(await refreshErrorCode(tokens.refreshToken)).toBe(
+      "refresh_token_not_found",
+    );
+  });
+
+  // 更新で置き換わったリフレッシュトークンは、10秒の間(supabase/config.toml の refresh_token_reuse_interval)は使える。
+  // 今のリフレッシュトークンの1つ前のものは、10秒を過ぎても使える(Supabase の公式ページ「User sessions」)。
+  // そのため、2回更新して2つ前のものにし、10秒を過ぎてから使う。
+  it("更新で置き換わった、2つ前のリフレッシュトークンを、10秒を過ぎてから使うと、refresh_token_already_used を返す", async () => {
+    const member = await createMember();
+    const first = await logInAs(member.email);
+    const second = await refreshLogin(deps, first.refreshToken);
+    if (second.status !== "refreshed") {
+      throw new Error(`更新できなかった: ${second.status}`);
+    }
+    const third = await refreshLogin(deps, second.tokens.refreshToken);
+    if (third.status !== "refreshed") {
+      throw new Error(`更新できなかった: ${third.status}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 11_000));
+
+    expect(await refreshErrorCode(first.refreshToken)).toBe(
+      "refresh_token_already_used",
+    );
+    expect(await refreshLogin(deps, first.refreshToken)).toEqual({
+      status: "invalid",
+    });
+  }, 30_000);
 });
 
 describe("logOut", () => {

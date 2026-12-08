@@ -252,13 +252,34 @@ async function recordEnrollmentLink(
   return recorded ? { status: "sent", notificationId } : { status: "failed" };
 }
 
+// アクセストークンの更新の結果(基本設計書の AUTH-047)。
 // refreshed: 新しいトークンを返す。ログインの状態の ID は変わらない。
-// invalid: リフレッシュトークンが使えない(ログアウトした、Supabase の認証がログインの状態を終わらせた)。Cookie を消す。
-// unavailable: Supabase の認証に届かない、または、同じ送り元からの更新が多すぎる。Cookie は消さず、次の求めで、もう一度試す。
+// invalid: Supabase の認証が、リフレッシュトークンか、そのログインの状態が使えないと答えた(ログアウトしたあと、
+//   ログインの状態を終わらせたあと)。Cookie を消す。
+// unavailable: そのほかで更新できなかった(Supabase の認証に届かない、同じ送り元からの更新が多すぎる、Supabase の認証が
+//   エラーを返す、使えないと答えたかを判断できない)。Cookie は消さず、次の求めで、もう一度試す。
 export type RefreshResult =
   | { status: "refreshed"; tokens: LoginTokens }
   | { status: "invalid" }
   | { status: "unavailable" };
+
+// Supabase の認証が、リフレッシュトークンか、そのログインの状態が使えないと答えたときのエラーコード。
+// HTTP のステータスコードでは判断しない。ステータスコードは変わることがあり、Supabase が、エラーコードで判断するよう
+// 勧めているためである(Supabase の公式ページ「Error Codes」)。
+// 同じ時の更新(conflict)は、入れない。ログインの状態は続いており、次の求めで更新できる。
+const INVALID_REFRESH_ERROR_CODES: ReadonlySet<string> = new Set([
+  // ローカルの Supabase で、実際に返ることを確かめた値(login.test.ts)。
+  // refresh_token_not_found: Supabase の認証にないリフレッシュトークン。ログアウトしたあとも、これが返る。
+  "refresh_token_not_found",
+  // refresh_token_already_used: 更新で置き換わった古いリフレッシュトークンを、使える間が過ぎてから使った。
+  "refresh_token_already_used",
+  // validation_failed: リフレッシュトークンの形が正しくない。更新の求めで送る値は、リフレッシュトークンだけである。
+  "validation_failed",
+  // ローカルの Supabase では起こせないため、公式の一覧の意味から入れた値。
+  // session_not_found: ログインの状態がもうない。session_expired: ログインの状態の期限が切れた。
+  "session_not_found",
+  "session_expired",
+]);
 
 // アクセストークンを更新する(proxy が、期限が近いときに呼ぶ)。
 // ログインの状態を受け付けるかは、更新では決めない。決めるのは、求めのたびの確かめである(AUTH-030)。
@@ -271,14 +292,21 @@ export async function refreshLogin(
     refresh_token: refreshToken,
   });
   if (error) {
-    if (error.status === 400 || error.status === 401 || error.status === 404) {
+    if (
+      error.code !== undefined &&
+      INVALID_REFRESH_ERROR_CODES.has(error.code)
+    ) {
       return { status: "invalid" };
     }
     console.error("ログインの状態の更新に失敗した", error);
     return { status: "unavailable" };
   }
   if (!data.session) {
-    return { status: "invalid" };
+    // 使えないと答えたかを、判断できない。Cookie は残す。
+    console.error(
+      "ログインの状態の更新で、エラーも新しいトークンも返らなかった",
+    );
+    return { status: "unavailable" };
   }
   return {
     status: "refreshed",
