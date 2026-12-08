@@ -26,7 +26,7 @@ export default defineConfig({
     },
     {
       // すべての記録を扱うテスト(オーナーを作るテストなど)。ほかのテストが終わってから動かす(TST-023)。
-      // このプロジェクトのファイルは、ほかのファイルと同時に動かないよう、1つだけにするか、同じファイルにまとめる。
+      // このプロジェクトのファイルどうしは同時に動くことがあるため、1つのファイルにまとめる(CONTRIBUTING.md の「フォルダの決まり」)。
       name: "chromium-serial",
       use: { ...devices["Desktop Chrome"] },
       testMatch: /\.serial\.spec\.ts$/,

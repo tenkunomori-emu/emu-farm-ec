@@ -85,6 +85,11 @@ const detailRow = {
   viewer_is_owner: true,
 };
 
+// その人のログインの状態で読んだ生産者の詳細(オーナーが、役割のある生産者を開いたとき)。
+const ownerDetail = {
+  producer_get_detail: { data: [detailRow], error: null },
+};
+
 describe("listProducers", () => {
   it("その人のログインの状態で一覧を読み、空の列を null にして返す(FR-196)", async () => {
     const { deps: d, createUserClient } = deps({
@@ -255,6 +260,7 @@ describe("changeFeeRate", () => {
       userDb,
     } = deps({
       db: { producer_change_fee_rate: { data: "changed", error: null } },
+      user: ownerDetail,
     });
 
     await expect(
@@ -266,7 +272,9 @@ describe("changeFeeRate", () => {
       p_producer_id: PRODUCER_ID,
       p_percent: 12.5,
     });
-    expect(userDb.rpc).not.toHaveBeenCalled();
+    expect(userDb.rpc).toHaveBeenCalledWith("producer_get_detail", {
+      p_producer_id: PRODUCER_ID,
+    });
   });
 
   it.each(["unchanged", "invalid_percent", "not_found", "removed"] as const)(
@@ -274,6 +282,7 @@ describe("changeFeeRate", () => {
     async (status) => {
       const { deps: d } = deps({
         db: { producer_change_fee_rate: { data: status, error: null } },
+        user: ownerDetail,
       });
 
       await expect(
@@ -282,9 +291,65 @@ describe("changeFeeRate", () => {
     },
   );
 
+  it("その人のログインの状態で読んだ詳細が、オーナーでないときは、書き込みの関数を呼ばずに断る(FR-015)", async () => {
+    const { deps: d, db } = deps({
+      user: {
+        producer_get_detail: {
+          data: [{ ...detailRow, viewer_is_owner: false }],
+          error: null,
+        },
+      },
+    });
+
+    await expect(
+      changeFeeRate(d, ACCESS_TOKEN, PRODUCER_ID, "12.5"),
+    ).resolves.toEqual({ status: "not_owner" });
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+
+  it("その人のログインの状態で詳細を読めない(記録にない生産者か、管理者でない)ときは、書き込みの関数を呼ばずに not_found を返す", async () => {
+    const { deps: d, db } = deps({
+      user: { producer_get_detail: { data: [], error: null } },
+    });
+
+    await expect(
+      changeFeeRate(d, ACCESS_TOKEN, PRODUCER_ID, "12.5"),
+    ).resolves.toEqual({ status: "not_found" });
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+
+  it("役割が外れた生産者は、書き込みの関数を呼ばずに removed を返す", async () => {
+    const { deps: d, db } = deps({
+      user: {
+        producer_get_detail: {
+          data: [{ ...detailRow, removed_at: "2026-12-08T00:00:00+00:00" }],
+          error: null,
+        },
+      },
+    });
+
+    await expect(
+      changeFeeRate(d, ACCESS_TOKEN, PRODUCER_ID, "12.5"),
+    ).resolves.toEqual({ status: "removed" });
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+
+  it("詳細を読む呼び出しが誤りを返したときは、投げる", async () => {
+    const failure = new Error("失敗");
+    const { deps: d, db } = deps({
+      user: { producer_get_detail: { data: null, error: failure } },
+    });
+
+    await expect(
+      changeFeeRate(d, ACCESS_TOKEN, PRODUCER_ID, "12.5"),
+    ).rejects.toBe(failure);
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+
   it("データベースの関数が断ったとき(オーナーでない)は、not_owner を返す(FR-015)", async () => {
     const { deps: d } = deps({
       db: { producer_change_fee_rate: { data: "rejected", error: null } },
+      user: ownerDetail,
     });
 
     await expect(
@@ -296,6 +361,7 @@ describe("changeFeeRate", () => {
     const failure = new Error("失敗");
     const failed = deps({
       db: { producer_change_fee_rate: { data: null, error: failure } },
+      user: ownerDetail,
     });
     await expect(
       changeFeeRate(failed.deps, ACCESS_TOKEN, PRODUCER_ID, "12.5"),
@@ -303,6 +369,7 @@ describe("changeFeeRate", () => {
 
     const unknown = deps({
       db: { producer_change_fee_rate: { data: "other", error: null } },
+      user: ownerDetail,
     });
     await expect(
       changeFeeRate(unknown.deps, ACCESS_TOKEN, PRODUCER_ID, "12.5"),

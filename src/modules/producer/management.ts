@@ -9,7 +9,9 @@ import { parseFeePercent } from "./fee-percent";
 // 作りの決定は、Issue #320 にある。
 // 読み取りは、Next.js のアプリが、その人のログインの状態でデータベースを呼ぶ(AUTH-040)。データベースの関数が、
 // ログインを終えた管理者かを確かめ、そうでないときは行を返さない。
-// 率を変える書き込みは、管理用の鍵で呼び、データベースの関数が、この画面のログインの状態がオーナーかを確かめる(SYS-018)。
+// 率を変えるときは、Next.js のアプリが、その人のログインの状態で生産者の詳細を読み、オーナーかと、生産者の状態を確かめてから
+// (AUTH-030、AUTH-039)、管理用の鍵で書き込みの関数を呼ぶ。書き込みの関数も、この画面のログインの状態がオーナーかを、
+// もう一度確かめる(SYS-018)。片方の確かめに誤りがあっても、オーナーでない人に率を変えさせないためである(NFR-011)。
 
 type Db = SupabaseClient<Database>;
 
@@ -162,6 +164,24 @@ export async function changeFeeRate(
   }
   if (!UUID_PATTERN.test(producerId)) {
     return { status: "not_found" };
+  }
+
+  // その人のログインの状態で、オーナーかと、生産者の状態を確かめる。
+  const detail = await deps
+    .createUserClient(accessToken)
+    .rpc("producer_get_detail", { p_producer_id: producerId })
+    .maybeSingle();
+  if (detail.error) {
+    throw detail.error;
+  }
+  if (!detail.data) {
+    return { status: "not_found" };
+  }
+  if (!detail.data.viewer_is_owner) {
+    return { status: "not_owner" };
+  }
+  if (detail.data.removed_at) {
+    return { status: "removed" };
   }
 
   const { data, error } = await deps.db.rpc("producer_change_fee_rate", {

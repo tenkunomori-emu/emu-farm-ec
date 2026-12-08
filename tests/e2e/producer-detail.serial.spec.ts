@@ -117,6 +117,8 @@ test("スタッフは、生産者の詳細を見られるが、率を変える�
   // 形の違う id と、記録にない生産者は、見つからないと示す。
   await page.goto("/admin/producers/not-a-uuid");
   await expect(page.getByText("この生産者は見つかりません。")).toBeVisible();
+  await page.goto("/admin/producers/00000000-0000-4000-8000-000000000000");
+  await expect(page.getByText("この生産者は見つかりません。")).toBeVisible();
 });
 
 test("ログインしていない人は、生産者の詳細を開けず、管理者の入口へ移る(AUTH-008)", async ({

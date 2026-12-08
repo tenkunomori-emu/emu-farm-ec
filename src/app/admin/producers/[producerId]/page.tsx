@@ -51,6 +51,9 @@ async function Detail({
   const accessToken = await adminAccessToken();
   const { producerId } = await params;
   const producer = await getProducerDetail(accessToken, producerId);
+  // 記録にない生産者は、このページの中に、見つからないと示す(送り先の住所の更新のページと同じ形)。
+  // ログインの状態は Suspense の中で確かめるため、notFound() を呼んでも、応答はすでに始まっていて 404 にはならない
+  // (Next.js の公式ドキュメント「notFound」の「Calling notFound() after streaming has started」)。
   if (!producer) {
     return (
       <p role="alert" className="mt-6">
