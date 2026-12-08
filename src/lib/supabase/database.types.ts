@@ -101,6 +101,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"producer_fee_rate_changes": {
+                  Row: {
+                    "changed_at": string,"changed_by_admin_id": string,"id": string,"new_percent": number,"previous_percent": number,"producer_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "changed_at"?: string,"changed_by_admin_id": string,"id"?: string,"new_percent": number,"previous_percent": number,"producer_id": string
+                  }
+                  Update: {
+                    "changed_at"?: string,"changed_by_admin_id"?: string,"id"?: string,"new_percent"?: number,"previous_percent"?: number,"producer_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "producer_fee_rate_changes_changed_by_admin_id_fkey"
+      columns: ["changed_by_admin_id"]
+isOneToOne: false
+      referencedRelation: "admins"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "producer_fee_rate_changes_producer_id_fkey"
+      columns: ["producer_id"]
+isOneToOne: false
+      referencedRelation: "producers"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"producer_invitations": {
                   Row: {
                     "accepted_at": string | null,"cancelled_at": string | null,"created_at": string,"email": string | null,"id": string,"invited_by_admin_id": string
@@ -455,6 +481,9 @@ isOneToOne: false
 "producer_cancel_invitation":
 { Args: { "p_auth_user_id": string,"p_invitation_id": string,"p_session_id": string }; Returns: string
                            },
+"producer_change_fee_rate":
+{ Args: { "p_auth_user_id": string,"p_percent": number,"p_producer_id": string,"p_session_id": string }; Returns: string
+                           },
 "producer_check_invitation_link":
 { Args: { "p_token_hash": string }; Returns: Database["public"]['CompositeTypes']["producer_invitation_link_check"]
                           SetofOptions: {
@@ -472,6 +501,11 @@ isOneToOne: false
 "producer_find_by_invitation_token":
 { Args: { "p_token_hash": string }; Returns: string
                            },
+"producer_get_detail":
+{ Args: { "p_producer_id": string }; Returns: {
+              "application_fee_percent": number,"email": string,"producer_id": string,"removed_at": string,"role_granted_at": string,"stripe_account_id": string,"stripe_checked_at": string,"stripe_payments_enabled": boolean,"stripe_payouts_enabled": boolean,"stripe_requirements_deadline": string,"stripe_requirements_due": boolean,"terms_agreed_at": string,"viewer_is_owner": boolean
+            }[]
+                           },
 "producer_has_active_role":
 { Args: { "p_member_id": string }; Returns: boolean
                            },
@@ -487,12 +521,25 @@ isOneToOne: false
 "producer_issue_invitation_link":
 { Args: { "p_expires_at": string,"p_invitation_id": string,"p_link_id": string,"p_notification_id": string,"p_token_hash": string }; Returns: undefined
                            },
+"producer_list_fee_rate_changes":
+{ Args: { "p_producer_id": string }; Returns: {
+              "changed_at": string,"changed_by_email": string,"new_percent": number,"previous_percent": number
+            }[]
+                           },
 "producer_list_open_invitations":
 { Args: Record<PropertyKey, never>; Returns: {
               "email": string,"invitation_id": string,"invited_at": string,"last_sent_at": string
             }[]
                            },
+"producer_list_producers":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "email": string,"producer_id": string,"removed_at": string,"role_granted_at": string
+            }[]
+                           },
 "producer_lock_signed_in_admin":
+{ Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
+                           },
+"producer_lock_signed_in_owner":
 { Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
                            },
 "producer_record_stripe_account":

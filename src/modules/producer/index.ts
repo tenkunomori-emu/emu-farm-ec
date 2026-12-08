@@ -18,6 +18,7 @@ import { createStripeGateway, type ProducerScreen } from "@/modules/stripe";
 
 import * as consent from "./consent";
 import * as invitations from "./invitations";
+import * as management from "./management";
 import * as recipients from "./notification-recipients";
 import * as screen from "./screen";
 import * as stripeAccount from "./stripe-account";
@@ -38,6 +39,12 @@ export type {
   ReissueResult,
   UnusableInvitationStatus,
 } from "./consent";
+export type {
+  ChangeFeeRateResult,
+  FeeRateChange,
+  ProducerDetail,
+  ProducerSummary,
+} from "./management";
 export type {
   ProducerInvitationRecipient,
   ProducerStripeNoticeRecipient,
@@ -98,6 +105,40 @@ export function listOpenProducerInvitations(
   accessToken: string,
 ): Promise<invitations.OpenInvitation[]> {
   return invitations.listOpenInvitations({ createUserClient }, accessToken);
+}
+
+// 生産者の一覧(SCR-047。FR-196)。役割が外れた生産者を含む。
+export function listProducers(
+  accessToken: string,
+): Promise<management.ProducerSummary[]> {
+  return management.listProducers({ createUserClient }, accessToken);
+}
+
+// 生産者の詳細(SCR-048。FR-196、FR-279)。記録にない生産者には null を返す。
+export function getProducerDetail(
+  accessToken: string,
+  producerId: string,
+): Promise<management.ProducerDetail | null> {
+  return management.getProducerDetail(
+    { createUserClient },
+    accessToken,
+    producerId,
+  );
+}
+
+// 生産者のアプリケーション手数料の率を変え、変えた記録を残す(SCR-048。FR-015、FR-279)。
+// 率は、画面に入れられた文字のまま渡す。
+export function changeProducerFeeRate(
+  accessToken: string,
+  producerId: string,
+  percentInput: string,
+): Promise<management.ChangeFeeRateResult> {
+  return management.changeFeeRate(
+    { db: createAdminClient(), createUserClient, getSignedInAccount },
+    accessToken,
+    producerId,
+    percentInput,
+  );
 }
 
 function createReadDeps(): recipients.ProducerReadDeps {

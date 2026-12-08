@@ -22,7 +22,7 @@
 | FR-012 | SYS-034、ENT-005、SCR-039 |  |  |  |
 | FR-013 | SYS-034、SCR-009、SCR-010、SCR-011 |  |  |  |
 | FR-014 | SYS-034、ENT-005、SCR-039 |  |  |  |
-| FR-015 | SYS-034、ENT-005、AUTH-039、SCR-048 |  |  |  |
+| FR-015 | SYS-034、ENT-005、AUTH-039、SCR-048 | `supabase/tests/database/producer_fee_rate.test.sql`「オーナーは、率を変えられる(FR-015)」<br>`supabase/tests/database/producer_fee_rate.test.sql`「スタッフは、率を変えられない(FR-015)」<br>`supabase/tests/database/producer_fee_rate.test.sql`「2段階目を終えた生産者は、自分の率も変えられない(FR-015)」<br>`supabase/tests/database/producer_fee_rate.test.sql`「記録にないログインの状態(ログインしていない人)からは、率を変えられない(FR-015)」<br>`src/modules/producer/management.test.ts`「その人のログインの状態で読んだ詳細が、オーナーでないときは、書き込みの関数を呼ばずに断る(FR-015)」<br>`src/modules/producer/management.test.ts`「データベースの関数が断ったとき(オーナーでない)は、not_owner を返す(FR-015)」 |  | `tests/e2e/producer-detail.serial.spec.ts`「オーナーは、生産者の一覧から詳細を開き、率を変え、変えた記録を見られる(FR-015、FR-196、FR-279)」<br>`tests/e2e/producer-detail.serial.spec.ts`「スタッフは、生産者の詳細を見られるが、率を変える欄は出ない(FR-015、FR-196)」 |
 | FR-018 | SYS-034、TRN-037、TRN-043、TRN-044、AUTH-039、SCR-048 |  |  |  |
 | FR-019 | SYS-034、TRN-038、SCR-048 |  |  |  |
 | FR-020 | SYS-005、SYS-025、SYS-035、ENT-009、SCR-037、SCR-038 |  |  |  |
@@ -194,7 +194,7 @@
 | FR-193 | SYS-041、ENT-028、SCR-052 |  |  |  |
 | FR-194 | SYS-041、ENT-027、SCR-006、SCR-017、SCR-020 |  |  |  |
 | FR-195 | SYS-041、ENT-027、SCR-017 |  |  |  |
-| FR-196 | SYS-034、ENT-005、SCR-048 |  |  |  |
+| FR-196 | SYS-034、ENT-005、SCR-048 | `supabase/tests/database/producer_fee_rate.test.sql`「オーナーは、役割が外れた生産者を含む生産者を、役割が付いた順(新しい順)に読める(FR-196)」<br>`supabase/tests/database/producer_fee_rate.test.sql`「役割が外れた生産者の詳細も読める(FR-196)。会員のアカウントが消えているときは、メールアドレスは空である」<br>`src/modules/producer/management.test.ts`「その人のログインの状態で一覧を読み、空の列を null にして返す(FR-196)」<br>`src/modules/producer/management.test.ts`「登録の情報と、率を変えた記録を返す(FR-196、FR-279)」 |  | `tests/e2e/producer-detail.serial.spec.ts`「オーナーは、生産者の一覧から詳細を開き、率を変え、変えた記録を見られる(FR-015、FR-196、FR-279)」<br>`tests/e2e/producer-detail.serial.spec.ts`「スタッフは、生産者の詳細を見られるが、率を変える欄は出ない(FR-015、FR-196)」 |
 | FR-197 | SYS-041、ENT-029、SCR-016 |  |  |  |
 | FR-198 | SYS-041、ENT-029、AUTH-039、SCR-056 |  |  |  |
 | FR-199 | SYS-039、AUTH-039、SCR-055 |  |  |  |
@@ -276,6 +276,7 @@
 | FR-276 | SYS-037、SYS-040、TRN-039、TRN-044、IF-067 |  |  |  |
 | FR-277 | SYS-038、SYS-040、TRN-013、IF-062 |  |  |  |
 | FR-278 | SYS-036、ENT-014、SCR-005、SCR-020 |  |  |  |
+| FR-279 | SYS-034、ENT-033、SCR-048 | `supabase/tests/database/producer_fee_rate.test.sql`「変えると、操作したオーナー、日時、変える前と変えたあとの率が記録される(FR-279)」<br>`supabase/tests/database/producer_fee_rate.test.sql`「率を変えた記録を、新しい順に、操作したオーナーのメールアドレスとともに読める(FR-279)」<br>`src/modules/producer/management.test.ts`「登録の情報と、率を変えた記録を返す(FR-196、FR-279)」 |  | `tests/e2e/producer-detail.serial.spec.ts`「オーナーは、生産者の一覧から詳細を開き、率を変え、変えた記録を見られる(FR-015、FR-196、FR-279)」 |
 | NFR-001 | SYS-004、SYS-033、AUTH-022 |  |  |  |
 | NFR-002 | SYS-033、ENT-003、AUTH-016、AUTH-023 | `src/modules/account/registration.test.ts`「新しいメールアドレスでは、アカウントを作り、1時間の期限のリンクと、登録の確認の知らせを記録する(FR-139、FR-140)」<br>`src/modules/account/registration.test.ts`「期限を過ぎたリンクでは、会員にしない(FR-220)」 |  |  |
 | NFR-003 | SYS-034、TRN-041、TRN-059、IF-047 |  |  |  |
