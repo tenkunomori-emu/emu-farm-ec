@@ -278,8 +278,8 @@ describe("管理者が、生産者の2段階認証の手段の登録をすべて
   });
 
   it("Supabase の認証の2段階目の確認が進んでいる間に消しても、互いに待ち合って止まらず、確認が終わってから消す(TST-005)", async () => {
-    // Supabase の認証の確認(supabase/auth の verifyTOTPFactor)は、1つの書き込みの中で、challenge、ログインの状態、
-    // 未確認の手段の順に行を書き換える。その書き込みを、同じ順の SQL で置き換え、途中で、消す関数を別の接続から呼ぶ。
+    // Supabase の認証の確認(supabase/auth v2.198.0 の verifyTOTPFactor)は、1つの書き込みの中で、challenge を書き換え、
+    // そのあとで、手段(未確認の手段を確認済みにする、未確認の手段を消す)とログインの状態を書き換える。その書き込みを、同じ順の SQL で置き換え、途中で、消す関数を別の接続から呼ぶ。
     // 消す関数が、手段の行を challenge より先に押さえると、ここで互いに待ち合い、PostgreSQL が片方を取り消す。
     const staff = await createStaff(db, { password });
     const producer = await createProducer(db, { password });
