@@ -7,7 +7,8 @@ import { requireEnv } from "@/lib/env";
 import type { Database } from "./database.types";
 
 // 管理用の鍵(Supabase の秘密の鍵)で、データベースと Supabase の認証を呼ぶ道具。
-// ログインしている人がいない処理(登録、メールのリンクの処理、期限で動く処理など)だけが使う(基本設計書の AUTH-041)。
+// 使う場所は、基本設計書の AUTH-041 が決めている。ログインしている人がいない処理(登録、メールのリンクの処理、期限で動く処理など)と、
+// ログインしている人の操作のうち、AUTH-041 が (1)〜(3) に挙げるものだけである。中身は、ここには写さない。
 export function createAdminClient(): SupabaseClient<Database> {
   return createClient<Database>(
     requireEnv("SUPABASE_URL"),

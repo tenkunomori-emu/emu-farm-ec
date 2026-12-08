@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { producerStripeRequirementsMail } from "./templates";
+import {
+  producerStripeRequirementsMail,
+  secondFactorAllRemovedMail,
+  secondFactorRemovedMail,
+} from "./templates";
 
 // Stripe の求めと、受け付けが止まった知らせ(IF-083)の文面。中身は、知らせを記録したときの状態である(IF-105)。
 describe("producerStripeRequirementsMail", () => {
@@ -58,5 +62,31 @@ describe("producerStripeRequirementsMail", () => {
     expect(mail.subject).toContain("止まっています");
     expect(mail.text).toContain("入金を有効にしていません");
     expect(mail.text).not.toContain("提出を求めています");
+  });
+});
+
+// 2段階認証の手段の削除の知らせ(IF-089)の文面。本人が1つ消したときと、管理者がすべて消したときで、文面を分ける(FR-228)。
+describe("secondFactorAllRemovedMail", () => {
+  it("管理者がすべて消したこと、ログインがすべて終わったこと、次のログインで登録し直すこと、覚えがないときの対応を書く(FR-228、FR-234)", () => {
+    const mail = secondFactorAllRemovedMail("p@example.com");
+
+    expect(mail.to).toBe("p@example.com");
+    expect(mail.subject).toContain("すべて削除されました");
+    expect(mail.text).toContain("管理者が");
+    expect(mail.text).toContain("すべて削除しました");
+    expect(mail.text).toContain("ログインは、すべて終了しました");
+    expect(mail.text).toContain("登録し直してください");
+    expect(mail.text).toContain(
+      "パスワードを再設定し、管理者に連絡してください",
+    );
+  });
+
+  it("本人が1つ消したときの文面とは、件名と本文が違う", () => {
+    const all = secondFactorAllRemovedMail("p@example.com");
+    const one = secondFactorRemovedMail("p@example.com");
+
+    expect(all.subject).not.toBe(one.subject);
+    expect(one.text).toContain("1つ削除されました");
+    expect(all.text).not.toContain("1つ削除されました");
   });
 });

@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createAuthClient } from "@/lib/supabase/auth";
 import { createUserClient } from "@/lib/supabase/user";
 
+import * as adminSecondFactorRemoval from "./admin-second-factor-removal";
 import * as cleanup from "./cleanup";
 import * as expiringLink from "./expiring-link";
 import * as invitedAccount from "./invited-account";
@@ -95,6 +96,10 @@ export type {
   RemovalResult,
   SecondFactorMethods,
 } from "./second-factor-methods";
+export type {
+  AdminRemovalResult,
+  SecondFactorRemovalRecord,
+} from "./admin-second-factor-removal";
 export type { WithdrawalResult } from "./withdrawal";
 export type { IssuedLink } from "./expiring-link";
 export { expiringLinkTokenHash } from "./expiring-link";
@@ -376,6 +381,31 @@ export function getSignedInAccount(
   return reconfirm.findSignedInAccount(
     createSecondFactorDeps(null),
     accessToken,
+  );
+}
+
+// 管理者が、生産者の2段階認証の手段の登録をすべて消す(SCR-048。FR-234、FR-245、FR-254)。
+// removed のときは、入口が、返した id で知らせを送る(FR-228)。
+export function removeProducerSecondFactors(
+  accessToken: string,
+  producerId: string,
+): Promise<adminSecondFactorRemoval.AdminRemovalResult> {
+  return adminSecondFactorRemoval.removeProducerSecondFactors(
+    { db: createAdminClient(), getSignedInAccount },
+    accessToken,
+    producerId,
+  );
+}
+
+// 生産者の、2段階認証の手段を消した記録(SCR-048、SCR-007。FR-254)。新しい順に返す。
+export function listProducerSecondFactorRemovals(
+  accessToken: string,
+  producerId: string,
+): Promise<adminSecondFactorRemoval.SecondFactorRemovalRecord[]> {
+  return adminSecondFactorRemoval.listProducerSecondFactorRemovals(
+    { createUserClient },
+    accessToken,
+    producerId,
   );
 }
 

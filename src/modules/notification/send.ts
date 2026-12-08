@@ -9,6 +9,7 @@ import {
   producerInvitationMail,
   producerStripeRequirementsMail,
   registrationConfirmationMail,
+  secondFactorAllRemovedMail,
   secondFactorEnrollmentMail,
   secondFactorRegisteredMail,
   secondFactorRemovedMail,
@@ -227,7 +228,8 @@ async function compose(
       );
     }
     case "second_factor_registered":
-    case "second_factor_removed": {
+    case "second_factor_removed":
+    case "second_factor_all_removed": {
       // 宛先は、会員か管理者のどちらか1つだけである(表の決まり sent_notifications_recipient_check と
       // sent_notifications_kind_recipient_check)。
       const recipient = notification.recipient_member_id
@@ -240,9 +242,14 @@ async function compose(
       if (!recipient) {
         return recipient;
       }
-      return notification.kind === "second_factor_registered"
-        ? secondFactorRegisteredMail(recipient.to)
-        : secondFactorRemovedMail(recipient.to);
+      switch (notification.kind) {
+        case "second_factor_registered":
+          return secondFactorRegisteredMail(recipient.to);
+        case "second_factor_removed":
+          return secondFactorRemovedMail(recipient.to);
+        case "second_factor_all_removed":
+          return secondFactorAllRemovedMail(recipient.to);
+      }
     }
     case "producer_invitation": {
       const recipient = await deps.recipients.getProducerInvitationRecipient(
