@@ -6,14 +6,12 @@ import { redirect } from "next/navigation";
 import {
   getCurrentMemberId,
   getLoginStatus,
+  type LoggedInMember,
   LOGIN_COOKIE,
   LOGIN_PATH,
   SECOND_FACTOR_PATH,
   withNextPath,
 } from "@/modules/account";
-
-// ログインを終えた会員の id と、その人のアクセストークン。データベースは、このトークンで呼び、行ごとの決まりでも守る(AUTH-040)。
-export type LoggedInMember = { memberId: string; accessToken: string };
 
 // ログインしている会員の id とアクセストークンを返す。ログインしていないとき、受け付けないログインの状態のときは、null を返す。
 // 求めのたびに、データベースで確かめる(基本設計書の AUTH-030)。ログインしている人だけが使えるページと

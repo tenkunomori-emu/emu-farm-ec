@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
+import type { LoggedInMember } from "@/modules/account";
 import type { ProducerScreen, StripeGateway } from "@/modules/stripe";
 
 // 生産者の画面(SCR-040、SCR-041 と、生産者の画面の入口)で使う、ログインしている会員の生産者の状態と、
@@ -15,9 +16,6 @@ import type { ProducerScreen, StripeGateway } from "@/modules/stripe";
 // 自分の行だけを通す。2つの守りで、同じ範囲に限る(AUTH-039、NFR-011)。
 
 type Db = SupabaseClient<Database>;
-
-// 求めのたびの確かめ(AUTH-030)を通った会員の id と、その人のアクセストークン。
-export type SignedInMember = { memberId: string; accessToken: string };
 
 export type ProducerScreenDeps = {
   createUserClient: (accessToken: string) => Db;
@@ -46,7 +44,7 @@ export type ProducerScreenSessionResult =
 
 async function readActiveProducer(
   deps: Pick<ProducerScreenDeps, "createUserClient">,
-  member: SignedInMember,
+  member: LoggedInMember,
 ) {
   const { data, error } = await deps
     .createUserClient(member.accessToken)
@@ -66,7 +64,7 @@ async function readActiveProducer(
 // ログインしている会員の、生産者の状態を返す。生産者の役割がない、または外れた会員と、ログインを終えていない人には null を返す。
 export async function getProducerScreenState(
   deps: Pick<ProducerScreenDeps, "createUserClient">,
-  member: SignedInMember,
+  member: LoggedInMember,
 ): Promise<ProducerScreenState | null> {
   const producer = await readActiveProducer(deps, member);
   if (!producer) {
@@ -86,7 +84,7 @@ export async function getProducerScreenState(
 // 入口は、それを部品が読み込めないこととして扱う(IF-102)。
 export async function createProducerScreenSession(
   deps: ProducerScreenDeps,
-  member: SignedInMember,
+  member: LoggedInMember,
   screen: ProducerScreen,
 ): Promise<ProducerScreenSessionResult> {
   const producer = await readActiveProducer(deps, member);

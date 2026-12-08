@@ -74,6 +74,7 @@ export {
 export type {
   AccountKind,
   EnrollmentLink,
+  LoggedInMember,
   LoginEntrance,
   LoginInput,
   LoginResult,

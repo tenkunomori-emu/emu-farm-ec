@@ -346,6 +346,11 @@ export type LoginStatus = {
 };
 export type AccountKind = "member" | "admin";
 
+// 求めのたびの確かめ(AUTH-030)を通った、ログインを終えた会員の id と、その人のアクセストークン。
+// ほかのモジュールは、このトークンでデータベースを呼び、行ごとの決まりでも守る(AUTH-040)。
+// 会員の id は、アプリの側で読む行を絞るために使う(AUTH-039)。
+export type LoggedInMember = { memberId: string; accessToken: string };
+
 // 会員と管理者の画面、2段階認証の確認(SCR-025)と手段の画面(SCR-028)の行き先を決めるために、
 // 求めのたびに確かめる(AUTH-013、AUTH-030)。「ログインを終えた」の条件は、データベースの1か所で決める。
 export async function currentLoginStatus(
