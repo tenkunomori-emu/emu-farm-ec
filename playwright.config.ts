@@ -18,7 +18,21 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:3000",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: /\.serial\.spec\.ts$/,
+    },
+    {
+      // すべての記録を扱うテスト(オーナーを作るテストなど)。ほかのテストが終わってから動かす(TST-023)。
+      // このプロジェクトのファイルは、ほかのファイルと同時に動かないよう、1つだけにするか、同じファイルにまとめる。
+      name: "chromium-serial",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: /\.serial\.spec\.ts$/,
+      dependencies: ["chromium"],
+    },
+  ],
   // 本番と同じビルドで動かす(理由は、ADR-0014 の 2026-11-29 の「更新」)。CI では、前のステップでビルドする
   webServer: {
     command: isCI ? "npm run start" : "npm run build && npm run start",

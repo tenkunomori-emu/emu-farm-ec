@@ -26,3 +26,40 @@ export const INVITATION_RESULTS = {
 export type InvitationResult = keyof typeof INVITATION_RESULTS;
 
 export const PRODUCERS_PATH = "/admin/producers";
+
+// 生産者の詳細(SCR-048)のページ。
+export function producerDetailPath(producerId: string): string {
+  return `${PRODUCERS_PATH}/${producerId}`;
+}
+
+// 生産者の詳細の、率のフォームの状態(FR-015)。率を変えたときは、詳細のページへ移るため、状態は返さない。
+//   idle: まだ送っていない。
+//   invalid_percent: 0以上100未満、小数2桁までの値でない。
+//   unchanged: 今の率と同じため、何も変えなかった。
+//   removed: 役割が外れた生産者のため、変えなかった。
+//   not_owner: オーナーでないため、変えられなかった。
+//   not_found: 記録にない生産者。
+// percent は、入れられた値である。入れた値を入力欄に戻すために返す。
+export type FeeRateFormState =
+  | { status: "idle" }
+  | {
+      status:
+        "invalid_percent" | "unchanged" | "removed" | "not_owner" | "not_found";
+      percent: string;
+    };
+
+export const initialFeeRateFormState: FeeRateFormState = { status: "idle" };
+
+export const FEE_RATE_MESSAGES = {
+  invalid_percent:
+    "率は、0以上100未満の数で、小数2桁までにしてください(例: 15、12.5)。",
+  unchanged: "今の率と同じため、変えていません。",
+  removed: "役割が外れた生産者の率は、変えられません。",
+  not_owner: "アプリケーション手数料の率を変えられるのは、オーナーだけです。",
+  not_found: "この生産者は見つかりません。",
+} as const;
+
+// 詳細のページに戻ったときに示す結果(?result=)。
+export const PRODUCER_DETAIL_RESULTS = {
+  fee_rate_changed: "アプリケーション手数料の率を変えました。",
+} as const;

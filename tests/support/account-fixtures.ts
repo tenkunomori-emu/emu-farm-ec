@@ -5,6 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { createLinkToken, hashLinkToken } from "@/modules/account/link-token";
 
+import { openTestDatabase } from "./supabase";
+
 // 会員とログインのテストの記録を作る道具。記録は、テストごとに、コードで作る(基本設計書の TST-023)。
 // 期限は、記録した日時を過去にして確かめるため(TST-025)、日時を指定できるようにしてある。
 
@@ -125,6 +127,36 @@ export async function createStaff(
       role: "staff",
       removed_at: options.removed ? new Date().toISOString() : null,
     })
+    .select("id")
+    .single();
+  if (error) {
+    throw error;
+  }
+  return { authUserId, email, adminId: data.id };
+}
+
+// オーナーの管理者を作る。オーナーは1人だけのため(admins_one_owner_idx)、今のオーナーがいれば、スタッフに変えてから作る
+// (オーナーの引き継ぎ(FR-175)と同じく、前のオーナーはスタッフとして残る)。
+// ほかのテストのオーナーを変えるため、すべての記録を扱うテスト(*.serial.test.ts、*.serial.spec.ts)だけが呼ぶ(TST-023)。
+export async function replaceOwner(
+  db: Db,
+  options: { email?: string; password?: string } = {},
+): Promise<Admin> {
+  // 管理者の表は、シークレットキーから書き換えられない。テストのために権限を足さず、データベースに直接接続して変える。
+  const sql = openTestDatabase();
+  try {
+    await sql`update public.admins set role = 'staff' where role = 'owner'`;
+  } finally {
+    await sql.end();
+  }
+  const { authUserId, email } = await createAuthUser(
+    db,
+    options.email,
+    options.password,
+  );
+  const { data, error } = await db
+    .from("admins")
+    .insert({ auth_user_id: authUserId, role: "owner" })
     .select("id")
     .single();
   if (error) {

@@ -5,21 +5,23 @@ import { Suspense } from "react";
 import { ADMIN_HOME_PATH } from "@/modules/account";
 import {
   listOpenProducerInvitations,
+  listProducers,
   type OpenInvitation,
+  type ProducerSummary,
 } from "@/modules/producer";
 
 import { adminAccessToken } from "../access-token";
 import { cancelInvitation, resendInvitation } from "./actions";
 import { InvitationForm } from "./invitation-form";
-import { INVITATION_RESULTS } from "./state";
+import { INVITATION_RESULTS, producerDetailPath } from "./state";
 
 export const metadata: Metadata = {
   title: "生産者の一覧",
   robots: { index: false, follow: false },
 };
 
-// 生産者の一覧(SCR-047)。生産者の招待を送り、まだ受けられていない招待を送り直し、取り消す(FR-001、FR-219、FR-230、FR-231)。
-// 生産者の役割を持つ会員の行は、「招待への同意と、生産者の役割」の Issue で足す。
+// 生産者の一覧(SCR-047)。生産者を並べ、生産者の詳細(SCR-048)へ移る(FR-196)。
+// 生産者の招待を送り、まだ受けられていない招待を送り直し、取り消す(FR-001、FR-219、FR-230、FR-231)。
 // 2段階目を終えた管理者だけが開ける(AUTH-008、AUTH-013)。
 export default function ProducersPage({
   searchParams,
@@ -44,7 +46,10 @@ async function Producers({
   searchParams,
 }: Pick<PageProps<"/admin/producers">, "searchParams">) {
   const accessToken = await adminAccessToken();
-  const invitations = await listOpenProducerInvitations(accessToken);
+  const [producers, invitations] = await Promise.all([
+    listProducers(accessToken),
+    listOpenProducerInvitations(accessToken),
+  ]);
   const { result } = await searchParams;
   const message =
     typeof result === "string" && Object.hasOwn(INVITATION_RESULTS, result)
@@ -62,7 +67,22 @@ async function Producers({
         </p>
       )}
 
-      <section aria-labelledby="producer-invitation-heading" className="mt-8">
+      <section aria-labelledby="producers-heading" className="mt-8">
+        <h2 id="producers-heading" className="text-xl font-semibold">
+          生産者
+        </h2>
+        {producers.length === 0 ? (
+          <p className="mt-4">生産者は、まだいません。</p>
+        ) : (
+          <ul className="mt-4 space-y-4">
+            {producers.map((producer) => (
+              <ProducerItem key={producer.id} producer={producer} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="producer-invitation-heading" className="mt-10">
         <h2 id="producer-invitation-heading" className="text-xl font-semibold">
           生産者を招待する
         </h2>
@@ -92,6 +112,32 @@ const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "medium",
   timeStyle: "short",
 });
+
+// 役割が外れた生産者も示し、外れた日時を示す(FR-196)。メールアドレスがないのは、会員のアカウントが消えたとき(退会)である。
+function ProducerItem({ producer }: { producer: ProducerSummary }) {
+  const label = producer.email ?? "メールアドレスなし(退会した会員)";
+  return (
+    <li className="rounded border border-gray-300 p-4">
+      <Link
+        href={producerDetailPath(producer.id)}
+        className="font-semibold break-all text-blue-700 underline"
+      >
+        {label}
+      </Link>
+      <p className="mt-1 text-sm">
+        役割が付いた日時:{" "}
+        {dateTimeFormat.format(new Date(producer.roleGrantedAt))}
+        {producer.removedAt && (
+          <>
+            <br />
+            役割が外れた日時:{" "}
+            {dateTimeFormat.format(new Date(producer.removedAt))}
+          </>
+        )}
+      </p>
+    </li>
+  );
+}
 
 function InvitationItem({ invitation }: { invitation: OpenInvitation }) {
   const headingId = `invitation-${invitation.id}`;
