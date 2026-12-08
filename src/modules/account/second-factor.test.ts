@@ -8,15 +8,13 @@ import {
   FAILURE_LIMIT,
   fakeAccessToken,
   LINK_TOKEN,
+  MALFORMED_CODE,
   OTHER_AUTH_USER_ID,
+  rateLimitedError,
   RIGHT_CODE,
   TOKENS,
   WRONG_CODE,
 } from "../../../tests/support/fake-second-factor";
-
-const rateLimited = () =>
-  new AuthApiError("Too many requests", 429, "over_request_rate_limit");
-const MALFORMED_CODE = "12a456";
 
 import {
   checkEnrollmentLink,
@@ -186,7 +184,7 @@ describe("2段階目の確認と、最初の手段の登録の、残りの断る
   it("2段階目の確認で、Supabase の認証が回数の制限で断ったときは、rate_limited を返し、間違いとして数えない", async () => {
     const { fake, deps } = createFake({
       ...pending,
-      authErrors: { challengeAndVerify: rateLimited() },
+      authErrors: { challengeAndVerify: rateLimitedError() },
     });
 
     expect(await verifySecondFactor(deps, TOKENS, RIGHT_CODE)).toEqual({
@@ -199,7 +197,7 @@ describe("2段階目の確認と、最初の手段の登録の、残りの断る
     const { deps } = createFake({
       ...pending,
       factors: [],
-      authErrors: { enroll: rateLimited() },
+      authErrors: { enroll: rateLimitedError() },
     });
 
     expect(await startEnrollment(deps, TOKENS, LINK_TOKEN)).toEqual({
@@ -210,7 +208,7 @@ describe("2段階目の確認と、最初の手段の登録の、残りの断る
   it("最初の手段の登録を終えるときに、Supabase の認証が回数の制限で断ったときは、rate_limited を返し、間違いとして数えない", async () => {
     const { fake, deps } = createFake({
       ...enrolling,
-      authErrors: { challengeAndVerify: rateLimited() },
+      authErrors: { challengeAndVerify: rateLimitedError() },
     });
 
     expect(
@@ -356,21 +354,28 @@ describe("2段階目の確認と、最初の手段の登録の、そのほかの
     expect(fake.secondFactorFailures).toBe(1);
   });
 
-  it("使えないリンク(期限を過ぎた、使った、使えなくした)は、unusable を返し、登録を始めない", async () => {
-    const { fake, deps } = createFake({
-      ...pending,
-      factors: [],
-      linkOwner: null,
-    });
+  it.each([
+    ["期限を過ぎた", "expired"],
+    ["使ったか、使えなくした", "used"],
+    ["記録にない", "not_found"],
+  ] as const)(
+    "%sリンクは、unusable を返し、登録を始めない",
+    async (_name, linkStatus) => {
+      const { fake, deps } = createFake({
+        ...pending,
+        factors: [],
+        linkStatus,
+      });
 
-    expect(await checkEnrollmentLink(deps, LINK_TOKEN)).toEqual({
-      status: "unusable",
-    });
-    expect(await startEnrollment(deps, TOKENS, LINK_TOKEN)).toEqual({
-      status: "link_unusable",
-    });
-    expect(fake.factors).toEqual([]);
-  });
+      expect(await checkEnrollmentLink(deps, LINK_TOKEN)).toEqual({
+        status: "unusable",
+      });
+      expect(await startEnrollment(deps, TOKENS, LINK_TOKEN)).toEqual({
+        status: "link_unusable",
+      });
+      expect(fake.factors).toEqual([]);
+    },
+  );
 
   it("アクセストークンにログインの状態の ID がないときは、ログインの途中でないものとして、not_pending を返す", async () => {
     const { fake, deps } = createFake(pending);

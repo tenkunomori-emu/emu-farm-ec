@@ -6,8 +6,10 @@ import {
   createFake,
   type Fake,
   FAILURE_LIMIT,
+  MALFORMED_CODE,
   NEW_TOKENS,
   PASSWORD,
+  rateLimitedError,
   RIGHT_CODE,
   TOKENS,
   WRONG_CODE,
@@ -26,10 +28,6 @@ import {
 // 通して動くことは、結合テスト(tests/integration/second-factor-methods.test.ts)で確かめている。
 
 const signedOut = { loginStatus: null };
-
-const rateLimited = () =>
-  new AuthApiError("Too many requests", 429, "over_request_rate_limit");
-const MALFORMED_CODE = "12a456";
 
 // 始めた手段(未確認)がある、確かめ直しから10分の間の画面。
 const adding: Partial<Fake> = {
@@ -284,7 +282,7 @@ describe("手段の画面の表示(getSecondFactorMethods)", () => {
 
 describe("追加の、残りの断る分岐", () => {
   it.each([
-    ["回数の制限で断った", rateLimited(), "rate_limited"],
+    ["回数の制限で断った", rateLimitedError(), "rate_limited"],
     [
       "手段の数の上限で断った",
       new AuthApiError(
@@ -350,7 +348,7 @@ describe("追加の、残りの断る分岐", () => {
   it("追加を終える操作で、Supabase の認証が回数の制限で断ったときは、間違いとして数えずに、rate_limited を返す", async () => {
     const { fake, deps } = createFake({
       ...adding,
-      authErrors: { challengeAndVerify: rateLimited() },
+      authErrors: { challengeAndVerify: rateLimitedError() },
     });
 
     expect(
@@ -478,7 +476,7 @@ describe("追加と削除の確かめ直しの、残りの断る分岐(FR-251、
     async (_name, reauthenticate) => {
       const { fake, deps } = createFake({
         ...twoFactors,
-        authErrors: { signInWithPassword: rateLimited() },
+        authErrors: { signInWithPassword: rateLimitedError() },
       });
 
       expect(await reauthenticate(deps, PASSWORD, RIGHT_CODE)).toEqual({
@@ -493,7 +491,7 @@ describe("追加と削除の確かめ直しの、残りの断る分岐(FR-251、
     async (_name, reauthenticate) => {
       const { fake, deps } = createFake({
         ...twoFactors,
-        authErrors: { challengeAndVerify: rateLimited() },
+        authErrors: { challengeAndVerify: rateLimitedError() },
       });
 
       expect(await reauthenticate(deps, PASSWORD, RIGHT_CODE)).toEqual({

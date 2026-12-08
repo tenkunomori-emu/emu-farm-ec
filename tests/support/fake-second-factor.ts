@@ -10,12 +10,13 @@ import type { SecondFactorDeps } from "@/modules/account/second-factor";
 //
 // データベースの関数は、テストが使う分だけ、次のように置き換える。
 // - ログインの制限(AUTH-026、AUTH-028): 間違いの数を持ち、止める数(10回)に届いたら、受け付けない。
-// - リンクの確かめ(linkOwner で決まる)、アカウントの種類(activeAccountKind で決まる)、確認済みの手段の数
-//   (factors で決まる)、確かめ直しから10分の間か(reauthenticationValid で決まる)、ログインの成功の記録:
+// - リンクの確かめ(linkStatus と linkOwner で決まる)、アカウントの種類(activeAccountKind で決まる)、確認済みの
+//   手段の数(factors で決まる)、確かめ直しから10分の間か(reauthenticationValid で決まる)、ログインの成功の記録:
 //   既定の結果を返す。
-// Supabase の認証は、authErrors にエラーを入れた操作だけ、そのエラーを返す。
 // - そのほかの関数: fake.rpc に、関数の名前ごとの結果を入れる。fake.rpc に入れた結果は、既定の結果より先に使う。
 //   どちらにもない関数を呼ぶと、テストを失敗させる。
+//
+// Supabase の認証は、authErrors にエラーを入れた操作だけ、そのエラーを返す。
 
 export const AUTH_USER_ID = "00000000-0000-4000-8000-000000000001";
 export const OTHER_AUTH_USER_ID = "00000000-0000-4000-8000-000000000002";
@@ -28,6 +29,13 @@ export const WRONG_CODE = "654321";
 export const LINK_TOKEN = "a".repeat(43);
 // 止める数(AUTH-026、AUTH-028)。
 export const FAILURE_LIMIT = 10;
+// 6桁の数字でないコード。Supabase の認証に送らずに断る(AUTH-022)。
+export const MALFORMED_CODE = "12a456";
+
+// Supabase の認証が、回数の制限で断ったときのエラー。
+export function rateLimitedError(): AuthApiError {
+  return new AuthApiError("Too many requests", 429, "over_request_rate_limit");
+}
 
 // 署名のないアクセストークン。モジュールは、ID を読むだけで、署名は確かめない(login-cookie.ts)。
 export function fakeAccessToken(claims: Record<string, unknown>): string {
@@ -68,9 +76,11 @@ export type Fake = {
   factors: FakeFactor[];
   secondFactorFailures: number;
   passwordFailures: number;
-  // 手段を登録するためのリンクが指すアカウント。null は、使えないリンク(データベースの関数と同じく、
-  // 使えないときはアカウントを返さない)。
-  linkOwner: string | null;
+  // 手段を登録するためのリンクの状態(account_check_second_factor_link)。used は、使ったリンクと使えなくしたリンク。
+  // usable でないときは、データベースの関数と同じく、アカウントを返さない。
+  linkStatus: "usable" | "expired" | "used" | "not_found";
+  // usable のリンクが指すアカウント。
+  linkOwner: string;
   // 確かめ直しから10分の間か(account_reauthentication_valid)。
   reauthenticationValid: boolean;
   // Supabase の認証が返すアカウントのメールアドレス。null は、メールアドレスのないアカウント。
@@ -107,6 +117,7 @@ export function createFake(overrides: Partial<Fake> = {}): {
     ],
     secondFactorFailures: 0,
     passwordFailures: 0,
+    linkStatus: "usable",
     linkOwner: AUTH_USER_ID,
     reauthenticationValid: true,
     activeAccountKind: "admin",
@@ -138,9 +149,10 @@ export function createFake(overrides: Partial<Fake> = {}): {
     },
     account_record_login_success: () => ({ data: null, error: null }),
     account_check_second_factor_link: () => ({
-      data: fake.linkOwner
-        ? { status: "usable", auth_user_id: fake.linkOwner }
-        : { status: "expired", auth_user_id: null },
+      data:
+        fake.linkStatus === "usable"
+          ? { status: "usable", auth_user_id: fake.linkOwner }
+          : { status: fake.linkStatus, auth_user_id: null },
       error: null,
     }),
     account_active_account_kind: () => ({
@@ -180,28 +192,32 @@ export function createFake(overrides: Partial<Fake> = {}): {
   const createAuthClient = () => ({
     auth: {
       setSession: async () => ({ error: null }),
-      signInWithPassword: async ({ password }: { password: string }) =>
-        ++fake.passwordChecks > 0 && fake.authErrors.signInWithPassword
-          ? {
-              data: { session: null, user: null },
-              error: fake.authErrors.signInWithPassword,
-            }
-          : password === PASSWORD
-            ? {
-                data: {
-                  session: { access_token: "reconfirm-token" },
-                  user: { id: AUTH_USER_ID },
-                },
-                error: null,
-              }
-            : {
-                data: { session: null, user: null },
-                error: new AuthApiError(
-                  "Invalid login credentials",
-                  400,
-                  "invalid_credentials",
-                ),
-              },
+      signInWithPassword: async ({ password }: { password: string }) => {
+        fake.passwordChecks += 1;
+        if (fake.authErrors.signInWithPassword) {
+          return {
+            data: { session: null, user: null },
+            error: fake.authErrors.signInWithPassword,
+          };
+        }
+        if (password !== PASSWORD) {
+          return {
+            data: { session: null, user: null },
+            error: new AuthApiError(
+              "Invalid login credentials",
+              400,
+              "invalid_credentials",
+            ),
+          };
+        }
+        return {
+          data: {
+            session: { access_token: "reconfirm-token" },
+            user: { id: AUTH_USER_ID },
+          },
+          error: null,
+        };
+      },
       admin: {
         signOut: async () => ({ error: null }),
         mfa: {
