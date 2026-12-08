@@ -10,8 +10,10 @@ import type { SecondFactorDeps } from "@/modules/account/second-factor";
 //
 // データベースの関数は、テストが使う分だけ、次のように置き換える。
 // - ログインの制限(AUTH-026、AUTH-028): 間違いの数を持ち、止める数(10回)に届いたら、受け付けない。
-// - リンクの確かめ(linkOwner で決まる)、アカウントの種類(いつも admin)、確かめ直しから10分の間か
-//   (reauthenticationValid で決まる)、ログインの成功の記録: 既定の結果を返す。
+// - リンクの確かめ(linkOwner で決まる)、アカウントの種類(activeAccountKind で決まる)、確認済みの手段の数
+//   (factors で決まる)、確かめ直しから10分の間か(reauthenticationValid で決まる)、ログインの成功の記録:
+//   既定の結果を返す。
+// Supabase の認証は、authErrors にエラーを入れた操作だけ、そのエラーを返す。
 // - そのほかの関数: fake.rpc に、関数の名前ごとの結果を入れる。fake.rpc に入れた結果は、既定の結果より先に使う。
 //   どちらにもない関数を呼ぶと、テストを失敗させる。
 
@@ -66,12 +68,28 @@ export type Fake = {
   factors: FakeFactor[];
   secondFactorFailures: number;
   passwordFailures: number;
-  // 手段を登録するためのリンクが指すアカウント。null は、使えないリンク。
+  // 手段を登録するためのリンクが指すアカウント。null は、使えないリンク(データベースの関数と同じく、
+  // 使えないときはアカウントを返さない)。
   linkOwner: string | null;
   // 確かめ直しから10分の間か(account_reauthentication_valid)。
   reauthenticationValid: boolean;
+  // Supabase の認証が返すアカウントのメールアドレス。null は、メールアドレスのないアカウント。
+  email: string | null;
+  // リンクが指すアカウントの種類(account_active_account_kind)。null は、退会した会員か外されたスタッフ。
+  activeAccountKind: "member" | "admin" | null;
+  // Supabase の認証が、操作ごとに返すエラー。入れたときは、その操作でこのエラーを返す。
+  authErrors: {
+    getUser?: AuthApiError;
+    signInWithPassword?: AuthApiError;
+    enroll?: AuthApiError;
+    challengeAndVerify?: AuthApiError;
+  };
   rpc: Record<string, (args: Record<string, unknown>) => RpcResult>;
   calls: { name: string; args: Record<string, unknown> }[];
+  // Supabase の認証にコードを送った手段。コードを送らなかったことを確かめるために使う。
+  challengedFactorIds: string[];
+  // パスワードを確かめた回数(signInWithPassword を呼んだ回数)。
+  passwordChecks: number;
 };
 
 export function createFake(overrides: Partial<Fake> = {}): {
@@ -91,8 +109,13 @@ export function createFake(overrides: Partial<Fake> = {}): {
     passwordFailures: 0,
     linkOwner: AUTH_USER_ID,
     reauthenticationValid: true,
+    activeAccountKind: "admin",
+    email: EMAIL,
+    authErrors: {},
     rpc: {},
     calls: [],
+    challengedFactorIds: [],
+    passwordChecks: 0,
     ...overrides,
   };
 
@@ -117,10 +140,17 @@ export function createFake(overrides: Partial<Fake> = {}): {
     account_check_second_factor_link: () => ({
       data: fake.linkOwner
         ? { status: "usable", auth_user_id: fake.linkOwner }
-        : { status: "unusable", auth_user_id: null },
+        : { status: "expired", auth_user_id: null },
       error: null,
     }),
-    account_active_account_kind: () => ({ data: "admin", error: null }),
+    account_active_account_kind: () => ({
+      data: fake.activeAccountKind,
+      error: null,
+    }),
+    account_verified_factor_count: () => ({
+      data: fake.factors.filter((f) => f.status === "verified").length,
+      error: null,
+    }),
     account_reauthentication_valid: () => ({
       data: fake.reauthenticationValid,
       error: null,
@@ -137,10 +167,13 @@ export function createFake(overrides: Partial<Fake> = {}): {
       return handler(args);
     },
     auth: {
-      getUser: async () => ({
-        data: { user: { id: AUTH_USER_ID, email: EMAIL } },
-        error: null,
-      }),
+      getUser: async () =>
+        fake.authErrors.getUser
+          ? { data: { user: null }, error: fake.authErrors.getUser }
+          : {
+              data: { user: { id: AUTH_USER_ID, email: fake.email } },
+              error: null,
+            },
     },
   };
 
@@ -148,22 +181,27 @@ export function createFake(overrides: Partial<Fake> = {}): {
     auth: {
       setSession: async () => ({ error: null }),
       signInWithPassword: async ({ password }: { password: string }) =>
-        password === PASSWORD
+        ++fake.passwordChecks > 0 && fake.authErrors.signInWithPassword
           ? {
-              data: {
-                session: { access_token: "reconfirm-token" },
-                user: { id: AUTH_USER_ID },
-              },
-              error: null,
-            }
-          : {
               data: { session: null, user: null },
-              error: new AuthApiError(
-                "Invalid login credentials",
-                400,
-                "invalid_credentials",
-              ),
-            },
+              error: fake.authErrors.signInWithPassword,
+            }
+          : password === PASSWORD
+            ? {
+                data: {
+                  session: { access_token: "reconfirm-token" },
+                  user: { id: AUTH_USER_ID },
+                },
+                error: null,
+              }
+            : {
+                data: { session: null, user: null },
+                error: new AuthApiError(
+                  "Invalid login credentials",
+                  400,
+                  "invalid_credentials",
+                ),
+              },
       admin: {
         signOut: async () => ({ error: null }),
         mfa: {
@@ -196,6 +234,9 @@ export function createFake(overrides: Partial<Fake> = {}): {
           return { error: null };
         },
         enroll: async () => {
+          if (fake.authErrors.enroll) {
+            return { data: null, error: fake.authErrors.enroll };
+          }
           fake.factors.push({
             id: "new-factor",
             status: "unverified",
@@ -216,6 +257,10 @@ export function createFake(overrides: Partial<Fake> = {}): {
           factorId: string;
           code: string;
         }) => {
+          fake.challengedFactorIds.push(factorId);
+          if (fake.authErrors.challengeAndVerify) {
+            return { data: null, error: fake.authErrors.challengeAndVerify };
+          }
           if (!fake.factors.some((f) => f.id === factorId)) {
             return {
               data: null,
