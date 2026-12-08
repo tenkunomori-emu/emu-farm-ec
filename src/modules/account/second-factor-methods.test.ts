@@ -156,7 +156,7 @@ describe("追加と削除の前の確かめ直しで、間違いが続いたと�
     ["コードの間違いで止まっている", { secondFactorFailures: FAILURE_LIMIT }],
     ["パスワードの間違いで止まっている", { passwordFailures: FAILURE_LIMIT }],
   ])(
-    "%s ときは、追加の確かめ直しは、正しいパスワードとコードでも locked を返す",
+    "%sときは、追加の確かめ直しは、正しいパスワードとコードでも locked を返す",
     async (_name, state) => {
       const { fake, deps } = createFake(state);
 

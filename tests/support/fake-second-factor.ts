@@ -10,7 +10,10 @@ import type { SecondFactorDeps } from "@/modules/account/second-factor";
 //
 // データベースの関数は、テストが使う分だけ、次のように置き換える。
 // - ログインの制限(AUTH-026、AUTH-028): 間違いの数を持ち、止める数(10回)に届いたら、受け付けない。
-// - そのほかの関数: fake.rpc に、関数の名前ごとの結果を入れる。入れていない関数を呼ぶと、テストを失敗させる。
+// - リンクの確かめ(linkOwner で決まる)、アカウントの種類(いつも admin)、確かめ直しから10分の間か
+//   (reauthenticationValid で決まる)、ログインの成功の記録: 既定の結果を返す。
+// - そのほかの関数: fake.rpc に、関数の名前ごとの結果を入れる。fake.rpc に入れた結果は、既定の結果より先に使う。
+//   どちらにもない関数を呼ぶと、テストを失敗させる。
 
 export const AUTH_USER_ID = "00000000-0000-4000-8000-000000000001";
 export const OTHER_AUTH_USER_ID = "00000000-0000-4000-8000-000000000002";
@@ -93,7 +96,7 @@ export function createFake(overrides: Partial<Fake> = {}): {
     ...overrides,
   };
 
-  const throttleRpc: Fake["rpc"] = {
+  const defaultRpc: Fake["rpc"] = {
     account_second_factor_allowed: () => ({
       data: fake.secondFactorFailures < FAILURE_LIMIT,
       error: null,
@@ -127,7 +130,7 @@ export function createFake(overrides: Partial<Fake> = {}): {
   const db = {
     rpc: async (name: string, args: Record<string, unknown> = {}) => {
       fake.calls.push({ name, args });
-      const handler = fake.rpc[name] ?? throttleRpc[name];
+      const handler = fake.rpc[name] ?? defaultRpc[name];
       if (!handler) {
         throw new Error(`置き換えていないデータベースの関数を呼んだ: ${name}`);
       }
