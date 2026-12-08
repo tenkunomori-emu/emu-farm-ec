@@ -192,7 +192,8 @@ grant execute on function public.producer_get_detail(uuid) to authenticated;
 
 -- 生産者の率を変えた記録(ENT-033)を、新しい順に返す(SCR-048、SCR-007。FR-279)。
 -- 操作したオーナーのメールアドレスは、管理者の Supabase の認証のアカウントのものである。アカウントが消えているとき
--- (外したスタッフ。AUTH-035)は、空である。
+-- (外したスタッフ。AUTH-035)は、空である。外したスタッフの写したメールアドレス(AUTH-036)を示すのは、
+-- スタッフを外す機能(写す列)を作るときに、この関数に足す。それまでは、外したスタッフがいないため、空にならない。
 -- 管理者だけが読める。ログインを終えた管理者でないときは、行を返さない。
 -- 記録、管理者、Supabase の認証のアカウントの表を読むため、定義した者(postgres)の権限で動かす。
 create function public.producer_list_fee_rate_changes(p_producer_id uuid)
