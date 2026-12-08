@@ -14,6 +14,7 @@ import {
   type LoginEntrance,
   type LoginTokens,
 } from "@/modules/account/login";
+import { sessionIdOf } from "@/modules/account/login-cookie";
 import { findSignedInAccount } from "@/modules/account/password-reconfirm";
 import {
   finishEnrollment,
@@ -33,6 +34,8 @@ import {
   countAuthSessions,
   createTestSupabase,
   createTestUserClient,
+  openTestDatabase,
+  waitUntilLockWaiting,
 } from "../support/supabase";
 import { totpCode } from "../support/totp";
 
@@ -272,5 +275,65 @@ describe("管理者が、生産者の2段階認証の手段の登録をすべて
         randomUUID(),
       ),
     ).toEqual({ status: "not_producer" });
+  });
+
+  it("Supabase の認証の2段階目の確認が進んでいる間に消しても、互いに待ち合って止まらず、確認が終わってから消す(TST-005)", async () => {
+    // Supabase の認証の確認(supabase/auth の verifyTOTPFactor)は、1つの書き込みの中で、challenge、ログインの状態、
+    // 未確認の手段の順に行を書き換える。その書き込みを、同じ順の SQL で置き換え、途中で、消す関数を別の接続から呼ぶ。
+    // 消す関数が、手段の行を challenge より先に押さえると、ここで互いに待ち合い、PostgreSQL が片方を取り消す。
+    const staff = await createStaff(db, { password });
+    const producer = await createProducer(db, { password });
+    const staffTokens = await signInWithFirstFactor(staff, "admin");
+    await signInWithFirstFactor(producer, "member");
+    const verifying = openTestDatabase();
+    const removing = openTestDatabase();
+    const watching = openTestDatabase();
+
+    try {
+      // 生産者の確認済みの手段に、確認の途中の challenge を作る。未確認の手段も1つ置く。
+      const [factor] = await watching<{ id: string }[]>`
+        select id from auth.mfa_factors
+        where user_id = ${producer.authUserId} and status = 'verified'
+      `;
+      const challengeId = randomUUID();
+      await watching`
+        insert into auth.mfa_challenges (id, factor_id, created_at, ip_address)
+        values (${challengeId}, ${factor.id}, now(), '127.0.0.1')
+      `;
+      await watching`
+        insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
+        values (${randomUUID()}, ${producer.authUserId}, 'unverified', 'totp', 'unverified', now(), now())
+      `;
+
+      const a = await verifying.reserve();
+      const b = await removing.reserve();
+      await a`begin`;
+      await a`update auth.mfa_challenges set verified_at = now() where id = ${challengeId}`;
+
+      const [{ pid }] = await b<
+        { pid: number }[]
+      >`select pg_backend_pid() as pid`;
+      const removal = b<{ status: string }[]>`
+        select status from public.account_admin_remove_second_factors(
+          ${sessionIdOf(staffTokens.accessToken)}, ${staff.authUserId}, ${producer.producerId}
+        )
+      `.execute();
+      await waitUntilLockWaiting(watching, pid);
+
+      // 確認の書き込みの残り。消す関数が手段の行を押さえていると、ここで待ち合う。
+      await a`
+        delete from auth.mfa_factors
+        where user_id = ${producer.authUserId} and status = 'unverified' and factor_type = 'totp'
+      `;
+      await a`commit`;
+
+      expect((await removal)[0].status).toBe("removed");
+      expect(await verifiedFactorCount(producer.authUserId)).toBe(0);
+      expect(await countAuthSessions(producer.authUserId)).toBe(0);
+      a.release();
+      b.release();
+    } finally {
+      await Promise.all([verifying.end(), removing.end(), watching.end()]);
+    }
   });
 });

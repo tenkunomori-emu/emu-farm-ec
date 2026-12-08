@@ -99,12 +99,17 @@ $$;
 -- (1) この画面が、ログインを終えた、外されていない管理者であることを確かめる。
 -- (2) 相手が、役割が外れていない生産者で、退会していない会員であることを確かめ、その行を押さえる。
 -- (3) その人の手段の書き込みを、本人の削除(account_remove_second_factor)と順に並べる(同じ鍵を使う)。
--- (4) 確認済みの手段がないときは、何も消さず、記録も知らせも作らない。外す守りがないためである。
+-- (4) その人の手段の challenge の行を、先に押さえる。Supabase の認証の2段階目の確認(supabase/auth の verifyTOTPFactor)は、
+--     challenge、手段、ログインの状態の順に行を書き換える。手段の行を先に消すと、challenge を消すところで確認の書き込みを待ち、
+--     確認の書き込みは手段の行を待って、互いに待ち合って止まる(PostgreSQL が片方を取り消す)。同じ順に押さえ、進んでいる確認が
+--     終わるのを、何も押さえていない状態で待つ。押さえたあとに作られた challenge では、この待ち合いは残る。
+--     そのときも、取り消された側は何も書き換えておらず、もう一度行えばよい。
+-- (5) 確認済みの手段がないときは、何も消さず、記録も知らせも作らない。外す守りがないためである。
 --     続けて2回呼ばれたときも、2回目はここで止まり、記録と知らせは1件だけになる。
--- (5) 手段の行を、確認済みと未確認のすべて消す(その手段の challenge は、外部キーで消える)。
--- (6) その人のログインの状態を、Supabase の認証の記録とサイトの記録の両方から、すべて消す
+-- (6) 手段の行を、確認済みと未確認のすべて消す(その手段の challenge は、外部キーで消える)。
+-- (7) その人のログインの状態を、Supabase の認証の記録とサイトの記録の両方から、すべて消す
 --     (リフレッシュトークンと amr_claims は、外部キーで消える)。ログインの途中のものも消す。
--- (7) 消した記録(ENT-004)を作り、削除の知らせ(IF-089)を1件記録する。
+-- (8) 消した記録(ENT-004)を作り、削除の知らせ(IF-089)を1件記録する。
 -- 2段階目のコードの間違いの数(AUTH-028)は、0に戻さない。他人がコードを間違え続けていたときに、その制限まで外さないためである。
 -- 返す値: status は removed(消した)、no_factors(確認済みの手段がない)、not_producer(相手が、役割のある生産者でない)、
 -- rejected(この画面が、ログインを終えた管理者でない)。notification_ids は、removed のときに記録した知らせの id である。
@@ -156,6 +161,12 @@ begin
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended('account_second_factor:' || v_target_auth_user_id::text, 0));
+
+  perform 1
+  from auth.mfa_challenges c
+  where c.factor_id in (select f.id from auth.mfa_factors f where f.user_id = v_target_auth_user_id)
+  order by c.id
+  for update of c;
 
   if public.account_verified_factor_count(v_target_auth_user_id) = 0 then
     return row('no_factors', '{}')::public.account_second_factor_completion;
