@@ -33,8 +33,8 @@ export default function OrdersPage() {
 }
 
 async function Orders() {
-  const { accessToken } = await requireLoggedInMember(path);
-  const isProducer = await isActiveProducerMember(accessToken);
+  const member = await requireLoggedInMember(path);
+  const isProducer = await isActiveProducerMember(member);
   return (
     <>
       {isProducer && (

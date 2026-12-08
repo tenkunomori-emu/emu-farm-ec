@@ -43,7 +43,7 @@ describe("fetchProducerClientSecret", () => {
     );
     // 生産者の表は、その人のログインの状態で読む(AUTH-040)。
     expect(mocks.createProducerScreenSession).toHaveBeenCalledWith(
-      "access-1",
+      member,
       "onboarding",
     );
   });

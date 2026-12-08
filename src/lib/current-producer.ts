@@ -20,10 +20,10 @@ import { requireLoggedInMember } from "./current-member";
 export async function requireProducer(
   currentPath: string,
 ): Promise<{ memberId: string; producer: ProducerScreenState }> {
-  const { memberId, accessToken } = await requireLoggedInMember(currentPath);
-  const producer = await getProducerScreenState(accessToken);
+  const member = await requireLoggedInMember(currentPath);
+  const producer = await getProducerScreenState(member);
   if (!producer) {
     notFound();
   }
-  return { memberId, producer };
+  return { memberId: member.memberId, producer };
 }

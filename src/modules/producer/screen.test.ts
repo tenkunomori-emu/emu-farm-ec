@@ -8,10 +8,15 @@ import {
 
 // 生産者の画面で使う、生産者の状態と、部品を使う許可(IF-020)を、データベースを置き換えて確かめる。
 // 生産者の表は、その人のログインの状態で読む(AUTH-040)。ここでは、その人のアクセストークンで読むことと、
-// 読んだ行から返す結果を確かめる。データベースの行ごとの決まりが、ログインを終えた、役割が外れていない生産者の、
-// 自分の行だけを通すことは、pgTAP のテスト(supabase/tests/database/signed_in_reads.test.sql)で確かめている。
+// アプリの側でも会員の id と役割が外れていないことで絞ること(AUTH-039)と、読んだ行から返す結果を確かめる。
+// データベースの行ごとの決まりが、ログインを終えた、役割が外れていない生産者の、自分の行だけを通すことは、
+// pgTAP のテスト(supabase/tests/database/signed_in_reads.test.sql)で確かめている。
 
 const ACCESS_TOKEN = "access-token";
+const MEMBER = {
+  memberId: "00000000-0000-4000-8000-000000000012",
+  accessToken: ACCESS_TOKEN,
+};
 const STRIPE_ACCOUNT_ID = "acct_1";
 
 type Row = {
@@ -34,6 +39,8 @@ const row: Row = {
 function fakeUserClient(result: { data: Row | null; error: unknown }) {
   const query = {
     select: vi.fn(() => query),
+    eq: vi.fn(() => query),
+    is: vi.fn(() => query),
     maybeSingle: vi.fn(async () => result),
   };
   const from = vi.fn(() => query);
@@ -68,7 +75,7 @@ describe("getProducerScreenState", () => {
       error: null,
     });
 
-    await expect(getProducerScreenState(d, ACCESS_TOKEN)).resolves.toEqual({
+    await expect(getProducerScreenState(d, MEMBER)).resolves.toEqual({
       producerId: row.id,
       stripeAccountId: STRIPE_ACCOUNT_ID,
       requirementsDue: true,
@@ -79,13 +86,22 @@ describe("getProducerScreenState", () => {
     expect(user.from).toHaveBeenCalledWith("producers");
   });
 
+  it("アプリの側でも、確かめた会員の id と、役割が外れていないことで絞る(行ごとの決まりと同じ範囲に限る。AUTH-039)", async () => {
+    const { deps: d, user } = deps({ data: row, error: null });
+
+    await getProducerScreenState(d, MEMBER);
+
+    expect(user.query.eq).toHaveBeenCalledWith("member_id", MEMBER.memberId);
+    expect(user.query.is).toHaveBeenCalledWith("removed_at", null);
+  });
+
   it("Stripe のアカウントがまだない生産者には、ID を null で返す(TRN-034 の下の注記)", async () => {
     const { deps: d } = deps({
       data: { ...row, stripe_account_id: null },
       error: null,
     });
 
-    const state = await getProducerScreenState(d, ACCESS_TOKEN);
+    const state = await getProducerScreenState(d, MEMBER);
 
     expect(state?.stripeAccountId).toBeNull();
   });
@@ -93,16 +109,16 @@ describe("getProducerScreenState", () => {
   it("行ごとの決まりが行を通さない人(生産者の役割がない会員、役割が外れた生産者、ログインを終えていない人)には、null を返す", async () => {
     const { deps: d } = deps({ data: null, error: null });
 
-    await expect(getProducerScreenState(d, ACCESS_TOKEN)).resolves.toBeNull();
+    await expect(getProducerScreenState(d, MEMBER)).resolves.toBeNull();
   });
 
-  it("データベースの誤りは、そのまま投げる(行ごとの決まりが2行以上を通したときを含む)", async () => {
+  it("データベースの誤りは、そのまま投げる", async () => {
     const error = new Error(
       "JSON object requested, multiple (or no) rows returned",
     );
     const { deps: d } = deps({ data: null, error });
 
-    await expect(getProducerScreenState(d, ACCESS_TOKEN)).rejects.toBe(error);
+    await expect(getProducerScreenState(d, MEMBER)).rejects.toBe(error);
   });
 });
 
@@ -115,7 +131,7 @@ describe("createProducerScreenSession", () => {
     } = deps({ data: row, error: null });
 
     await expect(
-      createProducerScreenSession(d, ACCESS_TOKEN, "onboarding"),
+      createProducerScreenSession(d, MEMBER, "onboarding"),
     ).resolves.toEqual({ status: "created", clientSecret: "accs_secret_1" });
     expect(createUserClient).toHaveBeenCalledWith(ACCESS_TOKEN);
     expect(gateway.createProducerAccountSession).toHaveBeenCalledWith(
@@ -128,7 +144,7 @@ describe("createProducerScreenSession", () => {
     const { deps: d, createStripeGateway } = deps({ data: null, error: null });
 
     await expect(
-      createProducerScreenSession(d, ACCESS_TOKEN, "settings"),
+      createProducerScreenSession(d, MEMBER, "settings"),
     ).resolves.toEqual({ status: "not_producer" });
     expect(createStripeGateway).not.toHaveBeenCalled();
   });
@@ -140,7 +156,7 @@ describe("createProducerScreenSession", () => {
     });
 
     await expect(
-      createProducerScreenSession(d, ACCESS_TOKEN, "onboarding"),
+      createProducerScreenSession(d, MEMBER, "onboarding"),
     ).resolves.toEqual({ status: "no_stripe_account" });
     expect(createStripeGateway).not.toHaveBeenCalled();
   });
@@ -150,8 +166,8 @@ describe("createProducerScreenSession", () => {
     const { deps: d, gateway } = deps({ data: row, error: null });
     gateway.createProducerAccountSession.mockRejectedValue(error);
 
-    await expect(
-      createProducerScreenSession(d, ACCESS_TOKEN, "home"),
-    ).rejects.toBe(error);
+    await expect(createProducerScreenSession(d, MEMBER, "home")).rejects.toBe(
+      error,
+    );
   });
 });

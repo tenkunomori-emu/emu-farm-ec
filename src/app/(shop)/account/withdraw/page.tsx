@@ -28,8 +28,8 @@ export default function WithdrawPage() {
 }
 
 async function Withdraw() {
-  const { accessToken } = await requireLoggedInMember(WITHDRAWAL_PATH);
-  if (await isActiveProducerMember(accessToken)) {
+  const member = await requireLoggedInMember(WITHDRAWAL_PATH);
+  if (await isActiveProducerMember(member)) {
     return (
       <div role="status" className="mt-6 space-y-3">
         <p className="font-semibold">

@@ -52,6 +52,7 @@ export type {
 export type {
   ProducerScreenSessionResult,
   ProducerScreenState,
+  SignedInMember,
 } from "./screen";
 export type { StripeAccountResult } from "./stripe-account";
 export type { CheckResult, SyncResult } from "./stripe-account-state";
@@ -178,11 +179,10 @@ function createConsentDeps(): consent.ConsentDeps {
 // 注文の履歴(SCR-029)で、生産者の画面へのリンクを示すため(FR-148)に使う。その人のログインの状態で読む(AUTH-040)。
 // 退会できるかを最後に決めるのは、退会の書き込みのデータベースの関数である。
 export async function isActiveProducerMember(
-  accessToken: string,
+  member: screen.SignedInMember,
 ): Promise<boolean> {
   return (
-    (await screen.getProducerScreenState({ createUserClient }, accessToken)) !==
-    null
+    (await screen.getProducerScreenState({ createUserClient }, member)) !== null
   );
 }
 
@@ -263,14 +263,14 @@ export function checkProducerStripeAccounts(): Promise<stripeAccountState.CheckR
 // ログインしている会員の、生産者の状態を返す。生産者の役割がない、または外れた会員には null を返す。
 // 生産者の画面のページが、表示のたびに呼ぶ(AUTH-030)。その人のログインの状態で読む(AUTH-040)。
 export function getProducerScreenState(
-  accessToken: string,
+  member: screen.SignedInMember,
 ): Promise<screen.ProducerScreenState | null> {
-  return screen.getProducerScreenState({ createUserClient }, accessToken);
+  return screen.getProducerScreenState({ createUserClient }, member);
 }
 
 // 生産者の画面の、そのページで使う部品を使う許可を作る(IF-020)。部品の許可の入口が、許可を作るたびに呼ぶ。
 export function createProducerScreenSession(
-  accessToken: string,
+  member: screen.SignedInMember,
   producerScreen: ProducerScreen,
 ): Promise<screen.ProducerScreenSessionResult> {
   return screen.createProducerScreenSession(
@@ -278,7 +278,7 @@ export function createProducerScreenSession(
       createUserClient,
       createStripeGateway: () => createStripeGateway(),
     },
-    accessToken,
+    member,
     producerScreen,
   );
 }

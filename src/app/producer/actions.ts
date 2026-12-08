@@ -21,7 +21,7 @@ export async function fetchProducerClientSecret(
   if (!member) {
     throw new Error("ログインしていません");
   }
-  const result = await createProducerScreenSession(member.accessToken, screen);
+  const result = await createProducerScreenSession(member, screen);
   if (result.status !== "created") {
     throw new Error(`部品を使う許可を作れません: ${result.status}`);
   }

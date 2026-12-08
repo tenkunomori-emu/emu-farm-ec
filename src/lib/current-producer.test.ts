@@ -49,7 +49,7 @@ describe("requireProducer", () => {
       producer,
     });
     // 生産者の表は、その人のログインの状態で読む(AUTH-040)。
-    expect(mocks.getProducerScreenState).toHaveBeenCalledWith("access-1");
+    expect(mocks.getProducerScreenState).toHaveBeenCalledWith(member);
   });
 
   it("ログインのあとに戻るページとして、開いたページのパスを渡す", async () => {
