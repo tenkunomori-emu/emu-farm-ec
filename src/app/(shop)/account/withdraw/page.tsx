@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { requireLoggedInMemberId } from "@/lib/current-member";
+import { requireLoggedInMember } from "@/lib/current-member";
 import { isActiveProducerMember } from "@/modules/producer";
 
 import { AccountNav } from "../account-nav";
@@ -28,8 +28,8 @@ export default function WithdrawPage() {
 }
 
 async function Withdraw() {
-  const memberId = await requireLoggedInMemberId(WITHDRAWAL_PATH);
-  if (await isActiveProducerMember(memberId)) {
+  const member = await requireLoggedInMember(WITHDRAWAL_PATH);
+  if (await isActiveProducerMember(member)) {
     return (
       <div role="status" className="mt-6 space-y-3">
         <p className="font-semibold">

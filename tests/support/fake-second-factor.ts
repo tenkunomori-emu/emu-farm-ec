@@ -309,21 +309,34 @@ export function createFake(overrides: Partial<Fake> = {}): {
     },
   });
 
+  // その人のログインの状態で呼ぶ関数(AUTH-040)。fake.rpc で差し替えられる。呼んだ記録(fake.calls)には残さない
+  // (fake.calls は、管理用の鍵で呼んだ関数を確かめるために使う)。
+  const defaultUserRpc: Fake["rpc"] = {
+    account_current_login_status: () => ({
+      data: fake.loginStatus
+        ? {
+            status: fake.loginStatus.status,
+            account_kind: fake.loginStatus.accountKind,
+          }
+        : { status: null, account_kind: null },
+      error: null,
+    }),
+    // ログインの状態が記録にないときは、null を返す(account_current_login_status と同じ条件)。
+    account_current_verified_factor_count: () => ({
+      data: fake.loginStatus
+        ? fake.factors.filter((f) => f.status === "verified").length
+        : null,
+      error: null,
+    }),
+  };
+
   const createUserClient = () => ({
-    rpc: async (name: string) => {
-      if (name !== "account_current_login_status") {
+    rpc: async (name: string, args: Record<string, unknown> = {}) => {
+      const handler = fake.rpc[name] ?? defaultUserRpc[name];
+      if (!handler) {
         throw new Error(`置き換えていないデータベースの関数を呼んだ: ${name}`);
       }
-      return {
-        data: fake.loginStatus
-          ? {
-              status: fake.loginStatus.status,
-              account_kind: fake.loginStatus.accountKind,
-            }
-          : { status: null, account_kind: null },
-        error: null,
-        status: 200,
-      };
+      return { ...handler(args), status: 200 };
     },
   });
 

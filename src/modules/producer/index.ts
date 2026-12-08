@@ -13,6 +13,7 @@ import {
   getMemberRecipient,
   getSignedInAccount,
   issueExpiringLink,
+  type LoggedInMember,
 } from "@/modules/account";
 import { createStripeGateway, type ProducerScreen } from "@/modules/stripe";
 
@@ -174,22 +175,15 @@ function createConsentDeps(): consent.ConsentDeps {
   };
 }
 
-// 会員が、役割が外れていない生産者かを返す。退会の画面(SCR-031)で、退会できないことを先に示すため(TRN-041)と、
-// 注文の履歴(SCR-029)で、生産者の画面へのリンクを示すため(FR-148)に使う。
+// ログインしている会員が、役割が外れていない生産者かを返す。退会の画面(SCR-031)で、退会できないことを先に示すため(TRN-041)と、
+// 注文の履歴(SCR-029)で、生産者の画面へのリンクを示すため(FR-148)に使う。その人のログインの状態で読む(AUTH-040)。
 // 退会できるかを最後に決めるのは、退会の書き込みのデータベースの関数である。
 export async function isActiveProducerMember(
-  memberId: string,
+  member: LoggedInMember,
 ): Promise<boolean> {
-  const { data, error } = await createAdminClient()
-    .from("producers")
-    .select("id")
-    .eq("member_id", memberId)
-    .is("removed_at", null)
-    .maybeSingle();
-  if (error) {
-    throw error;
-  }
-  return data !== null;
+  return (
+    (await screen.getProducerScreenState({ createUserClient }, member)) !== null
+  );
 }
 
 // 招待を受ける画面(SCR-032)を開いたときに、リンクの状態を返す。何も変えない(AUTH-017)。
@@ -267,24 +261,24 @@ export function checkProducerStripeAccounts(): Promise<stripeAccountState.CheckR
 }
 
 // ログインしている会員の、生産者の状態を返す。生産者の役割がない、または外れた会員には null を返す。
-// 生産者の画面のページが、表示のたびに呼ぶ(AUTH-030)。
+// 生産者の画面のページが、表示のたびに呼ぶ(AUTH-030)。その人のログインの状態で読む(AUTH-040)。
 export function getProducerScreenState(
-  memberId: string,
+  member: LoggedInMember,
 ): Promise<screen.ProducerScreenState | null> {
-  return screen.getProducerScreenState({ db: createAdminClient() }, memberId);
+  return screen.getProducerScreenState({ createUserClient }, member);
 }
 
 // 生産者の画面の、そのページで使う部品を使う許可を作る(IF-020)。部品の許可の入口が、許可を作るたびに呼ぶ。
 export function createProducerScreenSession(
-  memberId: string,
+  member: LoggedInMember,
   producerScreen: ProducerScreen,
 ): Promise<screen.ProducerScreenSessionResult> {
   return screen.createProducerScreenSession(
     {
-      db: createAdminClient(),
+      createUserClient,
       createStripeGateway: () => createStripeGateway(),
     },
-    memberId,
+    member,
     producerScreen,
   );
 }

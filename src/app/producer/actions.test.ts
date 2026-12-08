@@ -4,12 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // 生産者の状態と、許可を作る処理は、モジュールのテスト(src/modules/producer/screen.test.ts)で確かめる。
 
 const mocks = vi.hoisted(() => ({
-  getLoggedInMemberId: vi.fn(),
+  getLoggedInMember: vi.fn(),
   createProducerScreenSession: vi.fn(),
 }));
 
 vi.mock("@/lib/current-member", () => ({
-  getLoggedInMemberId: mocks.getLoggedInMemberId,
+  getLoggedInMember: mocks.getLoggedInMember,
 }));
 vi.mock("@/modules/producer", () => ({
   createProducerScreenSession: mocks.createProducerScreenSession,
@@ -23,14 +23,16 @@ vi.mock("@/modules/stripe", async () => {
 
 import { fetchProducerClientSecret } from "./actions";
 
+const member = { memberId: "member-1", accessToken: "access-1" };
+
 beforeEach(() => {
-  mocks.getLoggedInMemberId.mockReset();
+  mocks.getLoggedInMember.mockReset();
   mocks.createProducerScreenSession.mockReset();
 });
 
 describe("fetchProducerClientSecret", () => {
   it("ログインしている生産者には、その画面の部品を使う許可の client_secret を返す", async () => {
-    mocks.getLoggedInMemberId.mockResolvedValue("member-1");
+    mocks.getLoggedInMember.mockResolvedValue(member);
     mocks.createProducerScreenSession.mockResolvedValue({
       status: "created",
       clientSecret: "accs_secret_1",
@@ -39,8 +41,9 @@ describe("fetchProducerClientSecret", () => {
     await expect(fetchProducerClientSecret("onboarding")).resolves.toBe(
       "accs_secret_1",
     );
+    // 生産者の表は、その人のログインの状態で読む(AUTH-040)。
     expect(mocks.createProducerScreenSession).toHaveBeenCalledWith(
-      "member-1",
+      member,
       "onboarding",
     );
   });
@@ -49,13 +52,13 @@ describe("fetchProducerClientSecret", () => {
     "決めた画面の名前でない値(%s)は、ログインを確かめる前に断り、許可を作らない(ほかの部品の許可を取れないようにする)",
     async (screen) => {
       await expect(fetchProducerClientSecret(screen)).rejects.toThrow();
-      expect(mocks.getLoggedInMemberId).not.toHaveBeenCalled();
+      expect(mocks.getLoggedInMember).not.toHaveBeenCalled();
       expect(mocks.createProducerScreenSession).not.toHaveBeenCalled();
     },
   );
 
   it("ログインしていない人(ログインの途中を含む)には、許可を作らない(AUTH-007)", async () => {
-    mocks.getLoggedInMemberId.mockResolvedValue(null);
+    mocks.getLoggedInMember.mockResolvedValue(null);
 
     await expect(fetchProducerClientSecret("home")).rejects.toThrow();
     expect(mocks.createProducerScreenSession).not.toHaveBeenCalled();
@@ -64,7 +67,7 @@ describe("fetchProducerClientSecret", () => {
   it.each(["not_producer", "no_stripe_account"])(
     "許可を作れないとき(%s)は、誤りを投げる(部品の場所に、読み込めないことを示す。IF-102)",
     async (status) => {
-      mocks.getLoggedInMemberId.mockResolvedValue("member-1");
+      mocks.getLoggedInMember.mockResolvedValue(member);
       mocks.createProducerScreenSession.mockResolvedValue({ status });
 
       await expect(fetchProducerClientSecret("settings")).rejects.toThrow();
@@ -72,7 +75,7 @@ describe("fetchProducerClientSecret", () => {
   );
 
   it("呼ばれるたびに、ログインと生産者の役割を確かめる(AUTH-030)", async () => {
-    mocks.getLoggedInMemberId.mockResolvedValue("member-1");
+    mocks.getLoggedInMember.mockResolvedValue(member);
     mocks.createProducerScreenSession.mockResolvedValue({
       status: "created",
       clientSecret: "accs_secret_1",
@@ -81,7 +84,7 @@ describe("fetchProducerClientSecret", () => {
     await fetchProducerClientSecret("home");
     await fetchProducerClientSecret("home");
 
-    expect(mocks.getLoggedInMemberId).toHaveBeenCalledTimes(2);
+    expect(mocks.getLoggedInMember).toHaveBeenCalledTimes(2);
     expect(mocks.createProducerScreenSession).toHaveBeenCalledTimes(2);
   });
 });

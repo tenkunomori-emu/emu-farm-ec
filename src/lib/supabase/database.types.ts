@@ -336,6 +336,9 @@ isOneToOne: true
 "account_current_member_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"account_current_verified_factor_count":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "account_delete_expired_pending_logins":
 { Args: { "p_limit": number }; Returns: number
                            },
@@ -549,6 +552,9 @@ isOneToOne: true
                            },
 "producer_claim_stripe_account_checks":
 { Args: { "p_limit": number }; Returns: string[]
+                           },
+"producer_current_producer_id":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "producer_find_by_invitation_token":
 { Args: { "p_token_hash": string }; Returns: string
