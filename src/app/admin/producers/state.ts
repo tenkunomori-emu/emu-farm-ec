@@ -59,7 +59,25 @@ export const FEE_RATE_MESSAGES = {
   not_found: "この生産者は見つかりません。",
 } as const;
 
+// 2段階認証の手段の登録をすべて消す前の、確かめのページ(FR-234)。
+export function secondFactorRemovalPath(producerId: string): string {
+  return `${producerDetailPath(producerId)}/second-factors/remove`;
+}
+
 // 詳細のページに戻ったときに示す結果(?result=)。
+//   second_factors_removed: 手段の登録をすべて消した(FR-234)。
+//   no_second_factors: 確認済みの手段がないため、何も消さなかった。
+//   second_factors_not_producer: 役割のある生産者でないため、消さなかった。
 export const PRODUCER_DETAIL_RESULTS = {
   fee_rate_changed: "アプリケーション手数料の率を変えました。",
+  second_factors_removed:
+    "2段階認証の手段の登録をすべて消し、この生産者のログインをすべて終わらせました。本人には、メールで知らせます。",
+  no_second_factors:
+    "この生産者には、確認済みの2段階認証の手段がないため、何も消していません。",
+  second_factors_not_producer:
+    "役割のある生産者ではないため、2段階認証の手段の登録は消していません。",
+} as const;
+
+export const SECOND_FACTOR_REMOVAL_MESSAGES = {
+  removed: "役割が外れた生産者の、2段階認証の手段の登録は消せません。",
 } as const;

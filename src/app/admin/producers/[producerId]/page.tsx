@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import {
+  listProducerSecondFactorRemovals,
+  type SecondFactorRemovalRecord,
+} from "@/modules/account";
 import { getProducerDetail, type ProducerDetail } from "@/modules/producer";
 
 import { adminAccessToken } from "../../access-token";
@@ -9,6 +13,8 @@ import {
   FEE_RATE_MESSAGES,
   PRODUCER_DETAIL_RESULTS,
   PRODUCERS_PATH,
+  SECOND_FACTOR_REMOVAL_MESSAGES,
+  secondFactorRemovalPath,
 } from "../state";
 import { FeeRateForm } from "./fee-rate-form";
 
@@ -18,9 +24,9 @@ export const metadata: Metadata = {
 };
 
 // 生産者の詳細(SCR-048)。登録の情報を示し(FR-196)、オーナーがアプリケーション手数料の率を変え(FR-015)、
-// 変えた記録を示す(FR-279、SCR-007)。2段階目を終えた管理者だけが開ける(AUTH-008、AUTH-013)。
-// 役割が外れた生産者も開ける(FR-196)。ほかの項目(特定商取引法に基づく表記など)と、2段階認証の手段の登録を消す操作は、
-// その機能の Issue で足す。
+// 変えた記録を示す(FR-279、SCR-007)。管理者が、2段階認証の手段の登録をすべて消す確かめのページへ進め(FR-234)、
+// 消した記録を示す(FR-254、SCR-007)。2段階目を終えた管理者だけが開ける(AUTH-008、AUTH-013)。
+// 役割が外れた生産者も開ける(FR-196)。ほかの項目(特定商取引法に基づく表記など)は、その機能の Issue で足す。
 export default function ProducerDetailPage({
   params,
   searchParams,
@@ -61,6 +67,10 @@ async function Detail({
       </p>
     );
   }
+  const removals = await listProducerSecondFactorRemovals(
+    accessToken,
+    producer.id,
+  );
   const { result } = await searchParams;
   const message =
     typeof result === "string" && Object.hasOwn(PRODUCER_DETAIL_RESULTS, result)
@@ -79,6 +89,7 @@ async function Detail({
       )}
       <RegistrationSection producer={producer} />
       <FeeRateSection producer={producer} />
+      <SecondFactorSection producer={producer} removals={removals} />
     </>
   );
 }
@@ -192,6 +203,62 @@ function FeeRateSection({ producer }: { producer: ProducerDetail }) {
                 {formatDateTime(change.changedAt)}
                 <br />
                 操作した管理者: {change.changedByEmail ?? "外した管理者"}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// 2段階認証の手段の登録をすべて消す操作への入口(FR-234)と、消した記録(FR-254、SCR-007)。
+// 消す操作は、オーナーとスタッフの両方が使える。確かめのページを経てから消す。役割が外れた生産者では、入口を示さない。
+function SecondFactorSection({
+  producer,
+  removals,
+}: {
+  producer: ProducerDetail;
+  removals: SecondFactorRemovalRecord[];
+}) {
+  return (
+    <section aria-labelledby="second-factor-heading" className="mt-10">
+      <h2 id="second-factor-heading" className="text-xl font-semibold">
+        2段階認証
+      </h2>
+      {producer.removedAt === null ? (
+        <>
+          <p className="mt-4">
+            生産者が、2段階認証の手段をすべてなくしてログインできないときと、アカウントを他人に使われたおそれがあるときに、手段の登録をすべて消します。
+          </p>
+          <p className="mt-4">
+            <Link
+              href={secondFactorRemovalPath(producer.id)}
+              className="text-blue-700 underline"
+            >
+              2段階認証の手段の登録をすべて消す
+            </Link>
+          </p>
+        </>
+      ) : (
+        <p className="mt-4 text-sm text-gray-600">
+          {SECOND_FACTOR_REMOVAL_MESSAGES.removed}
+        </p>
+      )}
+
+      <h3 className="mt-8 text-lg font-semibold">手段の登録を消した記録</h3>
+      {removals.length === 0 ? (
+        <p className="mt-2">手段の登録を消した記録はありません。</p>
+      ) : (
+        <ul className="mt-2 space-y-3">
+          {removals.map((removal, index) => (
+            <li
+              key={`${removal.removedAt}-${index}`}
+              className="rounded border border-gray-300 p-3"
+            >
+              <p>{formatDateTime(removal.removedAt)}</p>
+              <p className="mt-1 text-sm">
+                操作した管理者: {removal.removedByEmail ?? "外した管理者"}
               </p>
             </li>
           ))}

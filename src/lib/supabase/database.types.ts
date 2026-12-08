@@ -199,16 +199,48 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
-                },"sent_notifications": {
+                },"second_factor_removals": {
                   Row: {
-                    "created_at": string,"id": string,"kind": string,"recipient_admin_id": string | null,"recipient_link_id": string | null,"recipient_member_id": string | null,"recipient_producer_id": string | null,"second_factor_id": string | null,"sent_at": string | null,"skipped_at": string | null,"undelivered_at": string | null
+                    "id": string,"removed_admin_id": string | null,"removed_at": string,"removed_by_admin_id": string,"removed_member_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id": string,"kind": string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"recipient_producer_id"?: string | null,"second_factor_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
+                    "id"?: string,"removed_admin_id"?: string | null,"removed_at"?: string,"removed_by_admin_id": string,"removed_member_id"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"kind"?: string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"recipient_producer_id"?: string | null,"second_factor_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
+                    "id"?: string,"removed_admin_id"?: string | null,"removed_at"?: string,"removed_by_admin_id"?: string,"removed_member_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "second_factor_removals_removed_admin_id_fkey"
+      columns: ["removed_admin_id"]
+isOneToOne: false
+      referencedRelation: "admins"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "second_factor_removals_removed_by_admin_id_fkey"
+      columns: ["removed_by_admin_id"]
+isOneToOne: false
+      referencedRelation: "admins"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "second_factor_removals_removed_member_id_fkey"
+      columns: ["removed_member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sent_notifications": {
+                  Row: {
+                    "created_at": string,"id": string,"kind": string,"recipient_admin_id": string | null,"recipient_link_id": string | null,"recipient_member_id": string | null,"recipient_producer_id": string | null,"second_factor_id": string | null,"second_factor_removal_id": string | null,"sent_at": string | null,"skipped_at": string | null,"undelivered_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id": string,"kind": string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"recipient_producer_id"?: string | null,"second_factor_id"?: string | null,"second_factor_removal_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"kind"?: string,"recipient_admin_id"?: string | null,"recipient_link_id"?: string | null,"recipient_member_id"?: string | null,"recipient_producer_id"?: string | null,"second_factor_id"?: string | null,"second_factor_removal_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"undelivered_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -235,6 +267,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "producers"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sent_notifications_second_factor_removal_id_fkey"
+      columns: ["second_factor_removal_id"]
+isOneToOne: true
+      referencedRelation: "second_factor_removals"
+      referencedColumns: ["id"]
     }
                   ]
                 }
@@ -246,6 +284,14 @@ isOneToOne: false
             "account_active_account_kind":
 { Args: { "p_auth_user_id": string }; Returns: string
                            },
+"account_admin_remove_second_factors":
+{ Args: { "p_auth_user_id": string,"p_producer_id": string,"p_session_id": string }; Returns: Database["public"]['CompositeTypes']["account_second_factor_completion"]
+                          SetofOptions: {
+        from: "*"
+        to: "account_second_factor_completion"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "account_check_password_reset_link":
 { Args: { "p_token_hash": string }; Returns: string
                            },
@@ -320,6 +366,11 @@ isOneToOne: false
       } },
 "account_list_expired_applications":
 { Args: { "p_limit": number }; Returns: string[]
+                           },
+"account_list_producer_second_factor_removals":
+{ Args: { "p_producer_id": string }; Returns: {
+              "removed_at": string,"removed_by_email": string
+            }[]
                            },
 "account_list_withdrawn_accounts":
 { Args: { "p_limit": number }; Returns: string[]
@@ -459,6 +510,7 @@ isOneToOne: false
 "recipient_member_id": string | null,
 "recipient_producer_id": string | null,
 "second_factor_id": string | null,
+"second_factor_removal_id": string | null,
 "sent_at": string | null,
 "skipped_at": string | null,
 "undelivered_at": string | null
@@ -536,11 +588,17 @@ isOneToOne: false
               "email": string,"producer_id": string,"removed_at": string,"role_granted_at": string
             }[]
                            },
+"producer_lock_active_member":
+{ Args: { "p_producer_id": string }; Returns: string
+                           },
 "producer_lock_signed_in_admin":
 { Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
                            },
 "producer_lock_signed_in_owner":
 { Args: { "p_auth_user_id": string,"p_session_id": string }; Returns: string
+                           },
+"producer_member_id":
+{ Args: { "p_producer_id": string }; Returns: string
                            },
 "producer_record_stripe_account":
 { Args: { "p_account_id": string,"p_producer_id": string }; Returns: string
