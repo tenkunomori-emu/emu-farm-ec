@@ -1,3 +1,4 @@
+import { AuthApiError } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -5,8 +6,10 @@ import {
   createFake,
   type Fake,
   FAILURE_LIMIT,
+  MALFORMED_CODE,
   NEW_TOKENS,
   PASSWORD,
+  rateLimitedError,
   RIGHT_CODE,
   TOKENS,
   WRONG_CODE,
@@ -14,6 +17,7 @@ import {
 
 import {
   finishAddition,
+  getSecondFactorMethods,
   reauthenticateForAddition,
   removeFactor,
   startAddition,
@@ -261,6 +265,239 @@ describe("コードが合ったあとに、データベースが断ったとき"
       expect(
         await removeFactor(deps, TOKENS, "factor-2", PASSWORD, RIGHT_CODE),
       ).toEqual({ status: "rejected", tokens: NEW_TOKENS });
+    },
+  );
+});
+
+describe("手段の画面の表示(getSecondFactorMethods)", () => {
+  it.each([
+    ["ログインを終えていない人", signedOut],
+    ["確認済みの手段がない人", { factors: [] }],
+  ])("%sには、null を返す", async (_name, state) => {
+    const { deps } = createFake(state);
+
+    expect(await getSecondFactorMethods(deps, TOKENS.accessToken)).toBeNull();
+  });
+});
+
+describe("追加の、残りの断る分岐", () => {
+  it.each([
+    ["回数の制限で断った", rateLimitedError(), "rate_limited"],
+    [
+      "手段の数の上限で断った",
+      new AuthApiError(
+        "Maximum number of verified factors reached",
+        422,
+        "too_many_enrolled_mfa_factors",
+      ),
+      "too_many",
+    ],
+  ])(
+    "追加を始めるときに、Supabase の認証が%sときは、%s を返す",
+    async (_name, error, status) => {
+      const { deps } = createFake({ authErrors: { enroll: error } });
+
+      expect(await startAddition(deps, TOKENS)).toEqual({ status });
+    },
+  );
+
+  it("追加を終える操作で、形の違うコードは、Supabase の認証に送らず、間違いとして数えずに、invalid_code を返す", async () => {
+    const { fake, deps } = createFake(adding);
+
+    expect(
+      await finishAddition(deps, TOKENS, "new-factor", MALFORMED_CODE),
+    ).toEqual({ status: "invalid_code" });
+    expect(fake.challengedFactorIds).toEqual([]);
+    expect(fake.secondFactorFailures).toBe(0);
+  });
+
+  it.each([
+    ["確認済みの手段を渡された", "factor-1"],
+    ["始めた手段が残っていない", "removed-factor"],
+  ])(
+    "追加を終える操作で、%sときは、コードを送らず、間違いとして数えずに、restart を返す",
+    async (_name, factorId) => {
+      const { fake, deps } = createFake(adding);
+
+      expect(await finishAddition(deps, TOKENS, factorId, RIGHT_CODE)).toEqual({
+        status: "restart",
+      });
+      expect(fake.challengedFactorIds).toEqual([]);
+      expect(fake.secondFactorFailures).toBe(0);
+    },
+  );
+
+  it("追加を終える操作で、Supabase の認証が手段を見つけられないときは、間違いとして数えずに、restart を返す", async () => {
+    const { fake, deps } = createFake({
+      ...adding,
+      authErrors: {
+        challengeAndVerify: new AuthApiError(
+          "Factor not found",
+          404,
+          "mfa_factor_not_found",
+        ),
+      },
+    });
+
+    expect(
+      await finishAddition(deps, TOKENS, "new-factor", RIGHT_CODE),
+    ).toEqual({ status: "restart" });
+    expect(fake.secondFactorFailures).toBe(0);
+  });
+
+  it("追加を終える操作で、Supabase の認証が回数の制限で断ったときは、間違いとして数えずに、rate_limited を返す", async () => {
+    const { fake, deps } = createFake({
+      ...adding,
+      authErrors: { challengeAndVerify: rateLimitedError() },
+    });
+
+    expect(
+      await finishAddition(deps, TOKENS, "new-factor", RIGHT_CODE),
+    ).toEqual({ status: "rate_limited" });
+    expect(fake.secondFactorFailures).toBe(0);
+  });
+});
+
+describe("削除の、残りの断る分岐(FR-244)", () => {
+  it.each([
+    [
+      "消す手段が本人の確認済みの手段にない",
+      twoFactors,
+      "factor-x",
+      "not_found",
+    ],
+    [
+      "残る手段がない",
+      {
+        factors: [
+          {
+            id: "factor-1",
+            status: "verified" as const,
+            created_at: "2026-12-01",
+          },
+        ],
+      },
+      "factor-1",
+      "last_factor",
+    ],
+  ])(
+    "%sときは、パスワードを確かめずに、%s を返す",
+    async (_name, state, factorId, status) => {
+      const { fake, deps } = createFake(state);
+
+      expect(
+        await removeFactor(deps, TOKENS, factorId, PASSWORD, RIGHT_CODE),
+      ).toEqual({ status });
+      expect(fake.passwordChecks).toBe(0);
+    },
+  );
+
+  it.each(["last_factor", "not_found"])(
+    "確かめ直しのあとに、データベースが %s を返したときは、その結果と新しいトークンを返す",
+    async (status) => {
+      const { deps } = createFake({
+        ...twoFactors,
+        rpc: {
+          account_remove_second_factor: () => ({
+            data: { status },
+            error: null,
+          }),
+        },
+      });
+
+      expect(
+        await removeFactor(deps, TOKENS, "factor-2", PASSWORD, RIGHT_CODE),
+      ).toEqual({ status, tokens: NEW_TOKENS });
+    },
+  );
+});
+
+// 追加と削除は、同じ確かめ直し(パスワードと、今の手段か残す手段のコード)を通る(FR-251)。
+const reauthentications = [
+  [
+    "追加",
+    (
+      deps: Parameters<typeof reauthenticateForAddition>[0],
+      password: string,
+      code: string,
+    ) => reauthenticateForAddition(deps, TOKENS, password, code),
+  ],
+  [
+    "削除",
+    (
+      deps: Parameters<typeof removeFactor>[0],
+      password: string,
+      code: string,
+    ) => removeFactor(deps, TOKENS, "factor-2", password, code),
+  ],
+] as const;
+
+describe("追加と削除の確かめ直しの、残りの断る分岐(FR-251、AUTH-026、AUTH-028)", () => {
+  it.each(reauthentications)(
+    "%sの確かめ直しで、形の違うコードは、パスワードを確かめずに、failed を返す",
+    async (_name, reauthenticate) => {
+      const { fake, deps } = createFake(twoFactors);
+
+      expect(await reauthenticate(deps, PASSWORD, MALFORMED_CODE)).toEqual({
+        status: "failed",
+      });
+      expect(fake.passwordChecks).toBe(0);
+      expect(fake.challengedFactorIds).toEqual([]);
+    },
+  );
+
+  it.each(reauthentications)(
+    "%sの確かめ直しで、パスワードが違うときは、パスワードの間違いを1回数え、コードを送らずに、failed を返す",
+    async (_name, reauthenticate) => {
+      const { fake, deps } = createFake(twoFactors);
+
+      expect(await reauthenticate(deps, "wrong-password", RIGHT_CODE)).toEqual({
+        status: "failed",
+      });
+      expect(fake.passwordFailures).toBe(1);
+      expect(fake.challengedFactorIds).toEqual([]);
+    },
+  );
+
+  it.each(reauthentications)(
+    "%sの確かめ直しで、違うコードは、止める数に届かないときは、間違いを1回数え、failed を返す",
+    async (_name, reauthenticate) => {
+      const { fake, deps } = createFake(twoFactors);
+
+      expect(await reauthenticate(deps, PASSWORD, WRONG_CODE)).toEqual({
+        status: "failed",
+      });
+      expect(fake.secondFactorFailures).toBe(1);
+    },
+  );
+
+  it.each(reauthentications)(
+    "%sの確かめ直しで、Supabase の認証がパスワードの確かめを回数の制限で断ったときは、rate_limited を返す",
+    async (_name, reauthenticate) => {
+      const { fake, deps } = createFake({
+        ...twoFactors,
+        authErrors: { signInWithPassword: rateLimitedError() },
+      });
+
+      expect(await reauthenticate(deps, PASSWORD, RIGHT_CODE)).toEqual({
+        status: "rate_limited",
+      });
+      expect(fake.passwordFailures).toBe(0);
+    },
+  );
+
+  it.each(reauthentications)(
+    "%sの確かめ直しで、Supabase の認証がコードの確かめを回数の制限で断ったときは、間違いとして数えずに、rate_limited を返す",
+    async (_name, reauthenticate) => {
+      const { fake, deps } = createFake({
+        ...twoFactors,
+        authErrors: { challengeAndVerify: rateLimitedError() },
+      });
+
+      expect(await reauthenticate(deps, PASSWORD, RIGHT_CODE)).toEqual({
+        status: "rate_limited",
+      });
+      expect(fake.secondFactorFailures).toBe(0);
     },
   );
 });
