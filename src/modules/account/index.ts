@@ -205,10 +205,7 @@ export function verifySecondFactor(
 export function getPendingSecondFactor(
   accessToken: string,
 ): Promise<secondFactor.PendingSecondFactor | null> {
-  return secondFactor.getPendingSecondFactor(
-    { db: createAdminClient(), createUserClient },
-    accessToken,
-  );
+  return secondFactor.getPendingSecondFactor({ createUserClient }, accessToken);
 }
 
 // 手段を登録するためのリンクを開いた画面(SCR-028)で、パスワードを確かめる(FR-247、FR-248)。

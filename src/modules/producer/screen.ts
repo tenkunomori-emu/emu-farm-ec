@@ -9,11 +9,14 @@ import type { ProducerScreen, StripeGateway } from "@/modules/stripe";
 // 生産者かどうかは、求めのたびに、データベースの今の役割で決める(AUTH-030)。ページは、表示のたびに getProducerScreenState を呼び、
 // 許可の入口は、許可を作るたびに createProducerScreenSession を呼ぶ。生産者の役割が外れた生産者(removed_at がある)は、
 // 生産者として扱わず、部品を使う許可も出さない(「生産者のアカウント」の節の、生産者の役割が外れたあとの表)。
+//
+// 生産者の表は、その人のログインの状態で読む(AUTH-040)。データベースの行ごとの決まり(producers_select_own)が、
+// ログインを終えた、役割が外れていない生産者の、自分の行だけを通す。ほかの人の行は返らない(AUTH-039、NFR-011)。
 
 type Db = SupabaseClient<Database>;
 
 export type ProducerScreenDeps = {
-  db: Db;
+  createUserClient: (accessToken: string) => Db;
   createStripeGateway: () => Pick<
     StripeGateway,
     "createProducerAccountSession"
@@ -37,14 +40,17 @@ export type ProducerScreenSessionResult =
   // Stripe のアカウントがまだない生産者。許可を作れないため、画面は準備中と示す。
   | { status: "no_stripe_account" };
 
-async function readActiveProducer(db: Db, memberId: string) {
-  const { data, error } = await db
+// 行ごとの決まりが、自分の行だけを通す。行が2つ以上返ったときは(行ごとの決まりが広がったとき)、maybeSingle が誤りを投げる。
+async function readActiveProducer(
+  deps: Pick<ProducerScreenDeps, "createUserClient">,
+  accessToken: string,
+) {
+  const { data, error } = await deps
+    .createUserClient(accessToken)
     .from("producers")
     .select(
       "id, stripe_account_id, stripe_requirements_due, stripe_requirements_deadline, stripe_payments_enabled",
     )
-    .eq("member_id", memberId)
-    .is("removed_at", null)
     .maybeSingle();
   if (error) {
     throw error;
@@ -52,12 +58,12 @@ async function readActiveProducer(db: Db, memberId: string) {
   return data;
 }
 
-// ログインしている会員の、生産者の状態を返す。生産者の役割がない、または外れた会員には null を返す。
+// ログインしている会員の、生産者の状態を返す。生産者の役割がない、または外れた会員と、ログインを終えていない人には null を返す。
 export async function getProducerScreenState(
-  deps: Pick<ProducerScreenDeps, "db">,
-  memberId: string,
+  deps: Pick<ProducerScreenDeps, "createUserClient">,
+  accessToken: string,
 ): Promise<ProducerScreenState | null> {
-  const producer = await readActiveProducer(deps.db, memberId);
+  const producer = await readActiveProducer(deps, accessToken);
   if (!producer) {
     return null;
   }
@@ -75,10 +81,10 @@ export async function getProducerScreenState(
 // 入口は、それを部品が読み込めないこととして扱う(IF-102)。
 export async function createProducerScreenSession(
   deps: ProducerScreenDeps,
-  memberId: string,
+  accessToken: string,
   screen: ProducerScreen,
 ): Promise<ProducerScreenSessionResult> {
-  const producer = await readActiveProducer(deps.db, memberId);
+  const producer = await readActiveProducer(deps, accessToken);
   if (!producer) {
     return { status: "not_producer" };
   }

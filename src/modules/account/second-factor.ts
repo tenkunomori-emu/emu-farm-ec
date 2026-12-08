@@ -5,7 +5,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { activeAccountKind } from "./account-kind";
 import { hashLinkToken } from "./link-token";
 import { currentLoginStatus, type LoginTokens } from "./login";
-import { authUserIdOf, sessionIdOf } from "./login-cookie";
+import { sessionIdOf } from "./login-cookie";
 import { loginThrottleKey, toByteaHex } from "./login-throttle";
 import { secondFactorNames } from "./second-factor-name";
 
@@ -244,25 +244,26 @@ export type PendingSecondFactor = {
 };
 
 // この画面のログインの途中の段階を返す。ログインの途中でないときは、null を返す。
+// ログインの状態と、確認済みの手段の数は、その人のログインの状態で読む(AUTH-040)。
 export async function getPendingSecondFactor(
-  deps: Pick<SecondFactorDeps, "db" | "createUserClient">,
+  deps: Pick<SecondFactorDeps, "createUserClient">,
   accessToken: string,
 ): Promise<PendingSecondFactor | null> {
   const loginStatus = await currentLoginStatus(deps, accessToken);
   if (loginStatus?.status !== "second_factor_required") {
     return null;
   }
-  // アクセストークンの署名は、上の確かめで、データベースの口が確かめている。
-  const authUserId = authUserIdOf(accessToken);
-  if (!authUserId) {
-    return null;
-  }
-  const { data: count, error } = await deps.db.rpc(
-    "account_verified_factor_count",
-    { p_auth_user_id: authUserId },
-  );
+  const { data, error } = await deps
+    .createUserClient(accessToken)
+    .rpc("account_current_verified_factor_count");
   if (error) {
     throw error;
+  }
+  // データベースの型を作る仕組みは、1つの値を返す関数の戻り値を、null にならない型にする(account-kind.ts の注記)。
+  // 関数は、上の確かめのあとにログインの状態が終わったときに、null を返す。
+  const count: number | null = data;
+  if (count === null) {
+    return null;
   }
   return { accountKind: loginStatus.accountKind, needsEnrollment: count === 0 };
 }

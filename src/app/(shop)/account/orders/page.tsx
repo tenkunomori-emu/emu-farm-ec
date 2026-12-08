@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { requireLoggedInMemberId } from "@/lib/current-member";
+import { requireLoggedInMember } from "@/lib/current-member";
 import { isActiveProducerMember } from "@/modules/producer";
 
 import { AccountNav } from "../account-nav";
@@ -33,8 +33,8 @@ export default function OrdersPage() {
 }
 
 async function Orders() {
-  const memberId = await requireLoggedInMemberId(path);
-  const isProducer = await isActiveProducerMember(memberId);
+  const { accessToken } = await requireLoggedInMember(path);
+  const isProducer = await isActiveProducerMember(accessToken);
   return (
     <>
       {isProducer && (

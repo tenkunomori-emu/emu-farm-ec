@@ -1,6 +1,6 @@
 "use server";
 
-import { getLoggedInMemberId } from "@/lib/current-member";
+import { getLoggedInMember } from "@/lib/current-member";
 import { createProducerScreenSession } from "@/modules/producer";
 import { isProducerScreen } from "@/modules/stripe";
 
@@ -17,11 +17,11 @@ export async function fetchProducerClientSecret(
   if (!isProducerScreen(screen)) {
     throw new Error("画面の名前が正しくありません");
   }
-  const memberId = await getLoggedInMemberId();
-  if (!memberId) {
+  const member = await getLoggedInMember();
+  if (!member) {
     throw new Error("ログインしていません");
   }
-  const result = await createProducerScreenSession(memberId, screen);
+  const result = await createProducerScreenSession(member.accessToken, screen);
   if (result.status !== "created") {
     throw new Error(`部品を使う許可を作れません: ${result.status}`);
   }

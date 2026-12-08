@@ -399,11 +399,46 @@ describe("2段階目の確認と、最初の手段の登録の、そのほかの
     expect(fake.challengedFactorIds).toEqual([]);
   });
 
-  it("ログインの途中の段階を返す関数は、アクセストークンにアカウントの ID がないときは、null を返す", async () => {
-    const { deps } = createFake(pending);
+  it("ログインの途中の段階を返す関数は、確認済みの手段がない人には、手段を登録するためのリンクから登録する人と返す(FR-247)", async () => {
+    const { fake, deps } = createFake({
+      ...pending,
+      factors: [
+        {
+          id: "factor-1",
+          status: "unverified",
+          created_at: "2026-12-01T00:00:00Z",
+        },
+      ],
+    });
 
-    expect(
-      await getPendingSecondFactor(deps, fakeAccessToken({ session_id: "s" })),
-    ).toBeNull();
+    expect(await getPendingSecondFactor(deps, TOKENS.accessToken)).toEqual({
+      accountKind: pending.loginStatus.accountKind,
+      needsEnrollment: true,
+    });
+    expect(calledRpc(fake, "account_verified_factor_count")).toBe(false);
+  });
+
+  it("ログインの途中の段階を返す関数は、確認済みの手段がある人には、コードを入れる人と返す(管理用の鍵では読まない。AUTH-040)", async () => {
+    const { fake, deps } = createFake(pending);
+
+    expect(await getPendingSecondFactor(deps, TOKENS.accessToken)).toEqual({
+      accountKind: pending.loginStatus.accountKind,
+      needsEnrollment: false,
+    });
+    expect(calledRpc(fake, "account_verified_factor_count")).toBe(false);
+  });
+
+  it("ログインの途中の段階を返す関数は、手段の数を読む前にログインの状態が終わったときは、null を返す", async () => {
+    const { deps } = createFake({
+      ...pending,
+      rpc: {
+        account_current_verified_factor_count: () => ({
+          data: null,
+          error: null,
+        }),
+      },
+    });
+
+    expect(await getPendingSecondFactor(deps, TOKENS.accessToken)).toBeNull();
   });
 });

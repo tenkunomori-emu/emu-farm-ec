@@ -6,8 +6,8 @@ select plan(53);
 -- 表と関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
   not has_table_privilege('anon', 'public.producers', 'select, insert, update, delete')
-  and not has_table_privilege('authenticated', 'public.producers', 'select, insert, update, delete'),
-  '生産者の表は、anon と authenticated から読み書きできない'
+  and not has_table_privilege('authenticated', 'public.producers', 'insert, update, delete'),
+  '生産者の表は、anon から読み書きできず、authenticated から書き込めない(自分の行を読むことは、signed_in_reads.test.sql で確かめる)'
 );
 select ok(
   has_table_privilege('service_role', 'public.producers', 'select')

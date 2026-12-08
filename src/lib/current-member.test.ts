@@ -34,7 +34,11 @@ vi.mock("@/modules/account", async () => {
   };
 });
 
-import { requireLoggedInMemberId } from "./current-member";
+import {
+  getLoggedInMember,
+  requireLoggedInMember,
+  requireLoggedInMemberId,
+} from "./current-member";
 
 beforeEach(() => {
   mocks.accessToken = "access";
@@ -90,5 +94,49 @@ describe("requireLoggedInMemberId", () => {
     await expect(requireLoggedInMemberId("/producer")).rejects.toThrow(
       /^redirect:\/login\?next=%2Fproducer$/,
     );
+  });
+});
+
+describe("requireLoggedInMember", () => {
+  it("ログインを終えた会員には、会員の id と、確かめたアクセストークンを返す(AUTH-040)", async () => {
+    mocks.getCurrentMemberId.mockResolvedValue("member-1");
+
+    await expect(requireLoggedInMember("/producer")).resolves.toEqual({
+      memberId: "member-1",
+      accessToken: "access",
+    });
+    expect(mocks.getCurrentMemberId).toHaveBeenCalledWith("access");
+  });
+
+  it("受け付けないログインの状態の人は、アクセストークンを返さず、会員の入口へ移す", async () => {
+    mocks.getLoginStatus.mockResolvedValue(null);
+
+    await expect(requireLoggedInMember("/producer")).rejects.toThrow(
+      /^redirect:\/login\?next=%2Fproducer$/,
+    );
+  });
+});
+
+describe("getLoggedInMember", () => {
+  it("ログインを終えた会員には、会員の id と、確かめたアクセストークンを返す", async () => {
+    mocks.getCurrentMemberId.mockResolvedValue("member-1");
+
+    await expect(getLoggedInMember()).resolves.toEqual({
+      memberId: "member-1",
+      accessToken: "access",
+    });
+  });
+
+  it("ログインしていない人には、null を返す", async () => {
+    mocks.accessToken = undefined;
+
+    await expect(getLoggedInMember()).resolves.toBeNull();
+    expect(mocks.getCurrentMemberId).not.toHaveBeenCalled();
+  });
+
+  it("受け付けないログインの状態の人(ログインの途中を含む)には、null を返す", async () => {
+    mocks.getCurrentMemberId.mockResolvedValue(null);
+
+    await expect(getLoggedInMember()).resolves.toBeNull();
   });
 });

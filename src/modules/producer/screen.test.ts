@@ -1,10 +1,4 @@
-import { randomUUID } from "node:crypto";
-
 import { describe, expect, it, vi } from "vitest";
-
-import { createMember } from "../../../tests/support/account-fixtures";
-import { createProducer } from "../../../tests/support/producer-fixtures";
-import { createTestSupabase } from "../../../tests/support/supabase";
 
 import {
   createProducerScreenSession,
@@ -12,131 +6,152 @@ import {
   type ProducerScreenDeps,
 } from "./screen";
 
-// 生産者の画面で使う、生産者の状態と、部品を使う許可(IF-020)を、ローカルの Supabase に接続し、
-// 置き換えた Stripe の窓口で確かめる(TST-004、TST-014)。どのテストも、そのテストが作った記録だけを使う(TST-023)。
+// 生産者の画面で使う、生産者の状態と、部品を使う許可(IF-020)を、データベースを置き換えて確かめる。
+// 生産者の表は、その人のログインの状態で読む(AUTH-040)。ここでは、その人のアクセストークンで読むことと、
+// 読んだ行から返す結果を確かめる。データベースの行ごとの決まりが、ログインを終えた、役割が外れていない生産者の、
+// 自分の行だけを通すことは、pgTAP のテスト(supabase/tests/database/signed_in_reads.test.sql)で確かめている。
 
-const db = createTestSupabase();
+const ACCESS_TOKEN = "access-token";
+const STRIPE_ACCOUNT_ID = "acct_1";
 
-// Stripe のアカウントの ID は、表で重ならない決まりがある。記録を消さずに何度動かしても重ならないよう、テストごとに作る。
-function accountId(): string {
-  return `acct_${randomUUID().replaceAll("-", "")}`;
+type Row = {
+  id: string;
+  stripe_account_id: string | null;
+  stripe_requirements_due: boolean;
+  stripe_requirements_deadline: string | null;
+  stripe_payments_enabled: boolean;
+};
+
+const row: Row = {
+  id: "30000000-0000-4000-8000-000000000001",
+  stripe_account_id: STRIPE_ACCOUNT_ID,
+  stripe_requirements_due: true,
+  stripe_requirements_deadline: "2026-12-20T00:00:00+00:00",
+  stripe_payments_enabled: false,
+};
+
+// その人のログインの状態のクライアントを置き換える。生産者の表を読むと、行ごとの決まりが通した行(result)を返す。
+function fakeUserClient(result: { data: Row | null; error: unknown }) {
+  const query = {
+    select: vi.fn(() => query),
+    maybeSingle: vi.fn(async () => result),
+  };
+  const from = vi.fn(() => query);
+  return { client: { from }, from, query };
 }
 
-function deps(clientSecret = "accs_secret_1") {
+function deps(
+  result: { data: Row | null; error: unknown },
+  clientSecret = "accs_secret_1",
+) {
+  const user = fakeUserClient(result);
+  const createUserClient = vi.fn(() => user.client);
   const gateway = {
     createProducerAccountSession: vi.fn().mockResolvedValue(clientSecret),
   };
   const createStripeGateway = vi.fn(() => gateway);
-  const d: ProducerScreenDeps = { db, createStripeGateway };
-  return { deps: d, gateway, createStripeGateway };
+  const d = {
+    createUserClient,
+    createStripeGateway,
+  } as unknown as ProducerScreenDeps;
+  return { deps: d, user, createUserClient, gateway, createStripeGateway };
 }
 
 describe("getProducerScreenState", () => {
-  it("生産者の役割がある会員には、生産者の id と、Stripe のアカウントの ID と、最後に読み直した状態を返す", async () => {
-    const stripeAccountId = accountId();
-    const producer = await createProducer(db, { stripeAccountId });
+  it("生産者の表を、その人のアクセストークンで読み、生産者の id と、Stripe のアカウントの ID と、最後に読み直した状態を返す(AUTH-040)", async () => {
+    const {
+      deps: d,
+      user,
+      createUserClient,
+    } = deps({
+      data: row,
+      error: null,
+    });
 
-    await expect(
-      getProducerScreenState({ db }, producer.memberId),
-    ).resolves.toEqual({
-      producerId: producer.producerId,
-      stripeAccountId,
-      requirementsDue: false,
-      requirementsDeadline: null,
+    await expect(getProducerScreenState(d, ACCESS_TOKEN)).resolves.toEqual({
+      producerId: row.id,
+      stripeAccountId: STRIPE_ACCOUNT_ID,
+      requirementsDue: true,
+      requirementsDeadline: "2026-12-20T00:00:00+00:00",
       paymentsEnabled: false,
     });
+    expect(createUserClient).toHaveBeenCalledWith(ACCESS_TOKEN);
+    expect(user.from).toHaveBeenCalledWith("producers");
   });
 
   it("Stripe のアカウントがまだない生産者には、ID を null で返す(TRN-034 の下の注記)", async () => {
-    const producer = await createProducer(db);
+    const { deps: d } = deps({
+      data: { ...row, stripe_account_id: null },
+      error: null,
+    });
 
-    const state = await getProducerScreenState({ db }, producer.memberId);
+    const state = await getProducerScreenState(d, ACCESS_TOKEN);
 
     expect(state?.stripeAccountId).toBeNull();
   });
 
-  it("生産者の役割がない会員には、null を返す", async () => {
-    const member = await createMember(db);
+  it("行ごとの決まりが行を通さない人(生産者の役割がない会員、役割が外れた生産者、ログインを終えていない人)には、null を返す", async () => {
+    const { deps: d } = deps({ data: null, error: null });
 
-    await expect(
-      getProducerScreenState({ db }, member.memberId),
-    ).resolves.toBeNull();
+    await expect(getProducerScreenState(d, ACCESS_TOKEN)).resolves.toBeNull();
   });
 
-  it("生産者の役割が外れた生産者には、null を返す(TRN-041)", async () => {
-    const producer = await createProducer(db, {
-      stripeAccountId: accountId(),
-      removed: true,
-    });
+  it("データベースの誤りは、そのまま投げる(行ごとの決まりが2行以上を通したときを含む)", async () => {
+    const error = new Error(
+      "JSON object requested, multiple (or no) rows returned",
+    );
+    const { deps: d } = deps({ data: null, error });
 
-    await expect(
-      getProducerScreenState({ db }, producer.memberId),
-    ).resolves.toBeNull();
+    await expect(getProducerScreenState(d, ACCESS_TOKEN)).rejects.toBe(error);
   });
 });
 
 describe("createProducerScreenSession", () => {
   it("生産者の Stripe のアカウントに、指定した画面の許可を作り、client_secret を返す(IF-020)", async () => {
-    const stripeAccountId = accountId();
-    const producer = await createProducer(db, { stripeAccountId });
-    const { deps: d, gateway } = deps();
+    const {
+      deps: d,
+      gateway,
+      createUserClient,
+    } = deps({ data: row, error: null });
 
     await expect(
-      createProducerScreenSession(d, producer.memberId, "onboarding"),
+      createProducerScreenSession(d, ACCESS_TOKEN, "onboarding"),
     ).resolves.toEqual({ status: "created", clientSecret: "accs_secret_1" });
+    expect(createUserClient).toHaveBeenCalledWith(ACCESS_TOKEN);
     expect(gateway.createProducerAccountSession).toHaveBeenCalledWith(
-      stripeAccountId,
+      STRIPE_ACCOUNT_ID,
       "onboarding",
     );
   });
 
-  it("生産者の役割がない会員には、Stripe を呼ばずに not_producer を返す", async () => {
-    const member = await createMember(db);
-    const { deps: d, createStripeGateway } = deps();
+  it("行ごとの決まりが行を通さない人(生産者の役割がない会員、役割が外れた生産者)には、Stripe を呼ばずに not_producer を返す(IF-020)", async () => {
+    const { deps: d, createStripeGateway } = deps({ data: null, error: null });
 
     await expect(
-      createProducerScreenSession(d, member.memberId, "home"),
-    ).resolves.toEqual({ status: "not_producer" });
-    expect(createStripeGateway).not.toHaveBeenCalled();
-  });
-
-  it("生産者の役割が外れた生産者には、Stripe を呼ばずに not_producer を返す(IF-020)", async () => {
-    const producer = await createProducer(db, {
-      stripeAccountId: accountId(),
-      removed: true,
-    });
-    const { deps: d, createStripeGateway } = deps();
-
-    await expect(
-      createProducerScreenSession(d, producer.memberId, "settings"),
+      createProducerScreenSession(d, ACCESS_TOKEN, "settings"),
     ).resolves.toEqual({ status: "not_producer" });
     expect(createStripeGateway).not.toHaveBeenCalled();
   });
 
   it("Stripe のアカウントがまだない生産者には、Stripe を呼ばずに no_stripe_account を返す", async () => {
-    const producer = await createProducer(db);
-    const { deps: d, createStripeGateway } = deps();
+    const { deps: d, createStripeGateway } = deps({
+      data: { ...row, stripe_account_id: null },
+      error: null,
+    });
 
     await expect(
-      createProducerScreenSession(d, producer.memberId, "onboarding"),
+      createProducerScreenSession(d, ACCESS_TOKEN, "onboarding"),
     ).resolves.toEqual({ status: "no_stripe_account" });
     expect(createStripeGateway).not.toHaveBeenCalled();
   });
 
   it("Stripe の誤りは、そのまま投げる(入口が、部品が読み込めないこととして扱う。IF-102)", async () => {
-    const producer = await createProducer(db, {
-      stripeAccountId: accountId(),
-    });
     const error = new Error("Stripe の誤り");
-    const d: ProducerScreenDeps = {
-      db,
-      createStripeGateway: () => ({
-        createProducerAccountSession: vi.fn().mockRejectedValue(error),
-      }),
-    };
+    const { deps: d, gateway } = deps({ data: row, error: null });
+    gateway.createProducerAccountSession.mockRejectedValue(error);
 
     await expect(
-      createProducerScreenSession(d, producer.memberId, "home"),
+      createProducerScreenSession(d, ACCESS_TOKEN, "home"),
     ).rejects.toBe(error);
   });
 });
