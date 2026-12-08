@@ -13,6 +13,7 @@ import { createTestSupabase } from "../support/supabase";
 // 本番と同じビルドで、画面から確かめる(基本設計書の TST-003。FR-015、FR-196、FR-279)。
 // オーナーは1人だけのため、オーナーを作るこのファイルは、ほかの E2E テストが終わってから動かす
 // (playwright.config.ts の chromium-serial。TST-023)。ファイルの中のテストも、順に動かす。
+// Next.js は、前に開いたページを見えない状態で残すため、登録の情報の値は、詳細のページの項目(dd)から探す。
 
 test.describe.configure({ mode: "serial" });
 test.use({ actionTimeout: 10_000 });
@@ -45,7 +46,9 @@ test("オーナーは、生産者の一覧から詳細を開き、率を変え�
   await expect(page).toHaveURL(
     new RegExp(`/admin/producers/${producer.producerId}$`),
   );
-  await expect(page.getByText(producer.email)).toBeVisible();
+  await expect(
+    page.getByRole("definition").filter({ hasText: producer.email }),
+  ).toBeVisible();
   await expect(page.getByText("今の率: 15%")).toBeVisible();
   await expect(page.getByText("率を変えた記録はありません。")).toBeVisible();
 
@@ -92,7 +95,9 @@ test("スタッフは、生産者の詳細を見られるが、率を変える�
   await signInAsAdmin(page, staff);
 
   await page.goto(`/admin/producers/${producer.producerId}`);
-  await expect(page.getByText(producer.email)).toBeVisible();
+  await expect(
+    page.getByRole("definition").filter({ hasText: producer.email }),
+  ).toBeVisible();
   await expect(page.getByText("今の率: 15%")).toBeVisible();
   await expect(
     page.getByText(
@@ -103,7 +108,9 @@ test("スタッフは、生産者の詳細を見られるが、率を変える�
 
   // 役割が外れた生産者も、詳細を見られる(FR-196)。
   await page.goto(`/admin/producers/${removed.producerId}`);
-  await expect(page.getByText(removed.email)).toBeVisible();
+  await expect(
+    page.getByRole("definition").filter({ hasText: removed.email }),
+  ).toBeVisible();
   await expect(page.getByText("役割が外れた日時")).toBeVisible();
   await expect(page.getByText("外れていない")).toHaveCount(0);
 
