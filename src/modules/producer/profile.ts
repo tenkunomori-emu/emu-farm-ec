@@ -67,8 +67,34 @@ export async function getProducerProfile(
   accessToken: string,
   producerId: string,
 ): Promise<ProducerProfile | null> {
-  const { data, error } = await deps
-    .createUserClient(accessToken)
+  return readProducerProfile(deps.createUserClient(accessToken), producerId);
+}
+
+export type PublicProducerProfileDeps = {
+  createPublicClient: () => Db;
+};
+
+// 生産者の公開の情報を、ログインしていない人の立場で読む(生産者のページ SCR-010、表記のページ SCR-011)。
+// 役割が外れた生産者と、記録にない生産者は、行ごとの決まりで読めないため、null を返す(FR-163)。
+// 生産者の id の形でない値は、データベースに渡さずに null を返す(データベースが形の誤りを返すため)。
+export async function getPublicProducerProfile(
+  deps: PublicProducerProfileDeps,
+  producerId: string,
+): Promise<ProducerProfile | null> {
+  if (!UUID_PATTERN.test(producerId)) {
+    return null;
+  }
+  return readProducerProfile(deps.createPublicClient(), producerId);
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function readProducerProfile(
+  db: Db,
+  producerId: string,
+): Promise<ProducerProfile | null> {
+  const { data, error } = await db
     .from("producer_profiles")
     .select(
       "producer_id, display_name, introduction, seller_type, seller_name, representative_name, postal_code, prefecture_code, address_line, building, phone, shipping_prefecture_code",

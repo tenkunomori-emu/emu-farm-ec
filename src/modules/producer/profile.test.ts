@@ -9,10 +9,12 @@ import type { ProducerIdentity } from "../stripe";
 import {
   EMPTY_LEGAL_NOTICE_INPUT,
   getProducerProfile,
+  getPublicProducerProfile,
   type LegalNoticeDefaultsDeps,
   legalNoticeDefaults,
   type LegalNoticeInput,
   type ProducerProfileDeps,
+  type PublicProducerProfileDeps,
   readLegalNoticeDefaults,
   saveLegalNotice,
   savePage,
@@ -510,6 +512,67 @@ describe("getProducerProfile", () => {
     await expect(
       getProducerProfile(fake.deps, ACCESS_TOKEN, PRODUCER_ID),
     ).rejects.toBe(error);
+  });
+});
+
+describe("getPublicProducerProfile", () => {
+  const row = {
+    producer_id: PRODUCER_ID,
+    display_name: "天空の森",
+    introduction: "紹介",
+    seller_type: "individual",
+    seller_name: "山田 太郎",
+    representative_name: null,
+    postal_code: "1000001",
+    prefecture_code: 13,
+    address_line: "千代田区千代田1-1",
+    building: null,
+    phone: "0311112222",
+    shipping_prefecture_code: null,
+  };
+
+  function fakePublicClient(result: Result) {
+    const query = {
+      select: vi.fn(() => query),
+      eq: vi.fn(() => query),
+      maybeSingle: vi.fn(async () => result),
+    };
+    const from = vi.fn(() => query);
+    const createPublicClient = vi.fn(() => ({ from }));
+    const deps = { createPublicClient } as unknown as PublicProducerProfileDeps;
+    return { deps, createPublicClient, from, query };
+  }
+
+  it("ログインしていない人の立場で、その生産者の行を読む(FR-210)", async () => {
+    const fake = fakePublicClient({ data: row, error: null });
+    const profile = await getPublicProducerProfile(fake.deps, PRODUCER_ID);
+    expect(profile?.displayName).toBe("天空の森");
+    expect(profile?.legalNotice?.sellerName).toBe("山田 太郎");
+    expect(fake.createPublicClient).toHaveBeenCalledWith();
+    expect(fake.from).toHaveBeenCalledWith("producer_profiles");
+    expect(fake.query.eq).toHaveBeenCalledWith("producer_id", PRODUCER_ID);
+  });
+
+  it("読めない生産者(役割が外れた生産者、記録にない生産者)には null を返す(FR-163)", async () => {
+    const fake = fakePublicClient({ data: null, error: null });
+    expect(await getPublicProducerProfile(fake.deps, PRODUCER_ID)).toBeNull();
+  });
+
+  it("生産者の id の形でない値は、データベースを呼ばずに null を返す", async () => {
+    const fake = fakePublicClient({ data: row, error: null });
+    expect(await getPublicProducerProfile(fake.deps, "abc")).toBeNull();
+    expect(
+      await getPublicProducerProfile(fake.deps, `${PRODUCER_ID}x`),
+    ).toBeNull();
+    expect(fake.createPublicClient).not.toHaveBeenCalled();
+  });
+
+  it("読み取りの誤りは、そのまま投げる", async () => {
+    const error = new Error("db");
+    const fake = fakePublicClient({ data: null, error });
+    await expect(getPublicProducerProfile(fake.deps, PRODUCER_ID)).rejects.toBe(
+      error,
+    );
   });
 });
 

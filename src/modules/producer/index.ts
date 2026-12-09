@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import { requireEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createPublicClient } from "@/lib/supabase/public";
 import { createUserClient } from "@/lib/supabase/user";
 import {
   createInvitedAccount,
@@ -320,6 +321,14 @@ export function getProducerProfile(
     accessToken,
     producerId,
   );
+}
+
+// 生産者の公開の情報を、ログインしていない人の立場で読む。生産者のページ(SCR-010)と、特定商取引法に基づく表記の
+// ページ(SCR-011)が呼ぶ。管理用の鍵は使わない。役割が外れた生産者と、記録にない生産者には null を返す(FR-163)。
+export function getPublicProducerProfile(
+  producerId: string,
+): Promise<profile.ProducerProfile | null> {
+  return profile.getPublicProducerProfile({ createPublicClient }, producerId);
 }
 
 // 特定商取引法に基づく表記を保存する(SCR-039。FR-012)。入口は、validateLegalNotice で確かめてから呼ぶ。
