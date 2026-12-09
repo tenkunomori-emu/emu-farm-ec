@@ -54,7 +54,8 @@ create table public.shipping_rates (
 create index shipping_rates_from_zone_idx on public.shipping_rates (from_zone_id);
 create index shipping_rates_to_zone_idx on public.shipping_rates (to_zone_id);
 
--- 運賃表の版。1行だけを持ち、運賃表の書き込みが成功するたびに、1つ増える。
+-- 運賃表の版。1行だけを持ち、運賃表の書き込みが成功するたびに、1つ増える。行がないときは、版を0として扱う
+-- (テストの道具が、すべての表の記録を消したあとでも、同じように動くため。tests/support/supabase.ts の resetDatabase)。
 -- 管理の画面は、読み込んだときの版をフォームで送り、書き込みの関数は、今の版と違うときは保存しない。
 -- 都道府県と送料の保存は、画面の値でまとめて置き換えるため、古い画面から保存すると、ほかの管理者があとから保存した値を消し、
 -- 送れない送り先(FR-283)が、だれも気づかないままできる。これを防ぐ。
@@ -137,21 +138,23 @@ begin
     return 'rejected';
   end if;
 
-  if p_revision is null or p_revision <> (select revision from public.shipping_table_revision) then
+  if p_revision is null
+    or p_revision <> coalesce((select revision from public.shipping_table_revision where id), 0) then
     return 'stale';
   end if;
   return null;
 end;
 $$;
 
--- 運賃表の版を、1つ増やす。書き込みが成功したときに、下の書き込みの関数の最後で使う。
+-- 運賃表の版を、1つ増やす。書き込みが成功したときに、下の書き込みの関数の最後で使う。行がないときは、1にする。
 create function private.product_bump_shipping_table_revision()
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  update public.shipping_table_revision set revision = revision + 1 where id;
+  insert into public.shipping_table_revision (id, revision) values (true, 1)
+  on conflict (id) do update set revision = public.shipping_table_revision.revision + 1;
 $$;
 
 -- 下の書き込みの関数は、Next.js のアプリが、管理用の鍵で呼ぶ(AUTH-041 の (2))。authenticated に付けないのは、

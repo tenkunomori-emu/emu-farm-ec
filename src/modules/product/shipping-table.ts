@@ -69,10 +69,11 @@ export async function getShippingTable(
   deps: ShippingTableReadDeps,
 ): Promise<ShippingTable> {
   const db = deps.createPublicClient();
+  // 版の行がないときは、0 として扱う(書き込みの関数と同じ)。
   const revision = await db
     .from("shipping_table_revision")
     .select("revision")
-    .single();
+    .maybeSingle();
   if (revision.error) {
     throw revision.error;
   }
@@ -94,7 +95,7 @@ export async function getShippingTable(
 
   const assigned = new Set(prefectures.data.map((row) => row.prefecture_code));
   return {
-    revision: String(revision.data.revision),
+    revision: String(revision.data?.revision ?? 0),
     zones: zones.data
       .map((zone) => ({
         id: zone.id,

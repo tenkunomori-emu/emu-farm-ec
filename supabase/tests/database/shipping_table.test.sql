@@ -1,7 +1,7 @@
 -- 運賃表の管理(Issue #335)の表と関数を確かめる(FR-029、FR-283)。
 -- ログインしている人の求めは、立場を authenticated にし、アクセストークンの中身(request.jwt.claims)を置いて確かめる。
 begin;
-select plan(94);
+select plan(98);
 
 -- 表と関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -111,13 +111,35 @@ insert into public.login_sessions (session_id, auth_user_id, second_factor_verif
   ('10000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d1', null),
   ('10000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000011', now());
 
-update public.shipping_table_revision set revision = 7 where id;
+-- 版の行がないとき(テストの道具が、すべての表の記録を消したあと)は、版を0として扱い、保存すると1になる。
+delete from public.shipping_table_revision;
 insert into public.shipping_zones (id, name, sort_order) values
   ('40000000-0000-0000-0000-000000000001', '地域A', 1),
   ('40000000-0000-0000-0000-000000000002', '地域B', 2);
 insert into public.shipping_zone_prefectures (prefecture_code, zone_id) values (22, '40000000-0000-0000-0000-000000000001');
 insert into public.shipping_box_sizes (id, name, sort_order) values ('50000000-0000-0000-0000-000000000001', '小', 1);
 insert into public.shipping_rates (box_size_id, from_zone_id, to_zone_id, amount) values ('50000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000002', 1200);
+
+select is(
+  public.product_save_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1',
+    null, '版の確かめ', 9::smallint, 1),
+  'stale', '版の行がないときに、0でない版を渡すと、保存しない'
+);
+select is(
+  public.product_save_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1',
+    null, '版の確かめ', 9::smallint, 0),
+  'saved', '版の行がないときは、版を0として扱い、保存できる'
+);
+select is(
+  (select revision from public.shipping_table_revision), 1::bigint,
+  '版の行がないときに保存すると、版は1になる'
+);
+select is(
+  public.product_delete_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1',
+    (select id from public.shipping_box_sizes where name = '版の確かめ'), 1),
+  'deleted', '版の行を作ったあとも、今の版で保存できる'
+);
+update public.shipping_table_revision set revision = 7 where id;
 
 -- 運賃表を変えられるのは、ログインを終えた、外されていない管理者だけである(FR-029、AUTH-039)。
 select is(

@@ -458,11 +458,14 @@ describe("運賃表を読む", () => {
             select: () => {
               const result = tables[name];
               const query = {
-                single: () =>
+                maybeSingle: () =>
                   Promise.resolve(
                     result.error
                       ? result
-                      : { data: (result.data as unknown[])[0], error: null },
+                      : {
+                          data: (result.data as unknown[])[0] ?? null,
+                          error: null,
+                        },
                   ),
                 order: (column: string) => {
                   orders.push(column);
@@ -601,6 +604,16 @@ describe("運賃表を読む", () => {
     const table = await getShippingTable(deps);
     expect(table.rates).toHaveLength(1000);
     expect(ranges).toEqual([[0, 999]]);
+  });
+
+  it("版の行がないときは、版を 0 として返す(書き込みの関数と同じ扱い)", async () => {
+    const { deps } = readDeps({
+      ...rows,
+      shipping_table_revision: { data: [], error: null },
+    });
+    await expect(getShippingTable(deps)).resolves.toMatchObject({
+      revision: "0",
+    });
   });
 
   it("送料が1行もないときは、空の一覧を返す", async () => {
