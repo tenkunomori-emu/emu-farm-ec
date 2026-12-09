@@ -181,3 +181,21 @@ export async function setProducerLegalNotice(
     await sql.end();
   }
 }
+
+// 生産者のページの情報(表示名と紹介文)を入れる。画面を通さずに、公開のページの表示を確かめるためである。
+export async function setProducerPage(
+  producerId: string,
+  page: { displayName: string; introduction: string },
+): Promise<void> {
+  const sql = openTestDatabase();
+  try {
+    await sql`
+      update public.producer_profiles
+      set display_name = ${page.displayName},
+          introduction = ${page.introduction}
+      where producer_id = ${producerId}
+    `;
+  } finally {
+    await sql.end();
+  }
+}

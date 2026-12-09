@@ -6,7 +6,7 @@ import {
   listProducerSecondFactorRemovals,
   type SecondFactorRemovalRecord,
 } from "@/modules/account";
-import { PREFECTURES } from "@/lib/japanese-address";
+import { formatAddress, PREFECTURES } from "@/lib/japanese-address";
 import {
   getProducerDetail,
   getProducerProfile,
@@ -195,12 +195,7 @@ function PublicProfileSection({
           ],
         ] as [string, string][])
       : []),
-    [
-      "住所",
-      notice
-        ? `〒${notice.postalCode.slice(0, 3)}-${notice.postalCode.slice(3)} ${PREFECTURES[notice.prefectureCode - 1]}${notice.addressLine}${notice.building ? ` ${notice.building}` : ""}`
-        : notEntered,
-    ],
+    ["住所", notice ? formatAddress(notice) : notEntered],
     ["電話番号", notice?.phone ?? notEntered],
     ["表示名", profile?.displayName ?? notEntered],
     ["紹介文", profile?.introduction ?? notEntered],

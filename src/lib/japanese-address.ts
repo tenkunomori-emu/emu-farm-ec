@@ -77,3 +77,15 @@ export function domesticPhone(value: string): string {
 export function isDomesticPhone(value: string): boolean {
   return /^0[0-9]{9,10}$/.test(value);
 }
+
+// 住所を、「〒100-0001 東京都千代田区千代田1-1 建物名」の形で示す。郵便番号は数字7桁、都道府県は JIS X 0401 の番号で受け取る。
+export function formatAddress(address: {
+  postalCode: string;
+  prefectureCode: number;
+  addressLine: string;
+  building: string | null;
+}): string {
+  const postal = `〒${address.postalCode.slice(0, 3)}-${address.postalCode.slice(3)}`;
+  const building = address.building ? ` ${address.building}` : "";
+  return `${postal} ${PREFECTURES[address.prefectureCode - 1]}${address.addressLine}${building}`;
+}
