@@ -60,7 +60,8 @@ export const SHIPPING_NAME_MAX_LENGTH = 30;
 export const SHIPPING_SORT_ORDER_MAX = 999;
 export const SHIPPING_RATE_MAX = 99999;
 
-// データの口が1回の読み取りで返す行の数の上限(supabase/config.toml の max_rows)より小さくする。
+// 1回の読み取りで求める行の数。データの口が1回で返す行の数の上限(supabase/config.toml の max_rows)と同じにする。
+// 上限が違っても、読んだ行の数から続きを読むため、正しく読める。
 const RATES_PAGE_SIZE = 1000;
 
 // 運賃表を読む。

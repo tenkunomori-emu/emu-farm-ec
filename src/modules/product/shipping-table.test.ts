@@ -451,15 +451,26 @@ describe("運賃表を読む", () => {
   ) {
     const ranges: [number, number][] = [];
     const orders: string[] = [];
+    // 読み取りの始まりと終わりを、起きた順に残す(例: "start:shipping_zones"、"end:shipping_table_revision")。
+    const events: string[] = [];
     const deps: ShippingTableReadDeps = {
       createPublicClient: () =>
         ({
           from: (name: string) => ({
             select: () => {
+              events.push(`start:${name}`);
               const result = tables[name];
+              // 読み取りの答えは、少しあとに返す。答えを待たずに、ほかの表を読み始めたかが分かるようにする。
+              const later = <T>(value: T) =>
+                new Promise<T>((resolve) =>
+                  setTimeout(() => {
+                    events.push(`end:${name}`);
+                    resolve(value);
+                  }, 0),
+                );
               const query = {
                 maybeSingle: () =>
-                  Promise.resolve(
+                  later(
                     result.error
                       ? result
                       : {
@@ -481,7 +492,7 @@ describe("運賃表を読む", () => {
                     to + 1,
                     from + (options.maxRows ?? Infinity),
                   );
-                  return Promise.resolve({
+                  return later({
                     data: all.slice(from, end),
                     error: null,
                     count:
@@ -490,7 +501,8 @@ describe("運賃表を読む", () => {
                         : options.rateCount,
                   });
                 },
-                then: (resolve: (value: Result) => unknown) => resolve(result),
+                then: (resolve: (value: Result) => unknown) =>
+                  later(result).then(resolve),
               };
               return query;
             },
@@ -499,7 +511,7 @@ describe("運賃表を読む", () => {
           ShippingTableReadDeps["createPublicClient"]
         >,
     };
-    return { deps, ranges, orders };
+    return { deps, ranges, orders, events };
   }
 
   const rows: Record<string, Result> = {
@@ -568,6 +580,21 @@ describe("運賃表を読む", () => {
     expect(table.unassignedPrefectureCodes).toContain(47);
     // 送料は、続きを読んでも同じ行を2回読まないよう、決まった順に並べて読む。
     expect(orders).toEqual(["box_size_id", "from_zone_id", "to_zone_id"]);
+  });
+
+  it("版を読み終えてから、ほかの表を読み始める(読んでいる間に運賃表が変わっても、古い版を持ち、その画面からの保存は断られる)", async () => {
+    const { deps, events } = readDeps(rows);
+    await getShippingTable(deps);
+    const revisionEnd = events.indexOf("end:shipping_table_revision");
+    expect(revisionEnd).toBeGreaterThan(-1);
+    for (const name of [
+      "shipping_zones",
+      "shipping_zone_prefectures",
+      "shipping_box_sizes",
+      "shipping_rates",
+    ]) {
+      expect(events.indexOf(`start:${name}`)).toBeGreaterThan(revisionEnd);
+    }
   });
 
   it("送料が、1回で返る行の数の上限(1000行)を超えるときは、続きを読み、すべての行を返す", async () => {
