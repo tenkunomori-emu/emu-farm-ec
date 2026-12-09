@@ -295,6 +295,86 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"shipping_box_sizes": {
+                  Row: {
+                    "created_at": string,"id": string,"name": string,"sort_order": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"name": string,"sort_order": number
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"name"?: string,"sort_order"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"shipping_rates": {
+                  Row: {
+                    "amount": number,"box_size_id": string,"from_zone_id": string,"to_zone_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"box_size_id": string,"from_zone_id": string,"to_zone_id": string
+                  }
+                  Update: {
+                    "amount"?: number,"box_size_id"?: string,"from_zone_id"?: string,"to_zone_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "shipping_rates_box_size_id_fkey"
+      columns: ["box_size_id"]
+isOneToOne: false
+      referencedRelation: "shipping_box_sizes"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "shipping_rates_from_zone_id_fkey"
+      columns: ["from_zone_id"]
+isOneToOne: false
+      referencedRelation: "shipping_zones"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "shipping_rates_to_zone_id_fkey"
+      columns: ["to_zone_id"]
+isOneToOne: false
+      referencedRelation: "shipping_zones"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"shipping_zone_prefectures": {
+                  Row: {
+                    "prefecture_code": number,"zone_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "prefecture_code": number,"zone_id": string
+                  }
+                  Update: {
+                    "prefecture_code"?: number,"zone_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "shipping_zone_prefectures_zone_id_fkey"
+      columns: ["zone_id"]
+isOneToOne: false
+      referencedRelation: "shipping_zones"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"shipping_zones": {
+                  Row: {
+                    "created_at": string,"id": string,"name": string,"sort_order": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"name": string,"sort_order": number
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"name"?: string,"sort_order"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
@@ -643,6 +723,24 @@ isOneToOne: true
                            },
 "producer_sync_stripe_account":
 { Args: { "p_deadline"?: string,"p_expected_version": number,"p_notification_id": string,"p_payments_enabled": boolean,"p_payouts_enabled"?: boolean,"p_producer_id": string,"p_requirements_due": boolean }; Returns: string
+                           },
+"product_delete_shipping_box_size":
+{ Args: { "p_auth_user_id": string,"p_box_size_id": string,"p_session_id": string }; Returns: string
+                           },
+"product_delete_shipping_zone":
+{ Args: { "p_auth_user_id": string,"p_session_id": string,"p_zone_id": string }; Returns: string
+                           },
+"product_replace_shipping_rates":
+{ Args: { "p_auth_user_id": string,"p_box_size_id": string,"p_rates": Json,"p_session_id": string }; Returns: string
+                           },
+"product_replace_shipping_zone_prefectures":
+{ Args: { "p_assignments": Json,"p_auth_user_id": string,"p_session_id": string }; Returns: string
+                           },
+"product_save_shipping_box_size":
+{ Args: { "p_auth_user_id": string,"p_box_size_id": string,"p_name": string,"p_session_id": string,"p_sort_order": number }; Returns: string
+                           },
+"product_save_shipping_zone":
+{ Args: { "p_auth_user_id": string,"p_name": string,"p_session_id": string,"p_sort_order": number,"p_zone_id": string }; Returns: string
                            }
           }
           Enums: {

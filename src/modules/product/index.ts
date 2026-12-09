@@ -1,0 +1,97 @@
+import "server-only";
+
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createPublicClient } from "@/lib/supabase/public";
+import { getSignedInAccount } from "@/modules/account";
+
+import * as shippingTable from "./shipping-table";
+
+// 商品と送料(基本設計書の SYS-035)。運賃表(ENT-010、ENT-011、ENT-034)のデータを持つ。
+// 商品、在庫、送料の計算は、「出品と商品ページ」の続きの Issue で足す。
+
+export type {
+  DeleteShippingItemResult,
+  ReplaceShippingResult,
+  SaveShippingItemResult,
+  ShippingBoxSize,
+  ShippingItemInput,
+  ShippingRate,
+  ShippingTable,
+  ShippingZone,
+} from "./shipping-table";
+export {
+  SHIPPING_NAME_MAX_LENGTH,
+  SHIPPING_RATE_MAX,
+  SHIPPING_SORT_ORDER_MAX,
+} from "./shipping-table";
+
+function writeDeps(): shippingTable.ShippingTableWriteDeps {
+  return { db: createAdminClient(), getSignedInAccount };
+}
+
+// 運賃表を読む(SCR-050、SCR-012。FR-029、FR-030)。だれでも読めるため、ログインしていない人の立場で読む。
+export function getShippingTable(): Promise<shippingTable.ShippingTable> {
+  return shippingTable.getShippingTable({ createPublicClient });
+}
+
+// 地域を足す、または、名前と並び順を変える(SCR-050。FR-029)。
+export function saveShippingZone(
+  accessToken: string,
+  input: shippingTable.ShippingItemInput,
+): Promise<shippingTable.SaveShippingItemResult> {
+  return shippingTable.saveShippingZone(writeDeps(), accessToken, input);
+}
+
+// 地域を消す(SCR-050。FR-029)。
+export function deleteShippingZone(
+  accessToken: string,
+  zoneId: string,
+): Promise<shippingTable.DeleteShippingItemResult> {
+  return shippingTable.deleteShippingZone(writeDeps(), accessToken, zoneId);
+}
+
+// 都道府県が入る地域を、まとめて置き換える(SCR-050。FR-029)。
+export function replaceShippingZonePrefectures(
+  accessToken: string,
+  assignments: { prefectureCode: number; zoneId: string }[],
+): Promise<shippingTable.ReplaceShippingResult> {
+  return shippingTable.replaceShippingZonePrefectures(
+    writeDeps(),
+    accessToken,
+    assignments,
+  );
+}
+
+// 箱のサイズを足す、または、名前と並び順を変える(SCR-050。FR-029)。
+export function saveShippingBoxSize(
+  accessToken: string,
+  input: shippingTable.ShippingItemInput,
+): Promise<shippingTable.SaveShippingItemResult> {
+  return shippingTable.saveShippingBoxSize(writeDeps(), accessToken, input);
+}
+
+// 箱のサイズを消す(SCR-050。FR-029)。
+export function deleteShippingBoxSize(
+  accessToken: string,
+  boxSizeId: string,
+): Promise<shippingTable.DeleteShippingItemResult> {
+  return shippingTable.deleteShippingBoxSize(
+    writeDeps(),
+    accessToken,
+    boxSizeId,
+  );
+}
+
+// 1つの箱のサイズの送料を、まとめて置き換える(SCR-050。FR-029)。
+export function replaceShippingRates(
+  accessToken: string,
+  boxSizeId: string,
+  entries: { fromZoneId: string; toZoneId: string; amount: string }[],
+): Promise<shippingTable.ReplaceShippingResult> {
+  return shippingTable.replaceShippingRates(
+    writeDeps(),
+    accessToken,
+    boxSizeId,
+    entries,
+  );
+}
