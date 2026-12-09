@@ -40,12 +40,13 @@ beforeEach(() => {
 });
 
 describe("requireProducer", () => {
-  it("生産者の役割がある会員には、会員の id と生産者の状態を返す", async () => {
+  it("生産者の役割がある会員には、会員の id、アクセストークン、生産者の状態を返す", async () => {
     mocks.requireLoggedInMember.mockResolvedValue(member);
     mocks.getProducerScreenState.mockResolvedValue(producer);
 
     await expect(requireProducer("/producer")).resolves.toEqual({
       memberId: "member-1",
+      accessToken: "access-1",
       producer,
     });
     // 生産者の表は、その人のログインの状態で読む(AUTH-040)。

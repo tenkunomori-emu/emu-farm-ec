@@ -21,7 +21,7 @@ select ok(
   '今の生産者の id と、確認済みの手段の数を返す関数は、authenticated だけが呼べる'
 )
 from unnest(array[
-  'public.producer_current_producer_id()',
+  'private.producer_current_producer_id()',
   'public.account_current_verified_factor_count()'
 ]::regprocedure[]) f;
 select policies_are(
@@ -109,7 +109,7 @@ select results_eq(
   '生産者は、生産者の表の自分の行だけを読める'
 );
 select is(
-  public.producer_current_producer_id(),
+  private.producer_current_producer_id(),
   '30000000-0000-0000-0000-000000000001'::uuid,
   '生産者には、今の生産者の id が返る'
 );
@@ -145,7 +145,7 @@ select is_empty(
   'ログインの途中の生産者は、生産者の表を読めない(AUTH-013)'
 );
 select is(
-  public.producer_current_producer_id(),
+  private.producer_current_producer_id(),
   null,
   'ログインの途中の生産者には、今の生産者の id が返らない'
 );
@@ -195,7 +195,7 @@ select is_empty(
   '役割が外れた生産者は、自分の行も読めない(TRN-045)'
 );
 select is(
-  public.producer_current_producer_id(),
+  private.producer_current_producer_id(),
   null,
   '役割が外れた生産者には、今の生産者の id が返らない'
 );

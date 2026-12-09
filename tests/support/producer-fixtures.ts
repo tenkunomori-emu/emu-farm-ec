@@ -149,3 +149,33 @@ export async function releaseStripeAccountId(accountId: string): Promise<void> {
     await sql.end();
   }
 }
+
+// 生産者の公開の情報(producer_profiles)に、表記と発送元を入れる。管理者の画面に示されることを確かめるためである。
+// 公開の情報の表は、どの立場からも直接は書けない(書き込みは、ログインした生産者の関数で行う)。テストのために権限を足さず、
+// データベースに直接接続して入れる。
+export async function setProducerLegalNotice(
+  producerId: string,
+  notice: {
+    sellerName: string;
+    address: string;
+    phone: string;
+    deliveryDays: number;
+    shippingPrefectureCode: number;
+  },
+): Promise<void> {
+  const sql = openTestDatabase();
+  try {
+    await sql`
+      update public.producer_profiles
+      set seller_type = 'individual',
+          seller_name = ${notice.sellerName},
+          address = ${notice.address},
+          phone = ${notice.phone},
+          delivery_days = ${notice.deliveryDays},
+          shipping_prefecture_code = ${notice.shippingPrefectureCode}
+      where producer_id = ${producerId}
+    `;
+  } finally {
+    await sql.end();
+  }
+}

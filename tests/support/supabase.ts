@@ -59,6 +59,22 @@ export function createTestUserClient(
   );
 }
 
+// 公開してよい鍵だけのクライアント(ログインしていない人の立場)。データの口に出していないスキーマを呼べないことを確かめるため、
+// データベースの型を付けない(型には、データの口に出す public のスキーマしかない)。
+export function createTestAnonClient(): SupabaseClient {
+  return createClient(
+    requireLocalUrl("SUPABASE_URL"),
+    requireEnv("SUPABASE_PUBLISHABLE_KEY"),
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    },
+  );
+}
+
 // Supabase Auth のアカウントの、ログインの状態の数を数える。Supabase Auth の操作では読めないため、データベースに直接接続して読む。
 export async function countAuthSessions(authUserId: string): Promise<number> {
   const sql = postgres(requireLocalUrl("TEST_DATABASE_URL"), {

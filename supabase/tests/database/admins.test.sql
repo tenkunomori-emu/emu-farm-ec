@@ -49,7 +49,7 @@ select ok(
   '求めのたびの確かめの関数は、authenticated が呼べ、anon は呼べない'
 )
 from unnest(array[
-  'public.account_current_admin_id()',
+  'private.account_current_admin_id()',
   'public.account_current_login_status()'
 ]::regprocedure[]) f;
 select ok(
@@ -244,7 +244,7 @@ set local role authenticated;
 
 -- ログインの途中のオーナー。
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000a1", "session_id": "10000000-0000-0000-0000-0000000000a1", "role": "authenticated"}';
-select is(public.account_current_admin_id(), null, 'ログインの途中の管理者は、管理者として受け付けない');
+select is(private.account_current_admin_id(), null, 'ログインの途中の管理者は、管理者として受け付けない');
 select is(
   (select row(status, account_kind)::text from public.account_current_login_status()),
   '(second_factor_required,admin)',
@@ -262,12 +262,12 @@ select is(
 
 -- 2段階目を終えたスタッフの、2段階目の前のアクセストークン(aal1)。2段階目を終えたあとのトークン(aal2)だけを受け付ける(AUTH-030)。
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000b1", "session_id": "10000000-0000-0000-0000-0000000000b1", "role": "authenticated", "aal": "aal1"}';
-select is(public.account_current_admin_id(), null, '2段階目の前のアクセストークン(aal1)では、管理者として受け付けない');
+select is(private.account_current_admin_id(), null, '2段階目の前のアクセストークン(aal1)では、管理者として受け付けない');
 
 -- 2段階目を終えたスタッフ。
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000b1", "session_id": "10000000-0000-0000-0000-0000000000b1", "role": "authenticated", "aal": "aal2"}';
 select is(
-  public.account_current_admin_id(),
+  private.account_current_admin_id(),
   '00000000-0000-0000-0000-0000000000b2'::uuid,
   '2段階目を終えた管理者は、管理者として受け付ける'
 );
@@ -281,11 +281,11 @@ select is(public.account_current_member_id(), null, '管理者は、会員とし
 
 -- アクセストークンの人と、ログインの状態のアカウントが違う。
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000a1", "session_id": "10000000-0000-0000-0000-0000000000b1", "role": "authenticated", "aal": "aal2"}';
-select is(public.account_current_admin_id(), null, 'ほかの人のログインの状態は、受け付けない');
+select is(private.account_current_admin_id(), null, 'ほかの人のログインの状態は、受け付けない');
 
 -- 会員。
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000d1", "session_id": "10000000-0000-0000-0000-0000000000d1", "role": "authenticated"}';
-select is(public.account_current_admin_id(), null, '会員は、管理者として受け付けない');
+select is(private.account_current_admin_id(), null, '会員は、管理者として受け付けない');
 select is(
   (select row(status, account_kind)::text from public.account_current_login_status()),
   '(signed_in,member)',

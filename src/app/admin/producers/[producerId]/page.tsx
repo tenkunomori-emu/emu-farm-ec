@@ -6,7 +6,13 @@ import {
   listProducerSecondFactorRemovals,
   type SecondFactorRemovalRecord,
 } from "@/modules/account";
-import { getProducerDetail, type ProducerDetail } from "@/modules/producer";
+import { PREFECTURES } from "@/lib/japanese-address";
+import {
+  getProducerDetail,
+  getProducerProfile,
+  type ProducerDetail,
+  type ProducerProfile,
+} from "@/modules/producer";
 
 import { adminAccessToken } from "../../access-token";
 import {
@@ -26,7 +32,8 @@ export const metadata: Metadata = {
 // 生産者の詳細(SCR-048)。登録の情報を示し(FR-196)、オーナーがアプリケーション手数料の率を変え(FR-015)、
 // 変えた記録を示す(FR-279、SCR-007)。管理者が、2段階認証の手段の登録をすべて消す確かめのページへ進め(FR-234)、
 // 消した記録を示す(FR-254、SCR-007)。2段階目を終えた管理者だけが開ける(AUTH-008、AUTH-013)。
-// 役割が外れた生産者も開ける(FR-196)。ほかの項目(特定商取引法に基づく表記など)は、その機能の Issue で足す。
+// 役割が外れた生産者も開ける(FR-196)。生産者の公開の情報(特定商取引法に基づく表記、生産者のページの情報、発送元の都道府県)も
+// 示す(Issue #326)。役割が外れた生産者の表記は、役割が外れた時点のものである(TRN-041)。
 export default function ProducerDetailPage({
   params,
   searchParams,
@@ -67,10 +74,10 @@ async function Detail({
       </p>
     );
   }
-  const removals = await listProducerSecondFactorRemovals(
-    accessToken,
-    producer.id,
-  );
+  const [removals, profile] = await Promise.all([
+    listProducerSecondFactorRemovals(accessToken, producer.id),
+    getProducerProfile(accessToken, producer.id),
+  ]);
   const { result } = await searchParams;
   const message =
     typeof result === "string" && Object.hasOwn(PRODUCER_DETAIL_RESULTS, result)
@@ -88,6 +95,7 @@ async function Detail({
         </p>
       )}
       <RegistrationSection producer={producer} />
+      <PublicProfileSection profile={profile} />
       <FeeRateSection producer={producer} />
       <SecondFactorSection producer={producer} removals={removals} />
     </>
@@ -153,6 +161,66 @@ function RegistrationSection({ producer }: { producer: ProducerDetail }) {
           <div key={term}>
             <dt className="text-sm text-gray-600">{term}</dt>
             <dd className="break-all">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+// 生産者の公開の情報(FR-012、FR-014、FR-028)。管理者は、役割が外れた生産者のものも読める(FR-196)。
+// 公開の情報の行は、生産者の役割が付くときに作るため、行がない(null)ことは起きない。起きたときは、まだないと示す。
+function PublicProfileSection({
+  profile,
+}: {
+  profile: ProducerProfile | null;
+}) {
+  const notice = profile?.legalNotice ?? null;
+  const notEntered = "まだ入れていない";
+  const rows: [string, string][] = [
+    [
+      "個人か法人か",
+      notice
+        ? notice.sellerType === "corporation"
+          ? "法人"
+          : "個人"
+        : notEntered,
+    ],
+    ["氏名(名称)", notice?.sellerName ?? notEntered],
+    ...(notice?.sellerType === "corporation"
+      ? ([
+          [
+            "代表者または通信販売の業務の責任者の氏名",
+            notice.representativeName ?? notEntered,
+          ],
+        ] as [string, string][])
+      : []),
+    ["住所", notice?.address ?? notEntered],
+    ["電話番号", notice?.phone ?? notEntered],
+    [
+      "引渡時期",
+      notice ? `注文から${notice.deliveryDays}日以内に発送` : notEntered,
+    ],
+    ["表示名", profile?.displayName ?? notEntered],
+    ["紹介文", profile?.introduction ?? notEntered],
+    [
+      "発送元の都道府県",
+      profile?.shippingPrefectureCode
+        ? PREFECTURES[profile.shippingPrefectureCode - 1]
+        : notEntered,
+    ],
+  ];
+
+  return (
+    <section aria-labelledby="public-profile-heading" className="mt-10">
+      <h2 id="public-profile-heading" className="text-xl font-semibold">
+        公開の情報
+      </h2>
+      <dl className="mt-4 space-y-3">
+        {rows.map(([term, value]) => (
+          <div key={term}>
+            <dt className="text-sm text-gray-600">{term}</dt>
+            <dd className="break-all whitespace-pre-wrap">{value}</dd>
           </div>
         ))}
       </dl>

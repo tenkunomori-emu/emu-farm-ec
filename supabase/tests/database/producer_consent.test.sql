@@ -1,7 +1,7 @@
 -- 招待への同意と、生産者の役割(Issue #269)の表と関数を確かめる。
 -- ログインしている人の求めは、立場を authenticated にし、アクセストークンの中身(request.jwt.claims)を置いて確かめる。
 begin;
-select plan(53);
+select plan(54);
 
 -- 表と関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -260,6 +260,16 @@ select ok(
     where member_id = '00000000-0000-0000-0000-0000000000d2' and invitation_id = '20000000-0000-0000-0000-000000000001'
   ),
   'その会員に、生産者の役割が付く'
+);
+select ok(
+  exists (
+    select 1
+    from public.producer_profiles pp
+    join public.producers p on p.id = pp.producer_id
+    where p.member_id = '00000000-0000-0000-0000-0000000000d2'
+      and pp.seller_type is null and pp.display_name is null and pp.shipping_prefecture_code is null
+  ),
+  '役割が付くと、公開の情報の行が、項目が空のまま作られる(Issue #326)'
 );
 select ok(
   not exists (select 1 from auth.sessions where user_id = '00000000-0000-0000-0000-0000000000d1')

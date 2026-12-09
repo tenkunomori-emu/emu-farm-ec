@@ -309,13 +309,13 @@ grant all on checks to authenticated;
 set local role authenticated;
 
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000a1", "session_id": "10000000-0000-0000-0000-0000000000a1", "role": "authenticated", "aal": "aal2"}';
-insert into checks select 'admin aal2', '', (public.account_current_login_status()).status = 'signed_in', public.account_current_admin_id();
+insert into checks select 'admin aal2', '', (public.account_current_login_status()).status = 'signed_in', private.account_current_admin_id();
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000a1", "session_id": "10000000-0000-0000-0000-0000000000a1", "role": "authenticated", "aal": "aal1"}';
-insert into checks select 'admin aal1', '', coalesce((public.account_current_login_status()).status = 'signed_in', false), public.account_current_admin_id();
+insert into checks select 'admin aal1', '', coalesce((public.account_current_login_status()).status = 'signed_in', false), private.account_current_admin_id();
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000d1", "session_id": "10000000-0000-0000-0000-0000000000d1", "role": "authenticated", "aal": "aal1"}';
 insert into checks select 'member', '', (public.account_current_login_status()).status = 'signed_in', public.account_current_member_id();
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000b1", "session_id": "10000000-0000-0000-0000-0000000000b2", "role": "authenticated", "aal": "aal2"}';
-insert into checks select 'expired pending', '', coalesce((public.account_current_login_status()).status = 'signed_in', false), public.account_current_admin_id();
+insert into checks select 'expired pending', '', coalesce((public.account_current_login_status()).status = 'signed_in', false), private.account_current_admin_id();
 
 select is(
   (select string_agg(label || '=' || signed_in::text, ',' order by label) from checks),
