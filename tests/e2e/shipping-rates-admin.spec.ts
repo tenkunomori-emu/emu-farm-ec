@@ -88,9 +88,10 @@ test("スタッフは、運賃表の管理で、地域、都道府県、箱の�
     .getByLabel("並び順")
     .fill("903");
   await submit(page, "地域を足す");
-  await expect(
-    main.getByText("同じ名前の地域があります。保存していません。"),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\?result=zone_duplicate$/);
+  await expect(main.getByRole("alert")).toContainText(
+    "同じ名前の地域があります。保存していません。",
+  );
 
   // 都道府県(沖縄県)を、地域Aに入れる。読み込み直しても、選んだ地域が出る。
   const okinawa = main.getByLabel("沖縄県", { exact: true });
@@ -105,11 +106,11 @@ test("スタッフは、運賃表の管理で、地域、都道府県、箱の�
 
   // 都道府県が入っている地域は、消せない。
   await submit(page, `${zoneA}を消す`);
-  await expect(
-    main.getByText("都道府県が入っている地域は、消せません。", {
-      exact: false,
-    }),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\?result=zone_in_use$/);
+  // 同じ文が、節の説明にもあるため、結果の知らせ(alert)の中で探す。
+  await expect(main.getByRole("alert")).toContainText(
+    "都道府県が入っている地域は、消せません。",
+  );
   await expect(
     main.getByRole("button", { name: `${zoneA}を消す` }),
   ).toHaveCount(1);
@@ -152,11 +153,11 @@ test("スタッフは、運賃表の管理で、地域、都道府県、箱の�
 
   // 送料が入っている箱のサイズは、消せない。
   await submit(page, `${boxSize}を消す`);
-  await expect(
-    main.getByText("送料が入っている箱のサイズは、消せません。", {
-      exact: false,
-    }),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\?result=box_size_in_use$/);
+  // 同じ文が、節の説明にもあるため、結果の知らせ(alert)の中で探す。
+  await expect(main.getByRole("alert")).toContainText(
+    "送料が入っている箱のサイズは、消せません。",
+  );
 
   // 地域の名前を変える。送料の表の見出しも変わる。
   const renamed = `地域B2-${mark}`;
