@@ -201,6 +201,7 @@ npm ci
 - データベースの型(`src/lib/supabase/database.types.ts`)は、マイグレーションを当て直した手元の Supabase のデータベースから `npm run db:types` で作り、手で直さない。マイグレーションと同じコミットに入れる。CI の test ジョブが、作り直した型との違いを確かめる。
 - データベースの型を作る仕組みは、`RETURNS TABLE` の列も、1つの値を返す関数(`returns uuid`、`returns text` など)の戻り値も、null にならない型にする。null を含む型になるのは、型(`create type`)の項目だけである。型を返す関数で行がないときは、データの口は null ではなく、項目がすべて null の行を返す。
 - サイトから呼ぶ新しい関数が、null になりうる値を返すときは、型(`create type`)で返す。
+- データベースの関数の中で、テーブルのすべての行を消す、または書き換えるときは、`where true` を付ける。Supabase は、データの口(Data API)から呼ばれた接続で、`where` のない `delete` と `update` を断る(エラーコード 21000「DELETE requires a WHERE clause」)。定義した者の権限(`security definer`)で動く関数の中でも、断られる。pgTAP のテストは、データの口を通らないため、この誤りを見つけられない。データの口から関数を呼ぶテスト(ローカルの Supabase に接続する単体テスト、結合テスト、E2E テスト)で確かめる。
 - 行ごとの決まり(RLS)やほかの関数の中で使うために1つの値で返す関数を、サイトから呼ぶときは、呼ぶ処理を1つの関数にまとめ、その戻り値の型に null を書き、null のときのテストを書く(例: `src/modules/account/login.ts` の `currentMemberId`、`src/modules/account/account-kind.ts` の `activeAccountKind`)。
 - `SUPABASE_` で始まる環境変数と、`.env.local` などのファイルの値は、`supabase/config.toml` の設定より優先される(Supabase の公式ページ「Migrating to Supabase CLI v3」)。`.env.local` には、`.env.example` にある項目のほかに、`SUPABASE_` で始まる項目を足さない。
 - 手元の Supabase は、決まったポート(54321 など。`supabase/config.toml` にある)を使う。ほかのプロジェクトの手元の Supabase が動いていると、起動できない。そのプロジェクトのフォルダで止めてから、起動する。
