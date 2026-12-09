@@ -141,6 +141,9 @@ describe("validateLegalNotice", () => {
     expect(
       validatePage({ displayName: "𠮷".repeat(50), introduction: "" }).ok,
     ).toBe(true);
+    expect(
+      validatePage({ displayName: "", introduction: "𠮷".repeat(2000) }).ok,
+    ).toBe(true);
   });
 
   it("国番号付きの電話番号を、国内の形に直す", () => {
@@ -413,15 +416,28 @@ describe("公開の情報の保存", () => {
     ).rejects.toThrow("公開の情報の保存の結果が正しくありません");
   });
 
-  it("呼び出しの誤りは、そのまま投げる", async () => {
+  it("呼び出しの誤りは、3つの保存のどれでも、そのまま投げる", async () => {
     const error = new Error("db");
     const fake = fakeUserClient({ data: null, error });
+    await expect(
+      saveLegalNotice(fake.deps, ACCESS_TOKEN, {
+        sellerType: "individual",
+        sellerName: "山田 太郎",
+        representativeName: null,
+        address: "東京都",
+        phone: "0311112222",
+        deliveryDays: 7,
+      }),
+    ).rejects.toBe(error);
     await expect(
       savePage(fake.deps, ACCESS_TOKEN, {
         displayName: "x",
         introduction: null,
       }),
     ).rejects.toBe(error);
+    await expect(saveShippingOrigin(fake.deps, ACCESS_TOKEN, 13)).rejects.toBe(
+      error,
+    );
   });
 });
 

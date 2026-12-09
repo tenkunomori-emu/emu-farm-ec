@@ -157,6 +157,17 @@ describe("saveShippingOriginAction", () => {
     );
   });
 
+  it("フォームに項目がないときは、空として扱い、保存せずに誤りを返す", async () => {
+    await expect(
+      saveShippingOriginAction(idle, new FormData()),
+    ).resolves.toEqual({
+      status: "invalid",
+      errors: { prefectureCode: "required" },
+      input: { prefectureCode: "" },
+    });
+    expect(mocks.saveProducerShippingOrigin).not.toHaveBeenCalled();
+  });
+
   it("都道府県を選んでいないときは、保存せずに誤りを返す", async () => {
     await expect(
       saveShippingOriginAction(idle, form({ prefectureCode: "" })),

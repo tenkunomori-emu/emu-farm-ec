@@ -86,6 +86,19 @@ describe("validateMemberAddress", () => {
     makeDefault: true,
   };
 
+  it.each([
+    ["recipientName", 50],
+    ["addressLine", 100],
+    ["building", 100],
+  ] as const)(
+    "%s は、サロゲートペアの文字を1文字と数え、上限の長さちょうどなら受け付ける(データベースの char_length と同じ)",
+    (field, max) => {
+      expect(
+        validateMemberAddress({ ...input, [field]: "𠮷".repeat(max) }).ok,
+      ).toBe(true);
+    },
+  );
+
   it("前後の空白を外し、郵便番号と電話番号を数字だけにし、空の建物名を null にする", () => {
     expect(validateMemberAddress(input)).toEqual({
       ok: true,
