@@ -1,12 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
+  digitsOnly,
   domesticPhone,
   isDomesticPhone,
   parsePrefectureCode,
+  PREFECTURES,
 } from "@/lib/japanese-address";
 import type { Database } from "@/lib/supabase/database.types";
 import { characterLength } from "@/lib/text-length";
+import type { ProducerIdentity, StripeGateway } from "@/modules/stripe";
 
 // 生産者の公開の情報(Issue #326)。生産者のページの情報(FR-014)、特定商取引法に基づく表記(FR-012)、発送元の都道府県(FR-028)。
 // 生産者の表(ENT-005)とは別の、公開する項目だけを持つ表(producer_profiles)に置く(議事録_2026_1209)。
@@ -26,10 +29,9 @@ export const DISPLAY_NAME_MAX_LENGTH = 50;
 export const INTRODUCTION_MAX_LENGTH = 2000;
 export const SELLER_NAME_MAX_LENGTH = 100;
 export const REPRESENTATIVE_NAME_MAX_LENGTH = 50;
-export const SELLER_ADDRESS_MAX_LENGTH = 200;
-// 引渡時期の日数。注文から30日を超えて発送する商品は売れないため(FR-027)、30日まで。
-export const DELIVERY_DAYS_MIN = 1;
-export const DELIVERY_DAYS_MAX = 30;
+// 住所の長さの上限は、送り先の住所(ENT-002)と同じにする。
+export const SELLER_ADDRESS_LINE_MAX_LENGTH = 100;
+export const SELLER_BUILDING_MAX_LENGTH = 100;
 
 export type SellerType = "individual" | "corporation";
 
@@ -39,10 +41,15 @@ export type LegalNotice = {
   sellerName: string;
   // 法人のときの、代表者または通信販売の業務の責任者の氏名。個人のときは null。
   representativeName: string | null;
-  address: string;
+  // 数字7桁。
+  postalCode: string;
+  // JIS X 0401 の都道府県の番号。
+  prefectureCode: number;
+  // 市区町村と番地。
+  addressLine: string;
+  // 建物名など。ないときは null。
+  building: string | null;
   phone: string;
-  // 注文から何日以内に発送するか。
-  deliveryDays: number;
 };
 
 export type ProducerProfile = {
@@ -64,7 +71,7 @@ export async function getProducerProfile(
     .createUserClient(accessToken)
     .from("producer_profiles")
     .select(
-      "producer_id, display_name, introduction, seller_type, seller_name, representative_name, address, phone, delivery_days, shipping_prefecture_code",
+      "producer_id, display_name, introduction, seller_type, seller_name, representative_name, postal_code, prefecture_code, address_line, building, phone, shipping_prefecture_code",
     )
     .eq("producer_id", producerId)
     .maybeSingle();
@@ -89,16 +96,19 @@ function toLegalNotice(row: {
   seller_type: string | null;
   seller_name: string | null;
   representative_name: string | null;
-  address: string | null;
+  postal_code: string | null;
+  prefecture_code: number | null;
+  address_line: string | null;
+  building: string | null;
   phone: string | null;
-  delivery_days: number | null;
 }): LegalNotice | null {
   if (
     (row.seller_type !== "individual" && row.seller_type !== "corporation") ||
     row.seller_name === null ||
-    row.address === null ||
-    row.phone === null ||
-    row.delivery_days === null
+    row.postal_code === null ||
+    row.prefecture_code === null ||
+    row.address_line === null ||
+    row.phone === null
   ) {
     return null;
   }
@@ -106,9 +116,11 @@ function toLegalNotice(row: {
     sellerType: row.seller_type,
     sellerName: row.seller_name,
     representativeName: row.representative_name,
-    address: row.address,
+    postalCode: row.postal_code,
+    prefectureCode: row.prefecture_code,
+    addressLine: row.address_line,
+    building: row.building,
     phone: row.phone,
-    deliveryDays: row.delivery_days,
   };
 }
 
@@ -129,9 +141,11 @@ export type LegalNoticeInput = {
   sellerType: string;
   sellerName: string;
   representativeName: string;
-  address: string;
+  postalCode: string;
+  prefectureCode: string;
+  addressLine: string;
+  building: string;
   phone: string;
-  deliveryDays: string;
 };
 
 export type LegalNoticeField = keyof LegalNoticeInput;
@@ -140,16 +154,17 @@ export type ProfileInputError =
   | "required"
   | "too_long"
   | "seller_type_invalid"
+  | "postal_code_invalid"
   | "phone_invalid"
-  | "delivery_days_invalid"
   | "prefecture_invalid";
 
 export type Validation<Field extends string, Value> =
   | { ok: true; value: Value }
   | { ok: false; errors: Partial<Record<Field, ProfileInputError>> };
 
-// 表記の入力を確かめ、保存する形に直す(FR-012)。氏名(名称)、住所、電話番号、引渡時期は必須で、法人のときは、代表者または
-// 責任者の氏名も必須にする。個人のときは、代表者または責任者の氏名を入れられても捨てる。
+// 表記の入力を確かめ、保存する形に直す(FR-012)。氏名(名称)、郵便番号、都道府県、市区町村と番地、電話番号は必須で、
+// 法人のときは、代表者または責任者の氏名も必須にする。個人のときは、代表者または責任者の氏名を入れられても捨てる。
+// 郵便番号と電話番号は、全角の数字を半角にし、ハイフンと空白を外す(送り先の住所と同じ)。
 export function validateLegalNotice(
   input: LegalNoticeInput,
 ): Validation<LegalNoticeField, LegalNotice> {
@@ -177,12 +192,32 @@ export function validateLegalNotice(
           errors,
         )
       : null;
-  const address = requiredText(
-    input.address,
-    SELLER_ADDRESS_MAX_LENGTH,
-    "address",
+
+  const postalCode = digitsOnly(input.postalCode);
+  if (postalCode === "") {
+    errors.postalCode = "required";
+  } else if (!/^[0-9]{7}$/.test(postalCode)) {
+    errors.postalCode = "postal_code_invalid";
+  }
+
+  const prefectureCode = parsePrefectureCode(input.prefectureCode);
+  if (input.prefectureCode === "") {
+    errors.prefectureCode = "required";
+  } else if (prefectureCode === null) {
+    errors.prefectureCode = "prefecture_invalid";
+  }
+
+  const addressLine = requiredText(
+    input.addressLine,
+    SELLER_ADDRESS_LINE_MAX_LENGTH,
+    "addressLine",
     errors,
   );
+
+  const building = input.building.trim();
+  if (characterLength(building) > SELLER_BUILDING_MAX_LENGTH) {
+    errors.building = "too_long";
+  }
 
   const phone = domesticPhone(input.phone);
   if (phone === "") {
@@ -191,22 +226,11 @@ export function validateLegalNotice(
     errors.phone = "phone_invalid";
   }
 
-  // 全角の数字を半角にし、前後の空白を外す。ハイフンは外さない(「-1」を「1」にしないため)。
-  const deliveryDaysText = input.deliveryDays.normalize("NFKC").trim();
-  const deliveryDays = Number(deliveryDaysText);
-  if (deliveryDaysText === "") {
-    errors.deliveryDays = "required";
-  } else if (
-    !/^[0-9]+$/.test(deliveryDaysText) ||
-    deliveryDays < DELIVERY_DAYS_MIN ||
-    deliveryDays > DELIVERY_DAYS_MAX
-  ) {
-    errors.deliveryDays = "delivery_days_invalid";
-  }
-
+  // sellerType と prefectureCode が正しくないときは、errors に入っている。型を絞るために、並べて確かめる。
   if (
     Object.keys(errors).length > 0 ||
-    (sellerType !== "individual" && sellerType !== "corporation")
+    (sellerType !== "individual" && sellerType !== "corporation") ||
+    prefectureCode === null
   ) {
     return { ok: false, errors };
   }
@@ -216,11 +240,79 @@ export function validateLegalNotice(
       sellerType,
       sellerName,
       representativeName,
-      address,
+      postalCode,
+      prefectureCode,
+      addressLine,
+      building: building === "" ? null : building,
       phone,
-      deliveryDays,
     },
   };
+}
+
+// まだ表記を保存していない生産者の、入力欄の最初の値(FR-282)。生産者が Stripe に登録した情報(IF-110)から作る。
+// 入力欄に入れるだけで、保存も公開もしない。生産者が確かめて「保存する」を押したときに、validateLegalNotice を通して保存する。
+// Stripe の値を、入力欄の形に直す。都道府県は名前から番号に、郵便番号は半角の数字に、電話番号は0で始まる国内の形にする。
+// 市区町村と番地には、Stripe の市区町村、町名、番地をつないで入れる。直せない値と、Stripe にない項目は、空にする。
+export function legalNoticeDefaults(
+  identity: ProducerIdentity,
+): LegalNoticeInput {
+  const { address } = identity;
+  const prefectureIndex = PREFECTURES.findIndex(
+    (name) => name === address.state,
+  );
+  const postalCode = address.postalCode ? digitsOnly(address.postalCode) : "";
+  const phone = identity.phone ? domesticPhone(identity.phone) : "";
+  return {
+    sellerType:
+      identity.entityType === "individual"
+        ? "individual"
+        : identity.entityType === "company"
+          ? "corporation"
+          : "",
+    sellerName: identity.name ?? "",
+    representativeName: identity.representativeName ?? "",
+    postalCode: /^[0-9]{7}$/.test(postalCode) ? postalCode : "",
+    prefectureCode: prefectureIndex >= 0 ? String(prefectureIndex + 1) : "",
+    addressLine: [address.city, address.town, address.line1]
+      .filter((part) => part !== null)
+      .join(""),
+    building: address.line2 ?? "",
+    phone: isDomesticPhone(phone) ? phone : "",
+  };
+}
+
+export const EMPTY_LEGAL_NOTICE_INPUT: LegalNoticeInput = {
+  sellerType: "",
+  sellerName: "",
+  representativeName: "",
+  postalCode: "",
+  prefectureCode: "",
+  addressLine: "",
+  building: "",
+  phone: "",
+};
+
+export type LegalNoticeDefaultsDeps = {
+  createStripeGateway: () => Pick<StripeGateway, "readProducerIdentity">;
+};
+
+// 生産者の Stripe のアカウントから、表記の入力欄の最初の値を読む(FR-282)。Stripe のアカウントがまだない生産者と、
+// Stripe から読めなかったとき(Stripe の誤り、鍵の置き間違い)は、空の入力欄の値を返す。画面を開けることを、Stripe より優先する。
+export async function readLegalNoticeDefaults(
+  deps: LegalNoticeDefaultsDeps,
+  stripeAccountId: string | null,
+): Promise<LegalNoticeInput> {
+  if (stripeAccountId === null) {
+    return EMPTY_LEGAL_NOTICE_INPUT;
+  }
+  try {
+    return legalNoticeDefaults(
+      await deps.createStripeGateway().readProducerIdentity(stripeAccountId),
+    );
+  } catch (error) {
+    console.error("Stripe に登録した情報を読めませんでした", error);
+    return EMPTY_LEGAL_NOTICE_INPUT;
+  }
 }
 
 export type PageInput = { displayName: string; introduction: string };
@@ -299,12 +391,14 @@ export async function saveLegalNotice(
     .rpc("producer_save_legal_notice", {
       p_seller_type: value.sellerType,
       p_seller_name: value.sellerName,
-      p_address: value.address,
+      p_postal_code: value.postalCode,
+      p_prefecture_code: value.prefectureCode,
+      p_address_line: value.addressLine,
       p_phone: value.phone,
-      p_delivery_days: value.deliveryDays,
       ...(value.representativeName === null
         ? {}
         : { p_representative_name: value.representativeName }),
+      ...(value.building === null ? {} : { p_building: value.building }),
     });
   if (error) {
     throw error;

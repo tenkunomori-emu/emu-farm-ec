@@ -149,14 +149,14 @@ isOneToOne: false
                   ]
                 },"producer_profiles": {
                   Row: {
-                    "address": string | null,"delivery_days": number | null,"display_name": string | null,"introduction": string | null,"phone": string | null,"producer_id": string,"representative_name": string | null,"seller_name": string | null,"seller_type": string | null,"shipping_prefecture_code": number | null,"updated_at": string
+                    "address": string | null,"address_line": string | null,"building": string | null,"delivery_days": number | null,"display_name": string | null,"introduction": string | null,"phone": string | null,"postal_code": string | null,"prefecture_code": number | null,"producer_id": string,"representative_name": string | null,"seller_name": string | null,"seller_type": string | null,"shipping_prefecture_code": number | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"delivery_days"?: number | null,"display_name"?: string | null,"introduction"?: string | null,"phone"?: string | null,"producer_id": string,"representative_name"?: string | null,"seller_name"?: string | null,"seller_type"?: string | null,"shipping_prefecture_code"?: number | null,"updated_at"?: string
+                    "address"?: string | null,"address_line"?: string | null,"building"?: string | null,"delivery_days"?: number | null,"display_name"?: string | null,"introduction"?: string | null,"phone"?: string | null,"postal_code"?: string | null,"prefecture_code"?: number | null,"producer_id": string,"representative_name"?: string | null,"seller_name"?: string | null,"seller_type"?: string | null,"shipping_prefecture_code"?: number | null,"updated_at"?: string
                   }
                   Update: {
-                    "address"?: string | null,"delivery_days"?: number | null,"display_name"?: string | null,"introduction"?: string | null,"phone"?: string | null,"producer_id"?: string,"representative_name"?: string | null,"seller_name"?: string | null,"seller_type"?: string | null,"shipping_prefecture_code"?: number | null,"updated_at"?: string
+                    "address"?: string | null,"address_line"?: string | null,"building"?: string | null,"delivery_days"?: number | null,"display_name"?: string | null,"introduction"?: string | null,"phone"?: string | null,"postal_code"?: string | null,"prefecture_code"?: number | null,"producer_id"?: string,"representative_name"?: string | null,"seller_name"?: string | null,"seller_type"?: string | null,"shipping_prefecture_code"?: number | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -630,7 +630,7 @@ isOneToOne: true
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_invitation_id": string,"p_link_id": string,"p_notification_id": string,"p_session_id": string,"p_token_hash": string }; Returns: string
                            },
 "producer_save_legal_notice":
-{ Args: { "p_address": string,"p_delivery_days": number,"p_phone": string,"p_representative_name"?: string,"p_seller_name": string,"p_seller_type": string }; Returns: string
+{ Args: { "p_address_line": string,"p_building"?: string,"p_phone": string,"p_postal_code": string,"p_prefecture_code": number,"p_representative_name"?: string,"p_seller_name": string,"p_seller_type": string }; Returns: string
                            },
 "producer_save_page":
 { Args: { "p_display_name"?: string,"p_introduction"?: string }; Returns: string

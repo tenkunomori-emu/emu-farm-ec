@@ -5,10 +5,15 @@ import {
   createTestAnonClient,
   createTestSupabase,
 } from "../../../tests/support/supabase";
+import type { ProducerIdentity } from "../stripe";
 import {
+  EMPTY_LEGAL_NOTICE_INPUT,
   getProducerProfile,
+  type LegalNoticeDefaultsDeps,
+  legalNoticeDefaults,
   type LegalNoticeInput,
   type ProducerProfileDeps,
+  readLegalNoticeDefaults,
   saveLegalNotice,
   savePage,
   saveShippingOrigin,
@@ -31,9 +36,11 @@ const validLegalNotice: LegalNoticeInput = {
   sellerType: "individual",
   sellerName: " 山田 太郎 ",
   representativeName: "",
-  address: "〒100-0001 東京都千代田区千代田1-1",
+  postalCode: "100-0001",
+  prefectureCode: "13",
+  addressLine: " 千代田区千代田1-1 ",
+  building: "",
   phone: "03-1111-2222",
-  deliveryDays: "7",
 };
 
 describe("validateLegalNotice", () => {
@@ -44,11 +51,21 @@ describe("validateLegalNotice", () => {
         sellerType: "individual",
         sellerName: "山田 太郎",
         representativeName: null,
-        address: "〒100-0001 東京都千代田区千代田1-1",
+        postalCode: "1000001",
+        prefectureCode: 13,
+        addressLine: "千代田区千代田1-1",
+        building: null,
         phone: "0311112222",
-        deliveryDays: 7,
       },
     });
+  });
+
+  it("建物名は、入れたときだけ残す", () => {
+    const result = validateLegalNotice({
+      ...validLegalNotice,
+      building: " テストビル 2階 ",
+    });
+    expect(result.ok && result.value.building).toBe("テストビル 2階");
   });
 
   it("個人のときは、代表者または責任者の氏名を入れられても捨てる", () => {
@@ -74,24 +91,27 @@ describe("validateLegalNotice", () => {
     ).toEqual({ ok: false, errors: { representativeName: "required" } });
   });
 
-  it("必要な項目が空のときは、項目ごとに required を返す", () => {
+  it("必要な項目が空のときは、項目ごとに required を返す(建物名は、空でよい)", () => {
     expect(
       validateLegalNotice({
         sellerType: "",
         sellerName: " ",
         representativeName: "",
-        address: "",
+        postalCode: "",
+        prefectureCode: "",
+        addressLine: "",
+        building: "",
         phone: "",
-        deliveryDays: "",
       }),
     ).toEqual({
       ok: false,
       errors: {
         sellerType: "required",
         sellerName: "required",
-        address: "required",
+        postalCode: "required",
+        prefectureCode: "required",
+        addressLine: "required",
         phone: "required",
-        deliveryDays: "required",
       },
     });
   });
@@ -102,42 +122,52 @@ describe("validateLegalNotice", () => {
     ).toEqual({ ok: false, errors: { sellerType: "seller_type_invalid" } });
   });
 
-  it("長すぎる氏名(名称)、代表者の氏名、住所は断る", () => {
+  it("長すぎる氏名(名称)、代表者の氏名、市区町村と番地、建物名は断る", () => {
     expect(
       validateLegalNotice({
         ...validLegalNotice,
         sellerType: "corporation",
         sellerName: "あ".repeat(101),
         representativeName: "あ".repeat(51),
-        address: "あ".repeat(201),
+        addressLine: "あ".repeat(101),
+        building: "あ".repeat(101),
       }),
     ).toEqual({
       ok: false,
       errors: {
         sellerName: "too_long",
         representativeName: "too_long",
-        address: "too_long",
+        addressLine: "too_long",
+        building: "too_long",
       },
     });
   });
 
-  it("上限の長さちょうどの氏名(名称)、代表者の氏名、住所は受け付ける", () => {
+  it("上限の長さちょうどの氏名(名称)、代表者の氏名、市区町村と番地、建物名は受け付ける", () => {
     const result = validateLegalNotice({
       ...validLegalNotice,
       sellerType: "corporation",
       sellerName: "あ".repeat(100),
       representativeName: "あ".repeat(50),
-      address: "あ".repeat(200),
+      addressLine: "あ".repeat(100),
+      building: "あ".repeat(100),
     });
     expect(result.ok).toBe(true);
   });
 
   it("サロゲートペアの文字は1文字と数え、上限の長さちょうどなら受け付ける(データベースの char_length と同じ)", () => {
-    const result = validateLegalNotice({
-      ...validLegalNotice,
-      sellerName: "𠮷".repeat(100),
-    });
-    expect(result.ok).toBe(true);
+    expect(
+      validateLegalNotice({
+        ...validLegalNotice,
+        sellerName: "𠮷".repeat(100),
+      }).ok,
+    ).toBe(true);
+    expect(
+      validateLegalNotice({
+        ...validLegalNotice,
+        building: "𠮷".repeat(100),
+      }).ok,
+    ).toBe(true);
     expect(
       validatePage({ displayName: "𠮷".repeat(50), introduction: "" }).ok,
     ).toBe(true);
@@ -145,6 +175,32 @@ describe("validateLegalNotice", () => {
       validatePage({ displayName: "", introduction: "𠮷".repeat(2000) }).ok,
     ).toBe(true);
   });
+
+  it("全角の郵便番号を、半角の数字に直す", () => {
+    const result = validateLegalNotice({
+      ...validLegalNotice,
+      postalCode: "１００－０００１",
+    });
+    expect(result.ok && result.value.postalCode).toBe("1000001");
+  });
+
+  it("形の違う郵便番号は断る", () => {
+    expect(
+      validateLegalNotice({ ...validLegalNotice, postalCode: "100-001" }),
+    ).toEqual({ ok: false, errors: { postalCode: "postal_code_invalid" } });
+  });
+
+  it.each(["0", "48", "x"])(
+    "都道府県の番号でない %s の表記は断る",
+    (prefectureCode) => {
+      expect(
+        validateLegalNotice({ ...validLegalNotice, prefectureCode }),
+      ).toEqual({
+        ok: false,
+        errors: { prefectureCode: "prefecture_invalid" },
+      });
+    },
+  );
 
   it("国番号付きの電話番号を、国内の形に直す", () => {
     const result = validateLegalNotice({
@@ -159,24 +215,144 @@ describe("validateLegalNotice", () => {
       validateLegalNotice({ ...validLegalNotice, phone: "1111-2222" }),
     ).toEqual({ ok: false, errors: { phone: "phone_invalid" } });
   });
+});
 
-  it.each(["1", "30", "７"])("引渡時期 %s 日は受け付ける", (deliveryDays) => {
-    expect(validateLegalNotice({ ...validLegalNotice, deliveryDays }).ok).toBe(
-      true,
-    );
+const identity: ProducerIdentity = {
+  entityType: "individual",
+  name: "山田 花子",
+  representativeName: null,
+  address: {
+    postalCode: "１０００００１",
+    state: "東京都",
+    city: "千代田区",
+    town: "千代田",
+    line1: "1-1",
+    line2: "テストビル 2階",
+  },
+  phone: "+81312345678",
+};
+
+describe("legalNoticeDefaults", () => {
+  it("Stripe に登録した個人の情報を、入力欄の形に直す(FR-282)", () => {
+    expect(legalNoticeDefaults(identity)).toEqual({
+      sellerType: "individual",
+      sellerName: "山田 花子",
+      representativeName: "",
+      postalCode: "1000001",
+      prefectureCode: "13",
+      addressLine: "千代田区千代田1-1",
+      building: "テストビル 2階",
+      phone: "0312345678",
+    });
   });
 
-  it.each(["0", "31", "1.5", "-1", "七"])(
-    "引渡時期 %s は断る(1〜30日の整数だけ。FR-027)",
-    (deliveryDays) => {
-      expect(
-        validateLegalNotice({ ...validLegalNotice, deliveryDays }),
-      ).toEqual({
-        ok: false,
-        errors: { deliveryDays: "delivery_days_invalid" },
-      });
-    },
-  );
+  it("作った値は、そのまま確かめを通る", () => {
+    expect(validateLegalNotice(legalNoticeDefaults(identity)).ok).toBe(true);
+  });
+
+  it("法人は、名称と代表者の氏名を入れる", () => {
+    expect(
+      legalNoticeDefaults({
+        ...identity,
+        entityType: "company",
+        name: "株式会社 テスト農園",
+        representativeName: "山田 太郎",
+      }),
+    ).toMatchObject({
+      sellerType: "corporation",
+      sellerName: "株式会社 テスト農園",
+      representativeName: "山田 太郎",
+    });
+  });
+
+  it("Stripe にない項目と、直せない値は、空にする", () => {
+    expect(
+      legalNoticeDefaults({
+        entityType: null,
+        name: null,
+        representativeName: null,
+        address: {
+          postalCode: "123",
+          state: "Tokyo",
+          city: null,
+          town: null,
+          line1: null,
+          line2: null,
+        },
+        phone: "+15551234567",
+      }),
+    ).toEqual(EMPTY_LEGAL_NOTICE_INPUT);
+  });
+  it("Stripe に何も登録していないときは、すべて空にする", () => {
+    expect(
+      legalNoticeDefaults({
+        entityType: null,
+        name: null,
+        representativeName: null,
+        address: {
+          postalCode: null,
+          state: null,
+          city: null,
+          town: null,
+          line1: null,
+          line2: null,
+        },
+        phone: null,
+      }),
+    ).toEqual(EMPTY_LEGAL_NOTICE_INPUT);
+  });
+});
+
+describe("readLegalNoticeDefaults", () => {
+  function deps(read: () => Promise<ProducerIdentity>) {
+    const readProducerIdentity = vi.fn(read);
+    const d: LegalNoticeDefaultsDeps = {
+      createStripeGateway: () => ({ readProducerIdentity }),
+    };
+    return { deps: d, readProducerIdentity };
+  }
+
+  it("生産者の Stripe のアカウントから読んだ情報で、最初の値を作る", async () => {
+    const { deps: d, readProducerIdentity } = deps(async () => identity);
+    expect(await readLegalNoticeDefaults(d, "acct_1")).toMatchObject({
+      sellerName: "山田 花子",
+      prefectureCode: "13",
+    });
+    expect(readProducerIdentity).toHaveBeenCalledWith("acct_1");
+  });
+
+  it("Stripe のアカウントがまだない生産者は、Stripe を呼ばず、空の値を返す", async () => {
+    const { deps: d, readProducerIdentity } = deps(async () => identity);
+    expect(await readLegalNoticeDefaults(d, null)).toEqual(
+      EMPTY_LEGAL_NOTICE_INPUT,
+    );
+    expect(readProducerIdentity).not.toHaveBeenCalled();
+  });
+
+  it("Stripe から読めなかったときは、誤りを投げず、空の値を返す(画面は開ける)", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { deps: d } = deps(async () => {
+      throw new Error("stripe");
+    });
+    expect(await readLegalNoticeDefaults(d, "acct_1")).toEqual(
+      EMPTY_LEGAL_NOTICE_INPUT,
+    );
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("Stripe の窓口を作れないとき(鍵の置き間違い)も、空の値を返す", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const d: LegalNoticeDefaultsDeps = {
+      createStripeGateway: () => {
+        throw new Error("blocked");
+      },
+    };
+    expect(await readLegalNoticeDefaults(d, "acct_1")).toEqual(
+      EMPTY_LEGAL_NOTICE_INPUT,
+    );
+    log.mockRestore();
+  });
 });
 
 describe("validatePage", () => {
@@ -265,9 +441,11 @@ describe("getProducerProfile", () => {
     seller_type: "corporation",
     seller_name: "株式会社 天空",
     representative_name: "山田 花子",
-    address: "東京都",
+    postal_code: "1000001",
+    prefecture_code: 13,
+    address_line: "千代田区千代田1-1",
+    building: null,
     phone: "0311112222",
-    delivery_days: 7,
     shipping_prefecture_code: 13,
   };
 
@@ -283,9 +461,11 @@ describe("getProducerProfile", () => {
         sellerType: "corporation",
         sellerName: "株式会社 天空",
         representativeName: "山田 花子",
-        address: "東京都",
+        postalCode: "1000001",
+        prefectureCode: 13,
+        addressLine: "千代田区千代田1-1",
+        building: null,
         phone: "0311112222",
-        deliveryDays: 7,
       },
       shippingPrefectureCode: 13,
     });
@@ -301,9 +481,11 @@ describe("getProducerProfile", () => {
         seller_type: null,
         seller_name: null,
         representative_name: null,
-        address: null,
+        postal_code: null,
+        prefecture_code: null,
+        address_line: null,
+        building: null,
         phone: null,
-        delivery_days: null,
       },
       error: null,
     });
@@ -332,41 +514,49 @@ describe("getProducerProfile", () => {
 });
 
 describe("公開の情報の保存", () => {
-  it("表記は、その人のアクセストークンで書き込みの関数を呼ぶ。個人のときは、代表者の氏名を渡さない", async () => {
+  it("表記は、その人のアクセストークンで書き込みの関数を呼ぶ。個人のときは代表者の氏名を、建物名がないときは建物名を、渡さない", async () => {
     const fake = fakeUserClient({ data: "saved", error: null });
     expect(
       await saveLegalNotice(fake.deps, ACCESS_TOKEN, {
         sellerType: "individual",
         sellerName: "山田 太郎",
         representativeName: null,
-        address: "東京都",
+        postalCode: "1000001",
+        prefectureCode: 13,
+        addressLine: "千代田区千代田1-1",
+        building: null,
         phone: "0311112222",
-        deliveryDays: 7,
       }),
     ).toBe("saved");
     expect(fake.createUserClient).toHaveBeenCalledWith(ACCESS_TOKEN);
     expect(fake.rpc).toHaveBeenCalledWith("producer_save_legal_notice", {
       p_seller_type: "individual",
       p_seller_name: "山田 太郎",
-      p_address: "東京都",
+      p_postal_code: "1000001",
+      p_prefecture_code: 13,
+      p_address_line: "千代田区千代田1-1",
       p_phone: "0311112222",
-      p_delivery_days: 7,
     });
   });
 
-  it("法人の表記は、代表者または責任者の氏名を渡す", async () => {
+  it("法人の表記は、代表者または責任者の氏名を渡し、建物名があれば渡す", async () => {
     const fake = fakeUserClient({ data: "saved", error: null });
     await saveLegalNotice(fake.deps, ACCESS_TOKEN, {
       sellerType: "corporation",
       sellerName: "株式会社 天空",
       representativeName: "山田 花子",
-      address: "東京都",
+      postalCode: "1000001",
+      prefectureCode: 13,
+      addressLine: "千代田区千代田1-1",
+      building: "テストビル 2階",
       phone: "0311112222",
-      deliveryDays: 7,
     });
     expect(fake.rpc).toHaveBeenCalledWith(
       "producer_save_legal_notice",
-      expect.objectContaining({ p_representative_name: "山田 花子" }),
+      expect.objectContaining({
+        p_representative_name: "山田 花子",
+        p_building: "テストビル 2階",
+      }),
     );
   });
 
@@ -424,9 +614,11 @@ describe("公開の情報の保存", () => {
         sellerType: "individual",
         sellerName: "山田 太郎",
         representativeName: null,
-        address: "東京都",
+        postalCode: "1000001",
+        prefectureCode: 13,
+        addressLine: "千代田区千代田1-1",
+        building: null,
         phone: "0311112222",
-        deliveryDays: 7,
       }),
     ).rejects.toBe(error);
     await expect(

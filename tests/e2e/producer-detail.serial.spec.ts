@@ -97,9 +97,10 @@ test("スタッフは、生産者の詳細を見られるが、率を変える�
   const removed = await createProducer(db, { removed: true });
   await setProducerLegalNotice(removed.producerId, {
     sellerName: "外れた牧場",
-    address: "沖縄県那覇市1-1",
+    postalCode: "9000001",
+    prefectureCode: 47,
+    addressLine: "那覇市1-1",
     phone: "0981112222",
-    deliveryDays: 5,
     shippingPrefectureCode: 47,
   });
   await signInAsAdmin(page, staff);
@@ -122,7 +123,7 @@ test("スタッフは、生産者の詳細を見られるが、率を変える�
     publicProfile
       .getByRole("definition")
       .filter({ hasText: "まだ入れていない" }),
-  ).toHaveCount(8);
+  ).toHaveCount(7);
 
   // 役割が外れた生産者も、詳細と、役割が外れた時点の表記を見られる(FR-196、TRN-041)。
   await page.goto(`/admin/producers/${removed.producerId}`);
@@ -137,7 +138,7 @@ test("スタッフは、生産者の詳細を見られるが、率を変える�
   await expect(
     publicProfile
       .getByRole("definition")
-      .filter({ hasText: "注文から5日以内に発送" }),
+      .filter({ hasText: "〒900-0001 沖縄県那覇市1-1" }),
   ).toBeVisible();
   await expect(
     publicProfile.getByRole("definition").filter({ hasText: /^沖縄県$/ }),

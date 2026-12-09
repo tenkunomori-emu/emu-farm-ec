@@ -27,21 +27,24 @@ import { initialProfileFormState, profileErrorMessage } from "./state";
 export type ProfileFormLimits = {
   sellerNameMaxLength: number;
   representativeNameMaxLength: number;
-  addressMaxLength: number;
+  addressLineMaxLength: number;
+  buildingMaxLength: number;
   displayNameMaxLength: number;
   introductionMaxLength: number;
-  deliveryDaysMin: number;
-  deliveryDaysMax: number;
 };
 
 // 誤りを返したが、項目ごとの誤りがないとき(データベースの決まりで断られたとき)の文。
 const FORM_ERROR = "保存できませんでした。入力を確かめてください。";
 
+// prefilled は、入力欄の最初の値が、生産者が Stripe に登録した情報から作ったものかである(FR-282)。
+// そのときは、まだ保存も公開もしていないことを示す。
 export function LegalNoticeForm({
   initial,
+  prefilled,
   limits,
 }: {
   initial: LegalNoticeInput;
+  prefilled: boolean;
   limits: ProfileFormLimits;
 }) {
   const [state, formAction, pending] = useActionState(
@@ -61,6 +64,15 @@ export function LegalNoticeForm({
       <FormError
         show={state.status === "invalid" && Object.keys(errors).length === 0}
       />
+      {prefilled && (
+        <p
+          role="note"
+          className="rounded border border-gray-300 bg-gray-50 p-3 text-sm"
+        >
+          Stripe
+          の受け取りの登録で入れた情報を、入力欄に入れてあります。まだ保存していません。公開してよい内容かを確かめ、違うところを直してから、保存してください。
+        </p>
+      )}
       <fieldset className="space-y-2">
         <legend className="font-medium">個人か法人か</legend>
         {(
@@ -115,15 +127,69 @@ export function LegalNoticeForm({
         />
       )}
       <TextField
-        id={`${prefix}-address`}
-        name="address"
-        label="住所"
-        hint="郵便番号から、番地と建物名まで省略せずに入れてください。"
-        autoComplete="street-address"
-        maxLength={limits.addressMaxLength}
-        value={values.address}
-        error={errors.address}
-        onChange={(value) => update("address", value)}
+        id={`${prefix}-postalCode`}
+        name="postalCode"
+        label="郵便番号"
+        hint="7桁の数字。ハイフンは、あってもなくてもかまいません。"
+        autoComplete="postal-code"
+        inputMode="numeric"
+        value={values.postalCode}
+        error={errors.postalCode}
+        onChange={(value) => update("postalCode", value)}
+      />
+      <div className="space-y-1">
+        <label
+          htmlFor={`${prefix}-prefectureCode`}
+          className="block font-medium"
+        >
+          都道府県
+        </label>
+        <select
+          id={`${prefix}-prefectureCode`}
+          name="prefectureCode"
+          autoComplete="address-level1"
+          required
+          value={values.prefectureCode}
+          onChange={(event) => update("prefectureCode", event.target.value)}
+          aria-invalid={errors.prefectureCode !== undefined}
+          aria-describedby={
+            errors.prefectureCode ? `${prefix}-prefectureCode-error` : undefined
+          }
+          className="w-full rounded border border-gray-400 px-3 py-2"
+        >
+          <option value="">選んでください</option>
+          {PREFECTURES.map((name, index) => (
+            <option key={name} value={String(index + 1)}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <ErrorText
+          id={`${prefix}-prefectureCode-error`}
+          error={errors.prefectureCode}
+        />
+      </div>
+      <TextField
+        id={`${prefix}-addressLine`}
+        name="addressLine"
+        label="市区町村と番地"
+        hint="番地まで省略せずに入れてください。"
+        autoComplete="address-line1"
+        maxLength={limits.addressLineMaxLength}
+        value={values.addressLine}
+        error={errors.addressLine}
+        onChange={(value) => update("addressLine", value)}
+      />
+      <TextField
+        id={`${prefix}-building`}
+        name="building"
+        label="建物名、部屋番号など(なければ空のまま)"
+        autoComplete="address-line2"
+        maxLength={limits.buildingMaxLength}
+        optional
+        value={values.building}
+        error={errors.building}
+        onChange={(value) => update("building", value)}
       />
       <TextField
         id={`${prefix}-phone`}
@@ -135,17 +201,6 @@ export function LegalNoticeForm({
         value={values.phone}
         error={errors.phone}
         onChange={(value) => update("phone", value)}
-      />
-      <TextField
-        id={`${prefix}-deliveryDays`}
-        name="deliveryDays"
-        label="引渡時期(注文から何日以内に発送するか)"
-        hint={`${limits.deliveryDaysMin}から${limits.deliveryDaysMax}までの日数を入れてください。注文から30日を超えて発送する商品は売れません。American Express で支払われた注文は、ここに入れた日数にかかわらず、注文から7日以内に発送する必要があります。`}
-        autoComplete="off"
-        inputMode="numeric"
-        value={values.deliveryDays}
-        error={errors.deliveryDays}
-        onChange={(value) => update("deliveryDays", value)}
       />
       <SubmitButton pending={pending} label="表記を保存する" />
     </form>

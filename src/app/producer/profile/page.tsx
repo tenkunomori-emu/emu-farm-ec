@@ -3,13 +3,13 @@ import { Suspense } from "react";
 
 import { requireProducer } from "@/lib/current-producer";
 import {
-  DELIVERY_DAYS_MAX,
-  DELIVERY_DAYS_MIN,
   DISPLAY_NAME_MAX_LENGTH,
+  getProducerLegalNoticeDefaults,
   getProducerProfile,
   INTRODUCTION_MAX_LENGTH,
   REPRESENTATIVE_NAME_MAX_LENGTH,
-  SELLER_ADDRESS_MAX_LENGTH,
+  SELLER_ADDRESS_LINE_MAX_LENGTH,
+  SELLER_BUILDING_MAX_LENGTH,
   SELLER_NAME_MAX_LENGTH,
 } from "@/modules/producer";
 
@@ -29,15 +29,14 @@ export const metadata: Metadata = {
 const limits: ProfileFormLimits = {
   sellerNameMaxLength: SELLER_NAME_MAX_LENGTH,
   representativeNameMaxLength: REPRESENTATIVE_NAME_MAX_LENGTH,
-  addressMaxLength: SELLER_ADDRESS_MAX_LENGTH,
+  addressLineMaxLength: SELLER_ADDRESS_LINE_MAX_LENGTH,
+  buildingMaxLength: SELLER_BUILDING_MAX_LENGTH,
   displayNameMaxLength: DISPLAY_NAME_MAX_LENGTH,
   introductionMaxLength: INTRODUCTION_MAX_LENGTH,
-  deliveryDaysMin: DELIVERY_DAYS_MIN,
-  deliveryDaysMax: DELIVERY_DAYS_MAX,
 };
 
 // 生産者の情報(SCR-039)。特定商取引法に基づく表記(FR-012)、生産者のページの情報(FR-014)、発送元の都道府県(FR-028)を
-// 登録し、更新する。どれも、だれでも読める公開の情報である(生産者のページ(SCR-010)と表記のページ(SCR-011)は、次の Issue で作る)。
+// 登録し、更新する。表記の入力欄には、生産者が Stripe に登録した情報を、最初の値として入れる(FR-282)。どれも、だれでも読める公開の情報である(生産者のページ(SCR-010)と表記のページ(SCR-011)は、次の Issue で作る)。
 export default function ProducerProfilePage({
   searchParams,
 }: PageProps<"/producer/profile">) {
@@ -69,14 +68,23 @@ async function ProducerProfile({
   const notice = profile.legalNotice;
   // Next.js は、前に開いたページを見えない状態で残し、フォームの状態(useState)も残す。
   // 保存した値が変わったときに、フォームを作り直すため、最初の値を key にする。
-  const legalNoticeInitial = {
-    sellerType: notice?.sellerType ?? "",
-    sellerName: notice?.sellerName ?? "",
-    representativeName: notice?.representativeName ?? "",
-    address: notice?.address ?? "",
-    phone: notice?.phone ?? "",
-    deliveryDays: notice ? String(notice.deliveryDays) : "",
-  };
+  // 表記をまだ保存していない生産者には、Stripe に登録した情報を、入力欄の最初の値として示す(FR-282)。
+  // 保存した表記がある生産者には、保存した値を示し、Stripe からは読まない。
+  const legalNoticeInitial = notice
+    ? {
+        sellerType: notice.sellerType,
+        sellerName: notice.sellerName,
+        representativeName: notice.representativeName ?? "",
+        postalCode: notice.postalCode,
+        prefectureCode: String(notice.prefectureCode),
+        addressLine: notice.addressLine,
+        building: notice.building ?? "",
+        phone: notice.phone,
+      }
+    : await getProducerLegalNoticeDefaults(producer.stripeAccountId);
+  const prefilled =
+    notice === null &&
+    Object.values(legalNoticeInitial).some((value) => value !== "");
   const pageInitial = {
     displayName: profile.displayName ?? "",
     introduction: profile.introduction ?? "",
@@ -111,6 +119,7 @@ async function ProducerProfile({
         <LegalNoticeForm
           key={JSON.stringify(legalNoticeInitial)}
           initial={legalNoticeInitial}
+          prefilled={prefilled}
           limits={limits}
         />
       </section>

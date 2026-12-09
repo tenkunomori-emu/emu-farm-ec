@@ -39,9 +39,11 @@ export async function saveLegalNoticeAction(
     sellerType: text(formData.get("sellerType")),
     sellerName: text(formData.get("sellerName")),
     representativeName: text(formData.get("representativeName")),
-    address: text(formData.get("address")),
+    postalCode: text(formData.get("postalCode")),
+    prefectureCode: text(formData.get("prefectureCode")),
+    addressLine: text(formData.get("addressLine")),
+    building: text(formData.get("building")),
     phone: text(formData.get("phone")),
-    deliveryDays: text(formData.get("deliveryDays")),
   };
   const accessToken = await accessTokenOrReopen();
   const validation = validateLegalNotice(input);

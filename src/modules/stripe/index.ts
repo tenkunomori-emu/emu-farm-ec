@@ -12,6 +12,7 @@ import {
 import * as eventNotification from "./event-notification";
 import * as producerAccount from "./producer-account";
 import * as producerAccountStatus from "./producer-account-status";
+import * as producerIdentity from "./producer-identity";
 
 // Stripe の窓口(基本設計書の SYS-042)。Stripe を呼ぶのは、この窓口だけである(SYS-046)。
 // データベースは書かず、Stripe の返事を、頼んだモジュールに返す。
@@ -23,6 +24,7 @@ export { StripeBlockedError } from "./environment";
 export type { StripeEventNotice } from "./event-notification";
 export type { ProducerAccountInput } from "./producer-account";
 export type { ProducerAccountStatus } from "./producer-account-status";
+export type { ProducerIdentity } from "./producer-identity";
 
 export type StripeGateway = {
   // 生産者の Stripe のアカウントを作り、その ID を返す(IF-009)。
@@ -33,6 +35,10 @@ export type StripeGateway = {
   readProducerAccountStatus(
     accountId: string,
   ): Promise<producerAccountStatus.ProducerAccountStatus>;
+  // 生産者が Stripe に登録した情報のうち、特定商取引法に基づく表記に使う項目だけを読む(IF-110)。
+  readProducerIdentity(
+    accountId: string,
+  ): Promise<producerIdentity.ProducerIdentity>;
   // 生産者の画面の、そのページで使う部品を使う許可を作り、client_secret を返す(IF-020)。
   createProducerAccountSession(
     accountId: string,
@@ -73,6 +79,8 @@ export function createStripeGateway(
       producerAccount.createProducerAccount(client, input),
     readProducerAccountStatus: (accountId) =>
       producerAccountStatus.readProducerAccountStatus(client, accountId),
+    readProducerIdentity: (accountId) =>
+      producerIdentity.readProducerIdentity(client, accountId),
     createProducerAccountSession: (accountId, screen) =>
       accountSession.createAccountSession(client, accountId, screen),
     parseEventNotification: (payload, signature) => {

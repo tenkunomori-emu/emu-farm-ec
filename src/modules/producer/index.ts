@@ -62,12 +62,11 @@ export type {
   ShippingOriginInput,
 } from "./profile";
 export {
-  DELIVERY_DAYS_MAX,
-  DELIVERY_DAYS_MIN,
   DISPLAY_NAME_MAX_LENGTH,
   INTRODUCTION_MAX_LENGTH,
   REPRESENTATIVE_NAME_MAX_LENGTH,
-  SELLER_ADDRESS_MAX_LENGTH,
+  SELLER_ADDRESS_LINE_MAX_LENGTH,
+  SELLER_BUILDING_MAX_LENGTH,
   SELLER_NAME_MAX_LENGTH,
   validateLegalNotice,
   validatePage,
@@ -348,5 +347,16 @@ export function saveProducerShippingOrigin(
     { createUserClient },
     accessToken,
     prefectureCode,
+  );
+}
+
+// まだ表記を保存していない生産者の、入力欄の最初の値を、生産者が Stripe に登録した情報から作る(SCR-039。FR-282、IF-110)。
+// 入力欄に入れるだけで、保存も公開もしない。Stripe のアカウントがないときと、Stripe から読めなかったときは、空の値を返す。
+export function getProducerLegalNoticeDefaults(
+  stripeAccountId: string | null,
+): Promise<profile.LegalNoticeInput> {
+  return profile.readLegalNoticeDefaults(
+    { createStripeGateway: () => createStripeGateway() },
+    stripeAccountId,
   );
 }
