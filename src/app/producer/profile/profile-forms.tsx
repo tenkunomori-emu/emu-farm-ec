@@ -140,7 +140,7 @@ export function LegalNoticeForm({
         id={`${prefix}-deliveryDays`}
         name="deliveryDays"
         label="引渡時期(注文から何日以内に発送するか)"
-        hint={`${limits.deliveryDaysMin}から${limits.deliveryDaysMax}までの日数を入れてください。注文から30日を超えて発送する商品は売れません。`}
+        hint={`${limits.deliveryDaysMin}から${limits.deliveryDaysMax}までの日数を入れてください。注文から30日を超えて発送する商品は売れません。American Express で支払われた注文は、ここに入れた日数にかかわらず、注文から7日以内に発送する必要があります。`}
         autoComplete="off"
         inputMode="numeric"
         value={values.deliveryDays}
