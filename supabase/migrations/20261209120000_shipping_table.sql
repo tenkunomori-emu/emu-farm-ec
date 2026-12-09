@@ -206,7 +206,8 @@ begin
   end if;
 
   begin
-    delete from public.shipping_zone_prefectures;
+    -- Supabase は、データの口の接続で、where のない delete を断る(safeupdate)。すべての行を消すため、where true を付ける。
+    delete from public.shipping_zone_prefectures where true;
     insert into public.shipping_zone_prefectures (prefecture_code, zone_id)
     select a.prefecture_code, a.zone_id
     from jsonb_to_recordset(p_assignments) as a (prefecture_code smallint, zone_id uuid);
