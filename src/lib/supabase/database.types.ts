@@ -147,6 +147,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"producer_profiles": {
+                  Row: {
+                    "address": string | null,"delivery_days": number | null,"display_name": string | null,"introduction": string | null,"phone": string | null,"producer_id": string,"representative_name": string | null,"seller_name": string | null,"seller_type": string | null,"shipping_prefecture_code": number | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "address"?: string | null,"delivery_days"?: number | null,"display_name"?: string | null,"introduction"?: string | null,"phone"?: string | null,"producer_id": string,"representative_name"?: string | null,"seller_name"?: string | null,"seller_type"?: string | null,"shipping_prefecture_code"?: number | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "address"?: string | null,"delivery_days"?: number | null,"display_name"?: string | null,"introduction"?: string | null,"phone"?: string | null,"producer_id"?: string,"representative_name"?: string | null,"seller_name"?: string | null,"seller_type"?: string | null,"shipping_prefecture_code"?: number | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "producer_profiles_producer_id_fkey"
+      columns: ["producer_id"]
+isOneToOne: true
+      referencedRelation: "producers"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"producer_stripe_notices": {
                   Row: {
                     "created_at": string,"notification_id": string,"payments_enabled": boolean,"payouts_enabled": boolean,"producer_id": string,"requirements_deadline": string | null,"requirements_due": boolean
@@ -321,9 +341,6 @@ isOneToOne: true
       } },
 "account_confirm_registration":
 { Args: { "p_token_hash": string }; Returns: string
-                           },
-"account_current_admin_id":
-{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "account_current_login_status":
 { Args: Record<PropertyKey, never>; Returns: Database["public"]['CompositeTypes']["account_login_status"]
@@ -553,9 +570,6 @@ isOneToOne: true
 "producer_claim_stripe_account_checks":
 { Args: { "p_limit": number }; Returns: string[]
                            },
-"producer_current_producer_id":
-{ Args: Record<PropertyKey, never>; Returns: string
-                           },
 "producer_find_by_invitation_token":
 { Args: { "p_token_hash": string }; Returns: string
                            },
@@ -614,6 +628,15 @@ isOneToOne: true
                            },
 "producer_resend_invitation":
 { Args: { "p_auth_user_id": string,"p_expires_at": string,"p_invitation_id": string,"p_link_id": string,"p_notification_id": string,"p_session_id": string,"p_token_hash": string }; Returns: string
+                           },
+"producer_save_legal_notice":
+{ Args: { "p_address": string,"p_delivery_days": number,"p_phone": string,"p_representative_name"?: string,"p_seller_name": string,"p_seller_type": string }; Returns: string
+                           },
+"producer_save_page":
+{ Args: { "p_display_name"?: string,"p_introduction"?: string }; Returns: string
+                           },
+"producer_save_shipping_origin":
+{ Args: { "p_prefecture_code": number }; Returns: string
                            },
 "producer_send_invitation":
 { Args: { "p_auth_user_id": string,"p_email": string,"p_expires_at": string,"p_link_id": string,"p_notification_id": string,"p_session_id": string,"p_token_hash": string }; Returns: string

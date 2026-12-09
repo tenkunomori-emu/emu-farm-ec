@@ -6,7 +6,10 @@ import {
   replaceOwner,
 } from "../support/account-fixtures";
 import { enrollFirstFactor } from "../support/e2e-member";
-import { createProducer } from "../support/producer-fixtures";
+import {
+  createProducer,
+  setProducerLegalNotice,
+} from "../support/producer-fixtures";
 import { createTestSupabase } from "../support/supabase";
 
 // 生産者の一覧(SCR-047)から生産者の詳細(SCR-048)を開き、オーナーがアプリケーション手数料の率を変える流れを、
@@ -92,6 +95,13 @@ test("スタッフは、生産者の詳細を見られるが、率を変える�
   const staff = await createStaff(db, { password });
   const producer = await createProducer(db);
   const removed = await createProducer(db, { removed: true });
+  await setProducerLegalNotice(removed.producerId, {
+    sellerName: "外れた牧場",
+    address: "沖縄県那覇市1-1",
+    phone: "0981112222",
+    deliveryDays: 5,
+    shippingPrefectureCode: 47,
+  });
   await signInAsAdmin(page, staff);
 
   await page.goto(`/admin/producers/${producer.producerId}`);
@@ -106,13 +116,32 @@ test("スタッフは、生産者の詳細を見られるが、率を変える�
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "率を変える" })).toHaveCount(0);
 
-  // 役割が外れた生産者も、詳細を見られる(FR-196)。
+  // 公開の情報を、まだ入れていない生産者は、そのことを示す(Issue #326)。
+  const publicProfile = page.getByRole("region", { name: "公開の情報" });
+  await expect(
+    publicProfile
+      .getByRole("definition")
+      .filter({ hasText: "まだ入れていない" }),
+  ).toHaveCount(8);
+
+  // 役割が外れた生産者も、詳細と、役割が外れた時点の表記を見られる(FR-196、TRN-041)。
   await page.goto(`/admin/producers/${removed.producerId}`);
   await expect(
     page.getByRole("definition").filter({ hasText: removed.email }),
   ).toBeVisible();
   await expect(page.getByText("役割が外れた日時")).toBeVisible();
   await expect(page.getByText("外れていない")).toHaveCount(0);
+  await expect(
+    publicProfile.getByRole("definition").filter({ hasText: "外れた牧場" }),
+  ).toBeVisible();
+  await expect(
+    publicProfile
+      .getByRole("definition")
+      .filter({ hasText: "注文から5日以内に発送" }),
+  ).toBeVisible();
+  await expect(
+    publicProfile.getByRole("definition").filter({ hasText: /^沖縄県$/ }),
+  ).toBeVisible();
 
   // 形の違う id と、記録にない生産者は、見つからないと示す。
   await page.goto("/admin/producers/not-a-uuid");

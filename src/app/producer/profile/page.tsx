@@ -1,0 +1,146 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+
+import { requireProducer } from "@/lib/current-producer";
+import {
+  DELIVERY_DAYS_MAX,
+  DELIVERY_DAYS_MIN,
+  DISPLAY_NAME_MAX_LENGTH,
+  getProducerProfile,
+  INTRODUCTION_MAX_LENGTH,
+  REPRESENTATIVE_NAME_MAX_LENGTH,
+  SELLER_ADDRESS_MAX_LENGTH,
+  SELLER_NAME_MAX_LENGTH,
+} from "@/modules/producer";
+
+import { ProducerNav } from "../producer-nav";
+import {
+  LegalNoticeForm,
+  PageForm,
+  type ProfileFormLimits,
+  ShippingOriginForm,
+} from "./profile-forms";
+import { PROFILE_PATH, PROFILE_RESULTS } from "./state";
+
+export const metadata: Metadata = {
+  title: "生産者の情報",
+};
+
+const limits: ProfileFormLimits = {
+  sellerNameMaxLength: SELLER_NAME_MAX_LENGTH,
+  representativeNameMaxLength: REPRESENTATIVE_NAME_MAX_LENGTH,
+  addressMaxLength: SELLER_ADDRESS_MAX_LENGTH,
+  displayNameMaxLength: DISPLAY_NAME_MAX_LENGTH,
+  introductionMaxLength: INTRODUCTION_MAX_LENGTH,
+  deliveryDaysMin: DELIVERY_DAYS_MIN,
+  deliveryDaysMax: DELIVERY_DAYS_MAX,
+};
+
+// 生産者の情報(SCR-039)。特定商取引法に基づく表記(FR-012)、生産者のページの情報(FR-014)、発送元の都道府県(FR-028)を
+// 登録し、更新する。どれも、だれでも読める公開の情報である(生産者のページ(SCR-010)と表記のページ(SCR-011)は、次の Issue で作る)。
+export default function ProducerProfilePage({
+  searchParams,
+}: PageProps<"/producer/profile">) {
+  return (
+    <main className="mx-auto w-full max-w-md flex-1 px-4 py-8">
+      {/* ログインの状態と生産者の役割は、求めのたびに確かめるため、Suspense の中で読む(Next.js の Cache Components)。
+          見出しも中に置き、生産者でない会員には、生産者の画面の見出しを示さない */}
+      <Suspense>
+        <ProducerProfile searchParams={searchParams} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function ProducerProfile({
+  searchParams,
+}: Pick<PageProps<"/producer/profile">, "searchParams">) {
+  const { accessToken, producer } = await requireProducer(PROFILE_PATH);
+  const profile = await getProducerProfile(accessToken, producer.producerId);
+  if (!profile) {
+    // 行は、生産者の役割が付くときに作るため、役割が外れていない生産者では起きない。
+    throw new Error("生産者の公開の情報の行がありません");
+  }
+  const { result } = await searchParams;
+  const message =
+    typeof result === "string" && Object.hasOwn(PROFILE_RESULTS, result)
+      ? PROFILE_RESULTS[result as keyof typeof PROFILE_RESULTS]
+      : null;
+  const notice = profile.legalNotice;
+  // Next.js は、前に開いたページを見えない状態で残し、フォームの状態(useState)も残す。
+  // 保存した値が変わったときに、フォームを作り直すため、最初の値を key にする。
+  const legalNoticeInitial = {
+    sellerType: notice?.sellerType ?? "",
+    sellerName: notice?.sellerName ?? "",
+    representativeName: notice?.representativeName ?? "",
+    address: notice?.address ?? "",
+    phone: notice?.phone ?? "",
+    deliveryDays: notice ? String(notice.deliveryDays) : "",
+  };
+  const pageInitial = {
+    displayName: profile.displayName ?? "",
+    introduction: profile.introduction ?? "",
+  };
+  const shippingOriginInitial = {
+    prefectureCode:
+      profile.shippingPrefectureCode === null
+        ? ""
+        : String(profile.shippingPrefectureCode),
+  };
+
+  return (
+    <>
+      <h1 className="text-2xl font-semibold">生産者の情報</h1>
+      <ProducerNav current={PROFILE_PATH} />
+      {message && (
+        <p
+          role="status"
+          className="mt-6 rounded border border-gray-300 bg-gray-50 p-3"
+        >
+          {message}
+        </p>
+      )}
+
+      <section aria-labelledby="legal-notice-heading" className="mt-8">
+        <h2 id="legal-notice-heading" className="text-xl font-semibold">
+          特定商取引法に基づく表記
+        </h2>
+        <p className="mt-2 text-sm text-gray-700">
+          購入者が、買う前に確かめられるように、だれでも見られるページに示します。表記を入れるまでは、商品を出品できません。
+        </p>
+        <LegalNoticeForm
+          key={JSON.stringify(legalNoticeInitial)}
+          initial={legalNoticeInitial}
+          limits={limits}
+        />
+      </section>
+
+      <section aria-labelledby="producer-page-heading" className="mt-10">
+        <h2 id="producer-page-heading" className="text-xl font-semibold">
+          生産者のページ
+        </h2>
+        <p className="mt-2 text-sm text-gray-700">
+          だれでも見られる、あなたの生産者のページに示します。
+        </p>
+        <PageForm
+          key={JSON.stringify(pageInitial)}
+          initial={pageInitial}
+          limits={limits}
+        />
+      </section>
+
+      <section aria-labelledby="shipping-origin-heading" className="mt-10">
+        <h2 id="shipping-origin-heading" className="text-xl font-semibold">
+          発送元
+        </h2>
+        <p className="mt-2 text-sm text-gray-700">
+          送料は、発送元の都道府県と、送り先の都道府県で決まります。発送元を入れるまでは、商品を出品できません。
+        </p>
+        <ShippingOriginForm
+          key={JSON.stringify(shippingOriginInitial)}
+          initial={shippingOriginInitial}
+        />
+      </section>
+    </>
+  );
+}

@@ -15,15 +15,23 @@ import { requireLoggedInMember } from "./current-member";
 // 役割がない人に、生産者の画面の作りを見せないためである。ページは Suspense の中でこれを呼ぶため、ページの枠を先に返したあとになり、
 // HTTP の状態は 404 にならないことがある(画面に示すものは変わる)。
 //
+// accessToken は、ページが、その人のログインの状態でデータベースを読むために使う(AUTH-040)。
+//
 // 生産者かどうかは、求めのたびに、データベースの今の役割で決める(AUTH-030)。レイアウトは、同じまとまりのページを移るときに
 // 作り直されないため、ここはレイアウトではなく、ページごとに呼ぶ。
-export async function requireProducer(
-  currentPath: string,
-): Promise<{ memberId: string; producer: ProducerScreenState }> {
+export async function requireProducer(currentPath: string): Promise<{
+  memberId: string;
+  accessToken: string;
+  producer: ProducerScreenState;
+}> {
   const member = await requireLoggedInMember(currentPath);
   const producer = await getProducerScreenState(member);
   if (!producer) {
     notFound();
   }
-  return { memberId: member.memberId, producer };
+  return {
+    memberId: member.memberId,
+    accessToken: member.accessToken,
+    producer,
+  };
 }

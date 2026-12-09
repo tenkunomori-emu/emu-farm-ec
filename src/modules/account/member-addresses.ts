@@ -1,6 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import {
+  digitsOnly,
+  domesticPhone,
+  isDomesticPhone,
+  parsePrefectureCode,
+  PREFECTURES,
+} from "@/lib/japanese-address";
 import type { Database } from "@/lib/supabase/database.types";
+import { characterLength } from "@/lib/text-length";
 
 // 送り先の住所(FR-153、FR-154、ENT-002)。
 // ログインした会員のトークンのクライアントで読み書きし、データベースの行ごとの決まりでも守る(SYS-018)。
@@ -10,56 +18,7 @@ export type MemberAddressDeps = {
   createUserClient: (accessToken: string) => SupabaseClient<Database>;
 };
 
-// JIS X 0401 の都道府県の番号の順。番号は、配列の位置に1を足したものである。
-export const PREFECTURES = [
-  "北海道",
-  "青森県",
-  "岩手県",
-  "宮城県",
-  "秋田県",
-  "山形県",
-  "福島県",
-  "茨城県",
-  "栃木県",
-  "群馬県",
-  "埼玉県",
-  "千葉県",
-  "東京都",
-  "神奈川県",
-  "新潟県",
-  "富山県",
-  "石川県",
-  "福井県",
-  "山梨県",
-  "長野県",
-  "岐阜県",
-  "静岡県",
-  "愛知県",
-  "三重県",
-  "滋賀県",
-  "京都府",
-  "大阪府",
-  "兵庫県",
-  "奈良県",
-  "和歌山県",
-  "鳥取県",
-  "島根県",
-  "岡山県",
-  "広島県",
-  "山口県",
-  "徳島県",
-  "香川県",
-  "愛媛県",
-  "高知県",
-  "福岡県",
-  "佐賀県",
-  "長崎県",
-  "熊本県",
-  "大分県",
-  "宮崎県",
-  "鹿児島県",
-  "沖縄県",
-] as const;
+export { PREFECTURES };
 
 // 長さの上限。データベースの決まり(member_addresses の check)と同じにする(SYS-017)。
 export const RECIPIENT_NAME_MAX_LENGTH = 50;
@@ -130,7 +89,7 @@ export function validateMemberAddress(
   const recipientName = input.recipientName.trim();
   if (recipientName === "") {
     errors.recipientName = "required";
-  } else if (recipientName.length > RECIPIENT_NAME_MAX_LENGTH) {
+  } else if (characterLength(recipientName) > RECIPIENT_NAME_MAX_LENGTH) {
     errors.recipientName = "too_long";
   }
 
@@ -141,37 +100,34 @@ export function validateMemberAddress(
     errors.postalCode = "postal_code_invalid";
   }
 
-  const prefectureCode = Number(input.prefectureCode);
+  const prefectureCode = parsePrefectureCode(input.prefectureCode);
   if (input.prefectureCode === "") {
     errors.prefectureCode = "required";
-  } else if (
-    !Number.isInteger(prefectureCode) ||
-    prefectureCode < 1 ||
-    prefectureCode > PREFECTURES.length
-  ) {
+  } else if (prefectureCode === null) {
     errors.prefectureCode = "prefecture_invalid";
   }
 
   const addressLine = input.addressLine.trim();
   if (addressLine === "") {
     errors.addressLine = "required";
-  } else if (addressLine.length > ADDRESS_LINE_MAX_LENGTH) {
+  } else if (characterLength(addressLine) > ADDRESS_LINE_MAX_LENGTH) {
     errors.addressLine = "too_long";
   }
 
   const building = input.building.trim();
-  if (building.length > BUILDING_MAX_LENGTH) {
+  if (characterLength(building) > BUILDING_MAX_LENGTH) {
     errors.building = "too_long";
   }
 
-  const phone = domesticPhone(digitsOnly(input.phone));
+  const phone = domesticPhone(input.phone);
   if (phone === "") {
     errors.phone = "required";
-  } else if (!/^0[0-9]{9,10}$/.test(phone)) {
+  } else if (!isDomesticPhone(phone)) {
     errors.phone = "phone_invalid";
   }
 
-  if (Object.keys(errors).length > 0) {
+  // prefectureCode が null のときは、errors.prefectureCode が入っている。型を絞るために、並べて確かめる。
+  if (Object.keys(errors).length > 0 || prefectureCode === null) {
     return { ok: false, errors };
   }
   return {
@@ -186,18 +142,6 @@ export function validateMemberAddress(
       makeDefault: input.makeDefault,
     },
   };
-}
-
-// 全角の数字と記号を半角にし(NFKC)、ハイフンの仲間と空白を外す。
-function digitsOnly(value: string): string {
-  return value.normalize("NFKC").replace(/[\s\-‐‑‒–—―−ー]/g, "");
-}
-
-// 国番号付きの日本の電話番号(+81 と、続く (0) か 0 があれば、それも)を、0 に直す。
-// ブラウザの自動入力やスマートフォンの連絡先から写すと、この形で入ることがあるため。
-function domesticPhone(value: string): string {
-  const match = /^\+81(?:\(0\)|0)?([0-9]+)$/.exec(value);
-  return match ? `0${match[1]}` : value;
 }
 
 // 送り先の住所の一覧。いつもの送り先を先頭にし、残りは保存した順にする。

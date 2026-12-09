@@ -20,6 +20,7 @@ import { createStripeGateway, type ProducerScreen } from "@/modules/stripe";
 import * as consent from "./consent";
 import * as invitations from "./invitations";
 import * as management from "./management";
+import * as profile from "./profile";
 import * as recipients from "./notification-recipients";
 import * as screen from "./screen";
 import * as stripeAccount from "./stripe-account";
@@ -46,6 +47,32 @@ export type {
   ProducerDetail,
   ProducerSummary,
 } from "./management";
+export type {
+  LegalNotice,
+  LegalNoticeField,
+  LegalNoticeInput,
+  PageField,
+  PageInput,
+  PageValue,
+  ProducerProfile,
+  ProfileInputError,
+  SaveProfileResult,
+  SellerType,
+  ShippingOriginField,
+  ShippingOriginInput,
+} from "./profile";
+export {
+  DELIVERY_DAYS_MAX,
+  DELIVERY_DAYS_MIN,
+  DISPLAY_NAME_MAX_LENGTH,
+  INTRODUCTION_MAX_LENGTH,
+  REPRESENTATIVE_NAME_MAX_LENGTH,
+  SELLER_ADDRESS_MAX_LENGTH,
+  SELLER_NAME_MAX_LENGTH,
+  validateLegalNotice,
+  validatePage,
+  validateShippingOrigin,
+} from "./profile";
 export type {
   ProducerInvitationRecipient,
   ProducerStripeNoticeRecipient,
@@ -280,5 +307,46 @@ export function createProducerScreenSession(
     },
     member,
     producerScreen,
+  );
+}
+
+// 生産者の公開の情報(生産者のページの情報、特定商取引法に基づく表記、発送元の都道府県)を、その人のログインの状態で読む
+// (AUTH-040)。生産者の情報の画面(SCR-039)と、管理者の生産者の詳細(SCR-048)が呼ぶ。読めないときは null を返す。
+export function getProducerProfile(
+  accessToken: string,
+  producerId: string,
+): Promise<profile.ProducerProfile | null> {
+  return profile.getProducerProfile(
+    { createUserClient },
+    accessToken,
+    producerId,
+  );
+}
+
+// 特定商取引法に基づく表記を保存する(SCR-039。FR-012)。入口は、validateLegalNotice で確かめてから呼ぶ。
+export function saveProducerLegalNotice(
+  accessToken: string,
+  value: profile.LegalNotice,
+): Promise<profile.SaveProfileResult> {
+  return profile.saveLegalNotice({ createUserClient }, accessToken, value);
+}
+
+// 生産者のページの情報を保存する(SCR-039。FR-014)。入口は、validatePage で確かめてから呼ぶ。
+export function saveProducerPage(
+  accessToken: string,
+  value: profile.PageValue,
+): Promise<profile.SaveProfileResult> {
+  return profile.savePage({ createUserClient }, accessToken, value);
+}
+
+// 発送元の都道府県を保存する(SCR-039。FR-028)。入口は、validateShippingOrigin で確かめてから呼ぶ。
+export function saveProducerShippingOrigin(
+  accessToken: string,
+  prefectureCode: number,
+): Promise<profile.SaveProfileResult> {
+  return profile.saveShippingOrigin(
+    { createUserClient },
+    accessToken,
+    prefectureCode,
   );
 }

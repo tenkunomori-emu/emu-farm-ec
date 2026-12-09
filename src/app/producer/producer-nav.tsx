@@ -6,6 +6,7 @@ const LINKS = [
   { href: "/producer", label: "生産者の画面" },
   { href: "/producer/onboarding", label: "受け取りの登録" },
   { href: "/producer/settings", label: "受け取りの設定" },
+  { href: "/producer/profile", label: "生産者の情報" },
   { href: "/second-factor/methods", label: "2段階認証の手段" },
   { href: "/account/orders", label: "注文の履歴(購入者の画面)" },
 ] as const;
