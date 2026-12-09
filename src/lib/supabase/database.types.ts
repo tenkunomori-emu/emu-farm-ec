@@ -341,6 +341,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"shipping_table_revision": {
+                  Row: {
+                    "id": boolean,"revision": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: boolean,"revision"?: number
+                  }
+                  Update: {
+                    "id"?: boolean,"revision"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"shipping_zone_prefectures": {
                   Row: {
                     "prefecture_code": number,"zone_id": string
@@ -725,22 +739,22 @@ isOneToOne: false
 { Args: { "p_deadline"?: string,"p_expected_version": number,"p_notification_id": string,"p_payments_enabled": boolean,"p_payouts_enabled"?: boolean,"p_producer_id": string,"p_requirements_due": boolean }; Returns: string
                            },
 "product_delete_shipping_box_size":
-{ Args: { "p_auth_user_id": string,"p_box_size_id": string,"p_session_id": string }; Returns: string
+{ Args: { "p_auth_user_id": string,"p_box_size_id": string,"p_revision": number,"p_session_id": string }; Returns: string
                            },
 "product_delete_shipping_zone":
-{ Args: { "p_auth_user_id": string,"p_session_id": string,"p_zone_id": string }; Returns: string
+{ Args: { "p_auth_user_id": string,"p_revision": number,"p_session_id": string,"p_zone_id": string }; Returns: string
                            },
 "product_replace_shipping_rates":
-{ Args: { "p_auth_user_id": string,"p_box_size_id": string,"p_rates": Json,"p_session_id": string }; Returns: string
+{ Args: { "p_auth_user_id": string,"p_box_size_id": string,"p_rates": Json,"p_revision": number,"p_session_id": string }; Returns: string
                            },
 "product_replace_shipping_zone_prefectures":
-{ Args: { "p_assignments": Json,"p_auth_user_id": string,"p_session_id": string }; Returns: string
+{ Args: { "p_assignments": Json,"p_auth_user_id": string,"p_revision": number,"p_session_id": string }; Returns: string
                            },
 "product_save_shipping_box_size":
-{ Args: { "p_auth_user_id": string,"p_box_size_id": string,"p_name": string,"p_session_id": string,"p_sort_order": number }; Returns: string
+{ Args: { "p_auth_user_id": string,"p_box_size_id": string,"p_name": string,"p_revision": number,"p_session_id": string,"p_sort_order": number }; Returns: string
                            },
 "product_save_shipping_zone":
-{ Args: { "p_auth_user_id": string,"p_name": string,"p_session_id": string,"p_sort_order": number,"p_zone_id": string }; Returns: string
+{ Args: { "p_auth_user_id": string,"p_name": string,"p_revision": number,"p_session_id": string,"p_sort_order": number,"p_zone_id": string }; Returns: string
                            }
           }
           Enums: {

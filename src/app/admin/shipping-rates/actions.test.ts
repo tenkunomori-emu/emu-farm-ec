@@ -46,8 +46,10 @@ const ZONE_A = "40000000-0000-4000-8000-000000000001";
 const ZONE_B = "40000000-0000-4000-8000-000000000002";
 const BOX = "50000000-0000-4000-8000-000000000001";
 
+// どのフォームも、画面を読み込んだときの運賃表の版を送る。
 function form(values: Record<string, string>): FormData {
   const formData = new FormData();
+  formData.set("revision", "7");
   for (const [name, value] of Object.entries(values)) {
     formData.set(name, value);
   }
@@ -68,7 +70,7 @@ describe("地域と箱のサイズの保存", () => {
     await expect(
       submitShippingZone(form({ id: "", name: "関東", sortOrder: "1" })),
     ).rejects.toThrow(back("zone_saved"));
-    expect(mocks.saveShippingZone).toHaveBeenCalledWith("access-token", {
+    expect(mocks.saveShippingZone).toHaveBeenCalledWith("access-token", "7", {
       id: null,
       name: "関東",
       sortOrder: "1",
@@ -82,11 +84,15 @@ describe("地域と箱のサイズの保存", () => {
         form({ id: BOX, name: "60サイズ", sortOrder: "2" }),
       ),
     ).rejects.toThrow(back("box_size_saved"));
-    expect(mocks.saveShippingBoxSize).toHaveBeenCalledWith("access-token", {
-      id: BOX,
-      name: "60サイズ",
-      sortOrder: "2",
-    });
+    expect(mocks.saveShippingBoxSize).toHaveBeenCalledWith(
+      "access-token",
+      "7",
+      {
+        id: BOX,
+        name: "60サイズ",
+        sortOrder: "2",
+      },
+    );
   });
 
   it.each(["invalid", "duplicate", "not_found"])(
@@ -115,6 +121,7 @@ describe("地域と箱のサイズを消す", () => {
       ).rejects.toThrow(back(`zone_${status}`));
       expect(mocks.deleteShippingZone).toHaveBeenCalledWith(
         "access-token",
+        "7",
         ZONE_A,
       );
       await expect(
@@ -122,6 +129,7 @@ describe("地域と箱のサイズを消す", () => {
       ).rejects.toThrow(back(`box_size_${status}`));
       expect(mocks.deleteShippingBoxSize).toHaveBeenCalledWith(
         "access-token",
+        "7",
         BOX,
       );
     },
@@ -136,7 +144,8 @@ describe("都道府県が入る地域の置き換え", () => {
         form({ "zone-1": ZONE_A, "zone-13": "", "zone-47": ZONE_B }),
       ),
     ).rejects.toThrow(back("prefectures_saved"));
-    const assignments = mocks.replaceShippingZonePrefectures.mock.calls[0][1];
+    const assignments = mocks.replaceShippingZonePrefectures.mock.calls[0][2];
+    expect(mocks.replaceShippingZonePrefectures.mock.calls[0][1]).toBe("7");
     expect(assignments).toHaveLength(47);
     expect(assignments[0]).toEqual({ prefectureCode: 1, zoneId: ZONE_A });
     expect(assignments[12]).toEqual({ prefectureCode: 13, zoneId: "" });
@@ -171,6 +180,7 @@ describe("送料の置き換え", () => {
     ).rejects.toThrow(back("rates_saved"));
     expect(mocks.replaceShippingRates).toHaveBeenCalledWith(
       "access-token",
+      "7",
       BOX,
       [
         { fromZoneId: ZONE_A, toZoneId: ZONE_B, amount: "1200" },
@@ -185,6 +195,45 @@ describe("送料の置き換え", () => {
   ])("結果が %s のときは、%s を示すページに戻る", async (status, result) => {
     mocks.replaceShippingRates.mockResolvedValue({ status });
     await expect(submitShippingRates(form({}))).rejects.toThrow(back(result));
+  });
+});
+
+describe("ほかの画面で運賃表が変わっていたとき", () => {
+  it("どの操作も、モジュールが stale を返したときは、保存していないことを示すページに戻る", async () => {
+    for (const mock of [
+      mocks.saveShippingZone,
+      mocks.deleteShippingZone,
+      mocks.replaceShippingZonePrefectures,
+      mocks.saveShippingBoxSize,
+      mocks.deleteShippingBoxSize,
+      mocks.replaceShippingRates,
+    ]) {
+      mock.mockResolvedValue({ status: "stale" });
+    }
+    for (const submit of [
+      submitShippingZone,
+      submitShippingZoneDeletion,
+      submitShippingZonePrefectures,
+      submitShippingBoxSize,
+      submitShippingBoxSizeDeletion,
+      submitShippingRates,
+    ]) {
+      await expect(submit(form({}))).rejects.toThrow(back("stale"));
+    }
+  });
+
+  it("版を送らないフォームは、空の版として渡す(モジュールが、保存しない)", async () => {
+    mocks.deleteShippingZone.mockResolvedValue({ status: "stale" });
+    const formData = new FormData();
+    formData.set("id", ZONE_A);
+    await expect(submitShippingZoneDeletion(formData)).rejects.toThrow(
+      back("stale"),
+    );
+    expect(mocks.deleteShippingZone).toHaveBeenCalledWith(
+      "access-token",
+      "",
+      ZONE_A,
+    );
   });
 });
 

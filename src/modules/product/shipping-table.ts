@@ -46,7 +46,10 @@ export type ShippingRate = {
 
 // 運賃表の全体。zones と boxSizes は、並び順、名前の順に並べる。
 // unassignedPrefectureCodes は、どの地域にも入っていない都道府県の番号である(その送り先には送れない。FR-283)。
+// revision は、読んだときの運賃表の版である。管理の画面は、この値をフォームで送り、書き込みの関数は、
+// 今の版と違うときは保存しない(ほかの管理者があとから保存した値を、古い画面の値で消さないため)。
 export type ShippingTable = {
+  revision: string;
   zones: ShippingZone[];
   boxSizes: ShippingBoxSize[];
   rates: ShippingRate[];
@@ -57,18 +60,27 @@ export const SHIPPING_NAME_MAX_LENGTH = 30;
 export const SHIPPING_SORT_ORDER_MAX = 999;
 export const SHIPPING_RATE_MAX = 99999;
 
+// データの口が1回の読み取りで返す行の数の上限(supabase/config.toml の max_rows)より小さくする。
+const RATES_PAGE_SIZE = 1000;
+
 // 運賃表を読む。
+// 版を、ほかの表より先に読む。読んでいる間に運賃表が変わったときは、古い版を持つことになり、その画面からの保存は断られる。
 export async function getShippingTable(
   deps: ShippingTableReadDeps,
 ): Promise<ShippingTable> {
   const db = deps.createPublicClient();
-  const [zones, prefectures, boxSizes, rates] = await Promise.all([
+  const revision = await db
+    .from("shipping_table_revision")
+    .select("revision")
+    .single();
+  if (revision.error) {
+    throw revision.error;
+  }
+  const [zones, prefectures, boxSizes, rateRows] = await Promise.all([
     db.from("shipping_zones").select("id, name, sort_order"),
     db.from("shipping_zone_prefectures").select("prefecture_code, zone_id"),
     db.from("shipping_box_sizes").select("id, name, sort_order"),
-    db
-      .from("shipping_rates")
-      .select("box_size_id, from_zone_id, to_zone_id, amount"),
+    readAllRates(db),
   ]);
   if (zones.error) {
     throw zones.error;
@@ -79,12 +91,10 @@ export async function getShippingTable(
   if (boxSizes.error) {
     throw boxSizes.error;
   }
-  if (rates.error) {
-    throw rates.error;
-  }
 
   const assigned = new Set(prefectures.data.map((row) => row.prefecture_code));
   return {
+    revision: String(revision.data.revision),
     zones: zones.data
       .map((zone) => ({
         id: zone.id,
@@ -103,7 +113,7 @@ export async function getShippingTable(
         sortOrder: boxSize.sort_order,
       }))
       .sort(bySortOrder),
-    rates: rates.data.map((rate) => ({
+    rates: rateRows.map((rate) => ({
       boxSizeId: rate.box_size_id,
       fromZoneId: rate.from_zone_id,
       toZoneId: rate.to_zone_id,
@@ -113,6 +123,42 @@ export async function getShippingTable(
       (code) => !assigned.has(code),
     ),
   };
+}
+
+type RateRow = Database["public"]["Tables"]["shipping_rates"]["Row"];
+
+// 送料を、すべて読む。送料の行は、箱のサイズの数に、地域の数の2乗をかけた数になり、データの口が1回で返す行の数の上限
+// (max_rows)を超えることがある。上限で切れた表を返すと、管理の画面で空欄になった組み合わせが、保存で消える。
+// 決まった順に並べ、行の数を確かめながら、最後まで読む。読んだ数が、データベースが答えた数に足りないときは、誤りにする。
+async function readAllRates(db: Db): Promise<RateRow[]> {
+  const rows: RateRow[] = [];
+  for (;;) {
+    const page = await db
+      .from("shipping_rates")
+      .select("box_size_id, from_zone_id, to_zone_id, amount", {
+        count: "exact",
+      })
+      .order("box_size_id")
+      .order("from_zone_id")
+      .order("to_zone_id")
+      .range(rows.length, rows.length + RATES_PAGE_SIZE - 1);
+    if (page.error) {
+      throw page.error;
+    }
+    rows.push(...page.data);
+    const total = page.count;
+    if (total === null) {
+      throw new Error("送料の行の数を読めませんでした");
+    }
+    if (rows.length >= total) {
+      return rows;
+    }
+    if (page.data.length === 0) {
+      throw new Error(
+        `送料を最後まで読めませんでした(${rows.length} / ${total} 行)`,
+      );
+    }
+  }
 }
 
 function bySortOrder(
@@ -125,20 +171,22 @@ function bySortOrder(
 // 地域と箱のサイズを保存した結果。
 // saved: 保存した。invalid: 名前(1〜30文字)か並び順(0〜999の整数)が決まりに合わない。
 // duplicate: 同じ名前のものがある。not_found: 記録にない。
+// stale: 画面を読み込んだあとに、ほかの画面で運賃表が変わったため、保存しなかった。
 // not_admin: この画面が、ログインを終えた管理者でない(ほかの画面でログインが終わった、スタッフを外された)。
 export type SaveShippingItemResult = {
-  status: "saved" | "invalid" | "duplicate" | "not_found" | "not_admin";
+  status:
+    "saved" | "invalid" | "duplicate" | "not_found" | "stale" | "not_admin";
 };
 
 // 地域と箱のサイズを消した結果。
 // deleted: 消した。in_use: 使われているため、消さなかった(都道府県が入っている地域、送料が入っている箱のサイズ)。
 export type DeleteShippingItemResult = {
-  status: "deleted" | "in_use" | "not_found" | "not_admin";
+  status: "deleted" | "in_use" | "not_found" | "stale" | "not_admin";
 };
 
 // まとめて置き換えた結果。invalid: 渡した値が決まりに合わないため、何も変えなかった。
 export type ReplaceShippingResult = {
-  status: "saved" | "invalid" | "not_found" | "not_admin";
+  status: "saved" | "invalid" | "not_found" | "stale" | "not_admin";
 };
 
 // 名前と並び順の入力。画面に入れられた文字のまま受け取る。id が null のときは、新しく足す。
@@ -152,11 +200,16 @@ export type ShippingItemInput = {
 export async function saveShippingZone(
   deps: ShippingTableWriteDeps,
   accessToken: string,
+  revision: string,
   input: ShippingItemInput,
 ): Promise<SaveShippingItemResult> {
   const account = await signedInAdmin(deps, accessToken);
   if (!account) {
     return { status: "not_admin" };
+  }
+  const version = parseRevision(revision);
+  if (version === null) {
+    return { status: "stale" };
   }
   const item = parseItem(input);
   if (item === "invalid") {
@@ -166,7 +219,7 @@ export async function saveShippingZone(
     return { status: "not_found" };
   }
   const { data, error } = await deps.db.rpc("product_save_shipping_zone", {
-    ...sessionArgs(account),
+    ...sessionArgs(account, version),
     // データベースの型を作る仕組みは、引数を null にならない型にする。null は、新しく足すことを表す。
     p_zone_id: item.id as string,
     p_name: item.name,
@@ -182,11 +235,16 @@ export async function saveShippingZone(
 export async function saveShippingBoxSize(
   deps: ShippingTableWriteDeps,
   accessToken: string,
+  revision: string,
   input: ShippingItemInput,
 ): Promise<SaveShippingItemResult> {
   const account = await signedInAdmin(deps, accessToken);
   if (!account) {
     return { status: "not_admin" };
+  }
+  const version = parseRevision(revision);
+  if (version === null) {
+    return { status: "stale" };
   }
   const item = parseItem(input);
   if (item === "invalid") {
@@ -196,7 +254,7 @@ export async function saveShippingBoxSize(
     return { status: "not_found" };
   }
   const { data, error } = await deps.db.rpc("product_save_shipping_box_size", {
-    ...sessionArgs(account),
+    ...sessionArgs(account, version),
     p_box_size_id: item.id as string,
     p_name: item.name,
     p_sort_order: item.sortOrder,
@@ -211,17 +269,22 @@ export async function saveShippingBoxSize(
 export async function deleteShippingZone(
   deps: ShippingTableWriteDeps,
   accessToken: string,
+  revision: string,
   zoneId: string,
 ): Promise<DeleteShippingItemResult> {
   const account = await signedInAdmin(deps, accessToken);
   if (!account) {
     return { status: "not_admin" };
   }
+  const version = parseRevision(revision);
+  if (version === null) {
+    return { status: "stale" };
+  }
   if (!UUID_PATTERN.test(zoneId)) {
     return { status: "not_found" };
   }
   const { data, error } = await deps.db.rpc("product_delete_shipping_zone", {
-    ...sessionArgs(account),
+    ...sessionArgs(account, version),
     p_zone_id: zoneId,
   });
   if (error) {
@@ -234,18 +297,23 @@ export async function deleteShippingZone(
 export async function deleteShippingBoxSize(
   deps: ShippingTableWriteDeps,
   accessToken: string,
+  revision: string,
   boxSizeId: string,
 ): Promise<DeleteShippingItemResult> {
   const account = await signedInAdmin(deps, accessToken);
   if (!account) {
     return { status: "not_admin" };
   }
+  const version = parseRevision(revision);
+  if (version === null) {
+    return { status: "stale" };
+  }
   if (!UUID_PATTERN.test(boxSizeId)) {
     return { status: "not_found" };
   }
   const { data, error } = await deps.db.rpc(
     "product_delete_shipping_box_size",
-    { ...sessionArgs(account), p_box_size_id: boxSizeId },
+    { ...sessionArgs(account, version), p_box_size_id: boxSizeId },
   );
   if (error) {
     throw error;
@@ -258,11 +326,16 @@ export async function deleteShippingBoxSize(
 export async function replaceShippingZonePrefectures(
   deps: ShippingTableWriteDeps,
   accessToken: string,
+  revision: string,
   assignments: { prefectureCode: number; zoneId: string }[],
 ): Promise<ReplaceShippingResult> {
   const account = await signedInAdmin(deps, accessToken);
   if (!account) {
     return { status: "not_admin" };
+  }
+  const version = parseRevision(revision);
+  if (version === null) {
+    return { status: "stale" };
   }
   const chosen = assignments.filter((assignment) => assignment.zoneId !== "");
   const codes = new Set(chosen.map((assignment) => assignment.prefectureCode));
@@ -281,7 +354,7 @@ export async function replaceShippingZonePrefectures(
   const { data, error } = await deps.db.rpc(
     "product_replace_shipping_zone_prefectures",
     {
-      ...sessionArgs(account),
+      ...sessionArgs(account, version),
       p_assignments: chosen.map((assignment) => ({
         prefecture_code: assignment.prefectureCode,
         zone_id: assignment.zoneId,
@@ -300,12 +373,17 @@ export async function replaceShippingZonePrefectures(
 export async function replaceShippingRates(
   deps: ShippingTableWriteDeps,
   accessToken: string,
+  revision: string,
   boxSizeId: string,
   entries: { fromZoneId: string; toZoneId: string; amount: string }[],
 ): Promise<ReplaceShippingResult> {
   const account = await signedInAdmin(deps, accessToken);
   if (!account) {
     return { status: "not_admin" };
+  }
+  const version = parseRevision(revision);
+  if (version === null) {
+    return { status: "stale" };
   }
   if (!UUID_PATTERN.test(boxSizeId)) {
     return { status: "not_found" };
@@ -336,7 +414,7 @@ export async function replaceShippingRates(
     });
   }
   const { data, error } = await deps.db.rpc("product_replace_shipping_rates", {
-    ...sessionArgs(account),
+    ...sessionArgs(account, version),
     p_box_size_id: boxSizeId,
     p_rates: rates,
   });
@@ -355,11 +433,20 @@ async function signedInAdmin(
   return account?.accountKind === "admin" ? account : null;
 }
 
-function sessionArgs(account: SignedInAccount) {
+function sessionArgs(account: SignedInAccount, revision: number) {
   return {
     p_session_id: account.sessionId,
     p_auth_user_id: account.authUserId,
+    p_revision: revision,
   };
+}
+
+// フォームが送った版を、数に直す。形が違うときは、null を返す(古い画面と同じに扱い、保存しない)。
+function parseRevision(value: string): number | null {
+  if (!/^[0-9]{1,15}$/.test(value)) {
+    return null;
+  }
+  return Number(value);
 }
 
 // 名前と並び順を確かめる。名前は、前後の空白を除き、1〜30文字。並び順は、0〜999の整数。
@@ -400,6 +487,7 @@ function saveStatus(data: string): SaveShippingItemResult["status"] {
     case "invalid":
     case "duplicate":
     case "not_found":
+    case "stale":
       return data;
     case "rejected":
       return "not_admin";
@@ -413,6 +501,7 @@ function deleteStatus(data: string): DeleteShippingItemResult["status"] {
     case "deleted":
     case "in_use":
     case "not_found":
+    case "stale":
       return data;
     case "rejected":
       return "not_admin";
@@ -426,6 +515,7 @@ function replaceStatus(data: string): ReplaceShippingResult["status"] {
     case "saved":
     case "invalid":
     case "not_found":
+    case "stale":
       return data;
     case "rejected":
       return "not_admin";

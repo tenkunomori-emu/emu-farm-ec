@@ -37,27 +37,41 @@ export function getShippingTable(): Promise<shippingTable.ShippingTable> {
 // 地域を足す、または、名前と並び順を変える(SCR-050。FR-029)。
 export function saveShippingZone(
   accessToken: string,
+  revision: string,
   input: shippingTable.ShippingItemInput,
 ): Promise<shippingTable.SaveShippingItemResult> {
-  return shippingTable.saveShippingZone(writeDeps(), accessToken, input);
+  return shippingTable.saveShippingZone(
+    writeDeps(),
+    accessToken,
+    revision,
+    input,
+  );
 }
 
 // 地域を消す(SCR-050。FR-029)。
 export function deleteShippingZone(
   accessToken: string,
+  revision: string,
   zoneId: string,
 ): Promise<shippingTable.DeleteShippingItemResult> {
-  return shippingTable.deleteShippingZone(writeDeps(), accessToken, zoneId);
+  return shippingTable.deleteShippingZone(
+    writeDeps(),
+    accessToken,
+    revision,
+    zoneId,
+  );
 }
 
 // 都道府県が入る地域を、まとめて置き換える(SCR-050。FR-029)。
 export function replaceShippingZonePrefectures(
   accessToken: string,
+  revision: string,
   assignments: { prefectureCode: number; zoneId: string }[],
 ): Promise<shippingTable.ReplaceShippingResult> {
   return shippingTable.replaceShippingZonePrefectures(
     writeDeps(),
     accessToken,
+    revision,
     assignments,
   );
 }
@@ -65,19 +79,27 @@ export function replaceShippingZonePrefectures(
 // 箱のサイズを足す、または、名前と並び順を変える(SCR-050。FR-029)。
 export function saveShippingBoxSize(
   accessToken: string,
+  revision: string,
   input: shippingTable.ShippingItemInput,
 ): Promise<shippingTable.SaveShippingItemResult> {
-  return shippingTable.saveShippingBoxSize(writeDeps(), accessToken, input);
+  return shippingTable.saveShippingBoxSize(
+    writeDeps(),
+    accessToken,
+    revision,
+    input,
+  );
 }
 
 // 箱のサイズを消す(SCR-050。FR-029)。
 export function deleteShippingBoxSize(
   accessToken: string,
+  revision: string,
   boxSizeId: string,
 ): Promise<shippingTable.DeleteShippingItemResult> {
   return shippingTable.deleteShippingBoxSize(
     writeDeps(),
     accessToken,
+    revision,
     boxSizeId,
   );
 }
@@ -85,12 +107,14 @@ export function deleteShippingBoxSize(
 // 1つの箱のサイズの送料を、まとめて置き換える(SCR-050。FR-029)。
 export function replaceShippingRates(
   accessToken: string,
+  revision: string,
   boxSizeId: string,
   entries: { fromZoneId: string; toZoneId: string; amount: string }[],
 ): Promise<shippingTable.ReplaceShippingResult> {
   return shippingTable.replaceShippingRates(
     writeDeps(),
     accessToken,
+    revision,
     boxSizeId,
     entries,
   );

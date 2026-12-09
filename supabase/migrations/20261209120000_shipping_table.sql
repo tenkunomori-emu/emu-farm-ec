@@ -54,17 +54,31 @@ create table public.shipping_rates (
 create index shipping_rates_from_zone_idx on public.shipping_rates (from_zone_id);
 create index shipping_rates_to_zone_idx on public.shipping_rates (to_zone_id);
 
+-- 運賃表の版。1行だけを持ち、運賃表の書き込みが成功するたびに、1つ増える。
+-- 管理の画面は、読み込んだときの版をフォームで送り、書き込みの関数は、今の版と違うときは保存しない。
+-- 都道府県と送料の保存は、画面の値でまとめて置き換えるため、古い画面から保存すると、ほかの管理者があとから保存した値を消し、
+-- 送れない送り先(FR-283)が、だれも気づかないままできる。これを防ぐ。
+create table public.shipping_table_revision (
+  id boolean primary key default true
+    constraint shipping_table_revision_single_row_check check (id),
+  revision bigint not null default 0
+);
+
+insert into public.shipping_table_revision default values;
+
 -- 運賃表は、だれでも読める(「読み書きできる範囲」の「だれでも読めるもの」、FR-030)。
 -- 書き込みの権限は、どの立場にも出さない。管理者は、下の書き込みの関数で書く。
 alter table public.shipping_zones enable row level security;
 alter table public.shipping_zone_prefectures enable row level security;
 alter table public.shipping_box_sizes enable row level security;
 alter table public.shipping_rates enable row level security;
+alter table public.shipping_table_revision enable row level security;
 
 grant select on public.shipping_zones to anon, authenticated;
 grant select on public.shipping_zone_prefectures to anon, authenticated;
 grant select on public.shipping_box_sizes to anon, authenticated;
 grant select on public.shipping_rates to anon, authenticated;
+grant select on public.shipping_table_revision to anon, authenticated;
 
 create policy shipping_zones_select_all on public.shipping_zones
   for select to anon, authenticated using (true);
@@ -73,6 +87,8 @@ create policy shipping_zone_prefectures_select_all on public.shipping_zone_prefe
 create policy shipping_box_sizes_select_all on public.shipping_box_sizes
   for select to anon, authenticated using (true);
 create policy shipping_rates_select_all on public.shipping_rates
+  for select to anon, authenticated using (true);
+create policy shipping_table_revision_select_all on public.shipping_table_revision
   for select to anon, authenticated using (true);
 
 -- この画面が、ログインを終えた(2段階目を終えた)、外されていない管理者(オーナーまたはスタッフ)のログインの状態なら、
@@ -107,21 +123,10 @@ begin
 end;
 $$;
 
--- 下の書き込みの関数は、Next.js のアプリが、管理用の鍵で呼ぶ(AUTH-041 の (2))。authenticated に付けないのは、
--- ほかの管理者の書き込みの関数と同じく、この画面のログインの状態を、Next.js のアプリが確かめてから渡すためである。
--- どの関数も、最初に、この画面が、ログインを終えた、外されていない管理者であることを確かめ、違うときは rejected を返す。
--- 運賃表の表を書き換えるため、定義した者(postgres)の権限で動かす。
-
--- 地域を足す(p_zone_id が null)、または、名前と並び順を変える。
--- 返す値: saved(保存した)、invalid(名前か並び順が決まりに合わない)、duplicate(同じ名前の地域がある)、
--- not_found(記録にない地域)、rejected。
-create function public.product_save_shipping_zone(
-  p_session_id uuid,
-  p_auth_user_id uuid,
-  p_zone_id uuid,
-  p_name text,
-  p_sort_order smallint
-)
+-- 運賃表の書き込みを始める。この画面が管理者でないときは rejected、画面を読み込んだときの版(p_revision)が今の版と違うときは
+-- stale、書き込んでよいときは null を返す。下の書き込みの関数の最初で使う。
+-- 版は、上の関数が書き込みを1つずつ順に行わせているため、確かめたあとに、ほかの書き込みでは変わらない。
+create function private.product_begin_shipping_table_write(p_session_id uuid, p_auth_user_id uuid, p_revision bigint)
 returns text
 language plpgsql
 security definer
@@ -130,6 +135,54 @@ as $$
 begin
   if private.product_lock_shipping_table_admin(p_session_id, p_auth_user_id) is null then
     return 'rejected';
+  end if;
+
+  if p_revision is null or p_revision <> (select revision from public.shipping_table_revision) then
+    return 'stale';
+  end if;
+  return null;
+end;
+$$;
+
+-- 運賃表の版を、1つ増やす。書き込みが成功したときに、下の書き込みの関数の最後で使う。
+create function private.product_bump_shipping_table_revision()
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.shipping_table_revision set revision = revision + 1 where id;
+$$;
+
+-- 下の書き込みの関数は、Next.js のアプリが、管理用の鍵で呼ぶ(AUTH-041 の (2))。authenticated に付けないのは、
+-- ほかの管理者の書き込みの関数と同じく、この画面のログインの状態を、Next.js のアプリが確かめてから渡すためである。
+-- どの関数も、最初に、この画面が、ログインを終えた、外されていない管理者であることを確かめ、違うときは rejected を返す。
+-- 次に、画面を読み込んだときの版(p_revision)を確かめ、今の版と違うときは、何も変えずに stale を返す。
+-- 保存したとき、消したときは、版を1つ増やす。
+-- 運賃表の表を書き換えるため、定義した者(postgres)の権限で動かす。
+
+-- 地域を足す(p_zone_id が null)、または、名前と並び順を変える。
+-- 返す値: saved(保存した)、invalid(名前か並び順が決まりに合わない)、duplicate(同じ名前の地域がある)、
+-- not_found(記録にない地域)、stale、rejected。
+create function public.product_save_shipping_zone(
+  p_session_id uuid,
+  p_auth_user_id uuid,
+  p_zone_id uuid,
+  p_name text,
+  p_sort_order smallint,
+  p_revision bigint
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_refused text;
+begin
+  v_refused := private.product_begin_shipping_table_write(p_session_id, p_auth_user_id, p_revision);
+  if v_refused is not null then
+    return v_refused;
   end if;
 
   begin
@@ -149,23 +202,27 @@ begin
     when unique_violation then
       return 'duplicate';
   end;
+  perform private.product_bump_shipping_table_revision();
   return 'saved';
 end;
 $$;
 
-grant execute on function public.product_save_shipping_zone(uuid, uuid, uuid, text, smallint) to service_role;
+grant execute on function public.product_save_shipping_zone(uuid, uuid, uuid, text, smallint, bigint) to service_role;
 
 -- 地域を消す。都道府県が入っている地域は、消さない。消した地域の送料は、一緒に消える。
--- 返す値: deleted(消した)、in_use(都道府県が入っている)、not_found(記録にない地域)、rejected。
-create function public.product_delete_shipping_zone(p_session_id uuid, p_auth_user_id uuid, p_zone_id uuid)
+-- 返す値: deleted(消した)、in_use(都道府県が入っている)、not_found(記録にない地域)、stale、rejected。
+create function public.product_delete_shipping_zone(p_session_id uuid, p_auth_user_id uuid, p_zone_id uuid, p_revision bigint)
 returns text
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_refused text;
 begin
-  if private.product_lock_shipping_table_admin(p_session_id, p_auth_user_id) is null then
-    return 'rejected';
+  v_refused := private.product_begin_shipping_table_write(p_session_id, p_auth_user_id, p_revision);
+  if v_refused is not null then
+    return v_refused;
   end if;
 
   if exists (select 1 from public.shipping_zone_prefectures where zone_id = p_zone_id) then
@@ -176,29 +233,34 @@ begin
   if not found then
     return 'not_found';
   end if;
+  perform private.product_bump_shipping_table_revision();
   return 'deleted';
 end;
 $$;
 
-grant execute on function public.product_delete_shipping_zone(uuid, uuid, uuid) to service_role;
+grant execute on function public.product_delete_shipping_zone(uuid, uuid, uuid, bigint) to service_role;
 
 -- 都道府県が入る地域を、まとめて置き換える。p_assignments は、[{"prefecture_code": 1, "zone_id": "…"}, …] の形で、
 -- 地域に入れる都道府県だけを渡す。渡さなかった都道府県は、どの地域にも入らない(その送り先には送れない。FR-283)。
 -- 同じ都道府県を2回渡したとき、都道府県の番号が範囲の外のとき、記録にない地域を指したときは、何も変えない。
--- 返す値: saved(保存した)、invalid(渡した値が決まりに合わない)、rejected。
+-- 返す値: saved(保存した)、invalid(渡した値が決まりに合わない)、stale、rejected。
 create function public.product_replace_shipping_zone_prefectures(
   p_session_id uuid,
   p_auth_user_id uuid,
-  p_assignments jsonb
+  p_assignments jsonb,
+  p_revision bigint
 )
 returns text
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_refused text;
 begin
-  if private.product_lock_shipping_table_admin(p_session_id, p_auth_user_id) is null then
-    return 'rejected';
+  v_refused := private.product_begin_shipping_table_write(p_session_id, p_auth_user_id, p_revision);
+  if v_refused is not null then
+    return v_refused;
   end if;
 
   if p_assignments is null or jsonb_typeof(p_assignments) <> 'array' then
@@ -217,29 +279,34 @@ begin
       or invalid_text_representation or numeric_value_out_of_range or datatype_mismatch then
       return 'invalid';
   end;
+  perform private.product_bump_shipping_table_revision();
   return 'saved';
 end;
 $$;
 
-grant execute on function public.product_replace_shipping_zone_prefectures(uuid, uuid, jsonb) to service_role;
+grant execute on function public.product_replace_shipping_zone_prefectures(uuid, uuid, jsonb, bigint) to service_role;
 
 -- 箱のサイズを足す(p_box_size_id が null)、または、名前と並び順を変える。
--- 返す値: saved、invalid、duplicate(同じ名前の箱のサイズがある)、not_found(記録にない箱のサイズ)、rejected。
+-- 返す値: saved、invalid、duplicate(同じ名前の箱のサイズがある)、not_found(記録にない箱のサイズ)、stale、rejected。
 create function public.product_save_shipping_box_size(
   p_session_id uuid,
   p_auth_user_id uuid,
   p_box_size_id uuid,
   p_name text,
-  p_sort_order smallint
+  p_sort_order smallint,
+  p_revision bigint
 )
 returns text
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_refused text;
 begin
-  if private.product_lock_shipping_table_admin(p_session_id, p_auth_user_id) is null then
-    return 'rejected';
+  v_refused := private.product_begin_shipping_table_write(p_session_id, p_auth_user_id, p_revision);
+  if v_refused is not null then
+    return v_refused;
   end if;
 
   begin
@@ -259,24 +326,28 @@ begin
     when unique_violation then
       return 'duplicate';
   end;
+  perform private.product_bump_shipping_table_revision();
   return 'saved';
 end;
 $$;
 
-grant execute on function public.product_save_shipping_box_size(uuid, uuid, uuid, text, smallint) to service_role;
+grant execute on function public.product_save_shipping_box_size(uuid, uuid, uuid, text, smallint, bigint) to service_role;
 
 -- 箱のサイズを消す。送料が入っている箱のサイズは、消さない(送料を空にして保存してから消す)。
 -- 商品が使っている箱のサイズを消せないようにする決まりは、商品の表を作るマイグレーションで足す。
--- 返す値: deleted、in_use(送料が入っている)、not_found(記録にない箱のサイズ)、rejected。
-create function public.product_delete_shipping_box_size(p_session_id uuid, p_auth_user_id uuid, p_box_size_id uuid)
+-- 返す値: deleted、in_use(送料が入っている)、not_found(記録にない箱のサイズ)、stale、rejected。
+create function public.product_delete_shipping_box_size(p_session_id uuid, p_auth_user_id uuid, p_box_size_id uuid, p_revision bigint)
 returns text
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_refused text;
 begin
-  if private.product_lock_shipping_table_admin(p_session_id, p_auth_user_id) is null then
-    return 'rejected';
+  v_refused := private.product_begin_shipping_table_write(p_session_id, p_auth_user_id, p_revision);
+  if v_refused is not null then
+    return v_refused;
   end if;
 
   if exists (select 1 from public.shipping_rates where box_size_id = p_box_size_id) then
@@ -287,30 +358,35 @@ begin
   if not found then
     return 'not_found';
   end if;
+  perform private.product_bump_shipping_table_revision();
   return 'deleted';
 end;
 $$;
 
-grant execute on function public.product_delete_shipping_box_size(uuid, uuid, uuid) to service_role;
+grant execute on function public.product_delete_shipping_box_size(uuid, uuid, uuid, bigint) to service_role;
 
 -- 1つの箱のサイズの送料を、まとめて置き換える。p_rates は、[{"from_zone_id": "…", "to_zone_id": "…", "amount": 1000}, …] の形で、
 -- 額を入れた組み合わせだけを渡す。渡さなかった組み合わせは、行を持たない(その組み合わせには送れない。FR-283)。
 -- 同じ組み合わせを2回渡したとき、額が範囲の外のとき、記録にない地域を指したときは、何も変えない。
--- 返す値: saved、invalid(渡した値が決まりに合わない)、not_found(記録にない箱のサイズ)、rejected。
+-- 返す値: saved、invalid(渡した値が決まりに合わない)、not_found(記録にない箱のサイズ)、stale、rejected。
 create function public.product_replace_shipping_rates(
   p_session_id uuid,
   p_auth_user_id uuid,
   p_box_size_id uuid,
-  p_rates jsonb
+  p_rates jsonb,
+  p_revision bigint
 )
 returns text
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_refused text;
 begin
-  if private.product_lock_shipping_table_admin(p_session_id, p_auth_user_id) is null then
-    return 'rejected';
+  v_refused := private.product_begin_shipping_table_write(p_session_id, p_auth_user_id, p_revision);
+  if v_refused is not null then
+    return v_refused;
   end if;
 
   if not exists (select 1 from public.shipping_box_sizes where id = p_box_size_id) then
@@ -332,8 +408,9 @@ begin
       or invalid_text_representation or numeric_value_out_of_range or datatype_mismatch then
       return 'invalid';
   end;
+  perform private.product_bump_shipping_table_revision();
   return 'saved';
 end;
 $$;
 
-grant execute on function public.product_replace_shipping_rates(uuid, uuid, uuid, jsonb) to service_role;
+grant execute on function public.product_replace_shipping_rates(uuid, uuid, uuid, jsonb, bigint) to service_role;
