@@ -29,8 +29,8 @@ export type ShippingZone = {
   prefectureCodes: number[];
 };
 
-// 箱のサイズ(ENT-034)。
-export type ShippingBoxSize = {
+// 配送方法(ENT-034)。
+export type ShippingMethod = {
   id: string;
   name: string;
   sortOrder: number;
@@ -38,20 +38,20 @@ export type ShippingBoxSize = {
 
 // 送料(ENT-011)。amount は、税込みの額(円)である。
 export type ShippingRate = {
-  boxSizeId: string;
+  shippingMethodId: string;
   fromZoneId: string;
   toZoneId: string;
   amount: number;
 };
 
-// 運賃表の全体。zones と boxSizes は、並び順、名前の順に並べる。
+// 運賃表の全体。zones と methods は、並び順、名前の順に並べる。
 // unassignedPrefectureCodes は、どの地域にも入っていない都道府県の番号である(その送り先には送れない。FR-283)。
 // revision は、読んだときの運賃表の版である。管理の画面は、この値をフォームで送り、書き込みの関数は、
 // 今の版と違うときは保存しない(ほかの管理者があとから保存した値を、古い画面の値で消さないため)。
 export type ShippingTable = {
   revision: string;
   zones: ShippingZone[];
-  boxSizes: ShippingBoxSize[];
+  methods: ShippingMethod[];
   rates: ShippingRate[];
   unassignedPrefectureCodes: number[];
 };
@@ -78,10 +78,10 @@ export async function getShippingTable(
   if (revision.error) {
     throw revision.error;
   }
-  const [zones, prefectures, boxSizes, rateRows] = await Promise.all([
+  const [zones, prefectures, methods, rateRows] = await Promise.all([
     db.from("shipping_zones").select("id, name, sort_order"),
     db.from("shipping_zone_prefectures").select("prefecture_code, zone_id"),
-    db.from("shipping_box_sizes").select("id, name, sort_order"),
+    db.from("shipping_methods").select("id, name, sort_order"),
     readAllRates(db),
   ]);
   if (zones.error) {
@@ -90,8 +90,8 @@ export async function getShippingTable(
   if (prefectures.error) {
     throw prefectures.error;
   }
-  if (boxSizes.error) {
-    throw boxSizes.error;
+  if (methods.error) {
+    throw methods.error;
   }
 
   const assigned = new Set(prefectures.data.map((row) => row.prefecture_code));
@@ -108,15 +108,15 @@ export async function getShippingTable(
           .sort((a, b) => a - b),
       }))
       .sort(bySortOrder),
-    boxSizes: boxSizes.data
-      .map((boxSize) => ({
-        id: boxSize.id,
-        name: boxSize.name,
-        sortOrder: boxSize.sort_order,
+    methods: methods.data
+      .map((method) => ({
+        id: method.id,
+        name: method.name,
+        sortOrder: method.sort_order,
       }))
       .sort(bySortOrder),
     rates: rateRows.map((rate) => ({
-      boxSizeId: rate.box_size_id,
+      shippingMethodId: rate.shipping_method_id,
       fromZoneId: rate.from_zone_id,
       toZoneId: rate.to_zone_id,
       amount: rate.amount,
@@ -129,7 +129,7 @@ export async function getShippingTable(
 
 type RateRow = Database["public"]["Tables"]["shipping_rates"]["Row"];
 
-// 送料を、すべて読む。送料の行は、箱のサイズの数に、地域の数の2乗をかけた数になり、データの口が1回で返す行の数の上限
+// 送料を、すべて読む。送料の行は、配送方法の数に、地域の数の2乗をかけた数になり、データの口が1回で返す行の数の上限
 // (max_rows)を超えることがある。上限で切れた表を返すと、管理の画面で空欄になった組み合わせが、保存で消える。
 // 決まった順に並べ、行の数を確かめながら、最後まで読む。読んだ数が、データベースが答えた数に足りないときは、誤りにする。
 async function readAllRates(db: Db): Promise<RateRow[]> {
@@ -137,10 +137,10 @@ async function readAllRates(db: Db): Promise<RateRow[]> {
   for (;;) {
     const page = await db
       .from("shipping_rates")
-      .select("box_size_id, from_zone_id, to_zone_id, amount", {
+      .select("shipping_method_id, from_zone_id, to_zone_id, amount", {
         count: "exact",
       })
-      .order("box_size_id")
+      .order("shipping_method_id")
       .order("from_zone_id")
       .order("to_zone_id")
       .range(rows.length, rows.length + RATES_PAGE_SIZE - 1);
@@ -170,7 +170,7 @@ function bySortOrder(
   return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "ja");
 }
 
-// 地域と箱のサイズを保存した結果。
+// 地域と配送方法を保存した結果。
 // saved: 保存した。invalid: 名前(1〜30文字)か並び順(0〜999の整数)が決まりに合わない。
 // duplicate: 同じ名前のものがある。not_found: 記録にない。
 // stale: 画面を読み込んだあとに、ほかの画面で運賃表が変わったため、保存しなかった。
@@ -180,8 +180,8 @@ export type SaveShippingItemResult = {
     "saved" | "invalid" | "duplicate" | "not_found" | "stale" | "not_admin";
 };
 
-// 地域と箱のサイズを消した結果。
-// deleted: 消した。in_use: 使われているため、消さなかった(都道府県が入っている地域、送料が入っている箱のサイズ)。
+// 地域と配送方法を消した結果。
+// deleted: 消した。in_use: 使われているため、消さなかった(都道府県が入っている地域、送料が入っている配送方法)。
 export type DeleteShippingItemResult = {
   status: "deleted" | "in_use" | "not_found" | "stale" | "not_admin";
 };
@@ -233,8 +233,8 @@ export async function saveShippingZone(
   return { status: saveStatus(data) };
 }
 
-// 箱のサイズを足す、または、名前と並び順を変える。
-export async function saveShippingBoxSize(
+// 配送方法を足す、または、名前と並び順を変える。
+export async function saveShippingMethod(
   deps: ShippingTableWriteDeps,
   accessToken: string,
   revision: string,
@@ -255,9 +255,9 @@ export async function saveShippingBoxSize(
   if (item === "not_found") {
     return { status: "not_found" };
   }
-  const { data, error } = await deps.db.rpc("product_save_shipping_box_size", {
+  const { data, error } = await deps.db.rpc("product_save_shipping_method", {
     ...sessionArgs(account, version),
-    p_box_size_id: item.id as string,
+    p_shipping_method_id: item.id as string,
     p_name: item.name,
     p_sort_order: item.sortOrder,
   });
@@ -295,12 +295,12 @@ export async function deleteShippingZone(
   return { status: deleteStatus(data) };
 }
 
-// 箱のサイズを消す。送料が入っている箱のサイズは、消さない。
-export async function deleteShippingBoxSize(
+// 配送方法を消す。送料が入っている配送方法は、消さない。
+export async function deleteShippingMethod(
   deps: ShippingTableWriteDeps,
   accessToken: string,
   revision: string,
-  boxSizeId: string,
+  shippingMethodId: string,
 ): Promise<DeleteShippingItemResult> {
   const account = await signedInAdmin(deps, accessToken);
   if (!account) {
@@ -310,13 +310,13 @@ export async function deleteShippingBoxSize(
   if (version === null) {
     return { status: "stale" };
   }
-  if (!UUID_PATTERN.test(boxSizeId)) {
+  if (!UUID_PATTERN.test(shippingMethodId)) {
     return { status: "not_found" };
   }
-  const { data, error } = await deps.db.rpc(
-    "product_delete_shipping_box_size",
-    { ...sessionArgs(account, version), p_box_size_id: boxSizeId },
-  );
+  const { data, error } = await deps.db.rpc("product_delete_shipping_method", {
+    ...sessionArgs(account, version),
+    p_shipping_method_id: shippingMethodId,
+  });
   if (error) {
     throw error;
   }
@@ -369,14 +369,14 @@ export async function replaceShippingZonePrefectures(
   return { status: replaceStatus(data) };
 }
 
-// 1つの箱のサイズの送料を、まとめて置き換える。entries は、発送元と送り先の地域の id と、画面に入れられた額の文字である。
+// 1つの配送方法の送料を、まとめて置き換える。entries は、発送元と送り先の地域の id と、画面に入れられた額の文字である。
 // 額が空の組み合わせは、行を持たない(その組み合わせには送れない。FR-283)。
 // 額は、0〜99,999の整数だけを受け付ける。1つでも決まりに合わないときは、何も変えない。
 export async function replaceShippingRates(
   deps: ShippingTableWriteDeps,
   accessToken: string,
   revision: string,
-  boxSizeId: string,
+  shippingMethodId: string,
   entries: { fromZoneId: string; toZoneId: string; amount: string }[],
 ): Promise<ReplaceShippingResult> {
   const account = await signedInAdmin(deps, accessToken);
@@ -387,7 +387,7 @@ export async function replaceShippingRates(
   if (version === null) {
     return { status: "stale" };
   }
-  if (!UUID_PATTERN.test(boxSizeId)) {
+  if (!UUID_PATTERN.test(shippingMethodId)) {
     return { status: "not_found" };
   }
   const rates: { from_zone_id: string; to_zone_id: string; amount: number }[] =
@@ -417,7 +417,7 @@ export async function replaceShippingRates(
   }
   const { data, error } = await deps.db.rpc("product_replace_shipping_rates", {
     ...sessionArgs(account, version),
-    p_box_size_id: boxSizeId,
+    p_shipping_method_id: shippingMethodId,
     p_rates: rates,
   });
   if (error) {

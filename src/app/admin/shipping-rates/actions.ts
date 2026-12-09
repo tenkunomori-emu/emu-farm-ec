@@ -5,11 +5,11 @@ import { redirect } from "next/navigation";
 import { PREFECTURES } from "@/lib/japanese-address";
 import { ADMIN_LOGIN_PATH } from "@/modules/account";
 import {
-  deleteShippingBoxSize,
+  deleteShippingMethod,
   deleteShippingZone,
   replaceShippingRates,
   replaceShippingZonePrefectures,
-  saveShippingBoxSize,
+  saveShippingMethod,
   saveShippingZone,
 } from "@/modules/product";
 
@@ -92,10 +92,10 @@ export async function submitShippingZonePrefectures(
   }
 }
 
-// 箱のサイズを足す、または、名前と並び順を変える(FR-029)。
-export async function submitShippingBoxSize(formData: FormData): Promise<void> {
+// 配送方法を足す、または、名前と並び順を変える(FR-029)。
+export async function submitShippingMethod(formData: FormData): Promise<void> {
   const accessToken = await adminAccessToken();
-  const result = await saveShippingBoxSize(
+  const result = await saveShippingMethod(
     accessToken,
     revisionOf(formData),
     itemInput(formData),
@@ -105,7 +105,7 @@ export async function submitShippingBoxSize(formData: FormData): Promise<void> {
     case "invalid":
     case "duplicate":
     case "not_found":
-      back(`box_size_${result.status}`);
+      back(`method_${result.status}`);
     case "stale":
       back("stale");
     case "not_admin":
@@ -113,12 +113,12 @@ export async function submitShippingBoxSize(formData: FormData): Promise<void> {
   }
 }
 
-// 箱のサイズを消す(FR-029)。
-export async function submitShippingBoxSizeDeletion(
+// 配送方法を消す(FR-029)。
+export async function submitShippingMethodDeletion(
   formData: FormData,
 ): Promise<void> {
   const accessToken = await adminAccessToken();
-  const result = await deleteShippingBoxSize(
+  const result = await deleteShippingMethod(
     accessToken,
     revisionOf(formData),
     text(formData.get("id")),
@@ -127,7 +127,7 @@ export async function submitShippingBoxSizeDeletion(
     case "deleted":
     case "in_use":
     case "not_found":
-      back(`box_size_${result.status}`);
+      back(`method_${result.status}`);
     case "stale":
       back("stale");
     case "not_admin":
@@ -135,7 +135,7 @@ export async function submitShippingBoxSizeDeletion(
   }
 }
 
-// 1つの箱のサイズの送料を、まとめて置き換える(FR-029)。
+// 1つの配送方法の送料を、まとめて置き換える(FR-029)。
 // フォームは、額の入力欄を、rate:<発送元の地域の id>:<送り先の地域の id> の名前で送る。
 export async function submitShippingRates(formData: FormData): Promise<void> {
   const accessToken = await adminAccessToken();
@@ -150,7 +150,7 @@ export async function submitShippingRates(formData: FormData): Promise<void> {
   const result = await replaceShippingRates(
     accessToken,
     revisionOf(formData),
-    text(formData.get("boxSizeId")),
+    text(formData.get("shippingMethodId")),
     entries,
   );
   switch (result.status) {
@@ -159,7 +159,7 @@ export async function submitShippingRates(formData: FormData): Promise<void> {
     case "invalid":
       back("rates_invalid");
     case "not_found":
-      back("box_size_not_found");
+      back("method_not_found");
     case "stale":
       back("stale");
     case "not_admin":

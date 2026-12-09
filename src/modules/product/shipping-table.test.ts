@@ -3,12 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { SignedInAccount } from "../account";
 
 import {
-  deleteShippingBoxSize,
+  deleteShippingMethod,
   deleteShippingZone,
   getShippingTable,
   replaceShippingRates,
   replaceShippingZonePrefectures,
-  saveShippingBoxSize,
+  saveShippingMethod,
   saveShippingZone,
   type ShippingTableReadDeps,
   type ShippingTableWriteDeps,
@@ -23,7 +23,7 @@ const ACCESS_TOKEN = "access-token";
 const REVISION = "7";
 const ZONE_A = "40000000-0000-4000-8000-000000000001";
 const ZONE_B = "40000000-0000-4000-8000-000000000002";
-const BOX = "50000000-0000-4000-8000-000000000001";
+const METHOD = "50000000-0000-4000-8000-000000000001";
 
 const admin: SignedInAccount = {
   sessionId: "10000000-0000-4000-8000-0000000000a1",
@@ -54,7 +54,7 @@ function writeDeps(
   return { deps, rpc };
 }
 
-describe("地域と箱のサイズの保存", () => {
+describe("地域と配送方法の保存", () => {
   it("地域を足すときは、前後の空白を除いた名前と、数に直した並び順を渡し、id は null にする", async () => {
     const { deps, rpc } = writeDeps("saved");
     await expect(
@@ -72,16 +72,16 @@ describe("地域と箱のサイズの保存", () => {
     });
   });
 
-  it("箱のサイズを変えるときは、その id を渡す", async () => {
+  it("配送方法を変えるときは、その id を渡す", async () => {
     const { deps, rpc } = writeDeps("saved");
-    await saveShippingBoxSize(deps, ACCESS_TOKEN, REVISION, {
-      id: BOX,
+    await saveShippingMethod(deps, ACCESS_TOKEN, REVISION, {
+      id: METHOD,
       name: "60サイズ",
       sortOrder: "0",
     });
-    expect(rpc).toHaveBeenCalledWith("product_save_shipping_box_size", {
+    expect(rpc).toHaveBeenCalledWith("product_save_shipping_method", {
       ...session,
-      p_box_size_id: BOX,
+      p_shipping_method_id: METHOD,
       p_name: "60サイズ",
       p_sort_order: 0,
     });
@@ -95,7 +95,7 @@ describe("地域と箱のサイズの保存", () => {
     ["並び順が負の数", { id: null, name: "関東", sortOrder: "-1" }],
     ["並び順が小数", { id: null, name: "関東", sortOrder: "1.5" }],
   ])("%s のときは、データベースを呼ばずに invalid を返す", async (_, input) => {
-    for (const save of [saveShippingZone, saveShippingBoxSize]) {
+    for (const save of [saveShippingZone, saveShippingMethod]) {
       const { deps, rpc } = writeDeps("saved");
       await expect(save(deps, ACCESS_TOKEN, REVISION, input)).resolves.toEqual({
         status: "invalid",
@@ -117,7 +117,7 @@ describe("地域と箱のサイズの保存", () => {
   });
 
   it("id の形が違うときは、データベースを呼ばずに not_found を返す", async () => {
-    for (const save of [saveShippingZone, saveShippingBoxSize]) {
+    for (const save of [saveShippingZone, saveShippingMethod]) {
       const { deps, rpc } = writeDeps("saved");
       await expect(
         save(deps, ACCESS_TOKEN, REVISION, {
@@ -138,7 +138,7 @@ describe("地域と箱のサイズの保存", () => {
     ["stale", "stale"],
     ["rejected", "not_admin"],
   ])("データベースが %s を返したときは、%s を返す", async (data, status) => {
-    for (const save of [saveShippingZone, saveShippingBoxSize]) {
+    for (const save of [saveShippingZone, saveShippingMethod]) {
       const { deps } = writeDeps(data);
       await expect(
         save(deps, ACCESS_TOKEN, REVISION, {
@@ -162,7 +162,7 @@ describe("地域と箱のサイズの保存", () => {
   });
 });
 
-describe("地域と箱のサイズを消す", () => {
+describe("地域と配送方法を消す", () => {
   it.each([
     ["deleted", "deleted"],
     ["in_use", "in_use"],
@@ -180,16 +180,16 @@ describe("地域と箱のサイズを消す", () => {
     });
     const box = writeDeps(data);
     await expect(
-      deleteShippingBoxSize(box.deps, ACCESS_TOKEN, REVISION, BOX),
+      deleteShippingMethod(box.deps, ACCESS_TOKEN, REVISION, METHOD),
     ).resolves.toEqual({ status });
-    expect(box.rpc).toHaveBeenCalledWith("product_delete_shipping_box_size", {
+    expect(box.rpc).toHaveBeenCalledWith("product_delete_shipping_method", {
       ...session,
-      p_box_size_id: BOX,
+      p_shipping_method_id: METHOD,
     });
   });
 
   it("id の形が違うときは、データベースを呼ばずに not_found を返す", async () => {
-    for (const remove of [deleteShippingZone, deleteShippingBoxSize]) {
+    for (const remove of [deleteShippingZone, deleteShippingMethod]) {
       const { deps, rpc } = writeDeps("deleted");
       await expect(remove(deps, ACCESS_TOKEN, REVISION, "")).resolves.toEqual({
         status: "not_found",
@@ -272,7 +272,7 @@ describe("送料の置き換え", () => {
   it("額を入れた組み合わせだけを、数に直して渡す(空の組み合わせは、行を持たない)", async () => {
     const { deps, rpc } = writeDeps("saved");
     await expect(
-      replaceShippingRates(deps, ACCESS_TOKEN, REVISION, BOX, [
+      replaceShippingRates(deps, ACCESS_TOKEN, REVISION, METHOD, [
         { fromZoneId: ZONE_A, toZoneId: ZONE_A, amount: "0" },
         { fromZoneId: ZONE_A, toZoneId: ZONE_B, amount: " 99999 " },
         { fromZoneId: ZONE_B, toZoneId: ZONE_A, amount: "" },
@@ -281,7 +281,7 @@ describe("送料の置き換え", () => {
     ).resolves.toEqual({ status: "saved" });
     expect(rpc).toHaveBeenCalledWith("product_replace_shipping_rates", {
       ...session,
-      p_box_size_id: BOX,
+      p_shipping_method_id: METHOD,
       p_rates: [
         { from_zone_id: ZONE_A, to_zone_id: ZONE_A, amount: 0 },
         { from_zone_id: ZONE_A, to_zone_id: ZONE_B, amount: 99999 },
@@ -299,7 +299,7 @@ describe("送料の置き換え", () => {
   ])("%s ときは、データベースを呼ばずに invalid を返す", async (_, amount) => {
     const { deps, rpc } = writeDeps("saved");
     await expect(
-      replaceShippingRates(deps, ACCESS_TOKEN, REVISION, BOX, [
+      replaceShippingRates(deps, ACCESS_TOKEN, REVISION, METHOD, [
         { fromZoneId: ZONE_A, toZoneId: ZONE_B, amount: "1200" },
         { fromZoneId: ZONE_B, toZoneId: ZONE_A, amount },
       ]),
@@ -310,7 +310,7 @@ describe("送料の置き換え", () => {
   it("同じ組み合わせが2回あるときと、地域の id の形が違うときは、invalid を返す", async () => {
     const duplicated = writeDeps("saved");
     await expect(
-      replaceShippingRates(duplicated.deps, ACCESS_TOKEN, REVISION, BOX, [
+      replaceShippingRates(duplicated.deps, ACCESS_TOKEN, REVISION, METHOD, [
         { fromZoneId: ZONE_A, toZoneId: ZONE_B, amount: "1" },
         { fromZoneId: ZONE_A, toZoneId: ZONE_B, amount: "2" },
       ]),
@@ -323,7 +323,7 @@ describe("送料の置き換え", () => {
     ]) {
       const malformed = writeDeps("saved");
       await expect(
-        replaceShippingRates(malformed.deps, ACCESS_TOKEN, REVISION, BOX, [
+        replaceShippingRates(malformed.deps, ACCESS_TOKEN, REVISION, METHOD, [
           entry,
         ]),
       ).resolves.toEqual({ status: "invalid" });
@@ -331,7 +331,7 @@ describe("送料の置き換え", () => {
     }
   });
 
-  it("箱のサイズの id の形が違うときは、データベースを呼ばずに not_found を返す", async () => {
+  it("配送方法の id の形が違うときは、データベースを呼ばずに not_found を返す", async () => {
     const { deps, rpc } = writeDeps("saved");
     await expect(
       replaceShippingRates(deps, ACCESS_TOKEN, REVISION, "x", []),
@@ -347,14 +347,14 @@ describe("送料の置き換え", () => {
   ])("データベースが %s を返したときは、%s を返す", async (data, status) => {
     const { deps } = writeDeps(data);
     await expect(
-      replaceShippingRates(deps, ACCESS_TOKEN, REVISION, BOX, []),
+      replaceShippingRates(deps, ACCESS_TOKEN, REVISION, METHOD, []),
     ).resolves.toEqual({ status });
   });
 
   it("データベースが知らない結果を返したときは、誤りにする", async () => {
     const { deps } = writeDeps("deleted");
     await expect(
-      replaceShippingRates(deps, ACCESS_TOKEN, REVISION, BOX, []),
+      replaceShippingRates(deps, ACCESS_TOKEN, REVISION, METHOD, []),
     ).rejects.toThrow("運賃表を置き換えた結果が分かりません");
   });
 });
@@ -384,23 +384,23 @@ describe("管理者でない人の書き込み", () => {
         replaceShippingZonePrefectures(deps, ACCESS_TOKEN, revision, []),
     ],
     [
-      "箱のサイズの保存",
+      "配送方法の保存",
       (deps, revision) =>
-        saveShippingBoxSize(deps, ACCESS_TOKEN, revision, {
+        saveShippingMethod(deps, ACCESS_TOKEN, revision, {
           id: null,
           name: "60サイズ",
           sortOrder: "1",
         }),
     ],
     [
-      "箱のサイズを消す",
+      "配送方法を消す",
       (deps, revision) =>
-        deleteShippingBoxSize(deps, ACCESS_TOKEN, revision, BOX),
+        deleteShippingMethod(deps, ACCESS_TOKEN, revision, METHOD),
     ],
     [
       "送料の置き換え",
       (deps, revision) =>
-        replaceShippingRates(deps, ACCESS_TOKEN, revision, BOX, []),
+        replaceShippingRates(deps, ACCESS_TOKEN, revision, METHOD, []),
     ],
   ];
 
@@ -531,9 +531,9 @@ describe("運賃表を読む", () => {
       ],
       error: null,
     },
-    shipping_box_sizes: {
+    shipping_methods: {
       data: [
-        { id: BOX, name: "80サイズ", sort_order: 5 },
+        { id: METHOD, name: "80サイズ", sort_order: 5 },
         { id: ZONE_A, name: "60サイズ", sort_order: 5 },
       ],
       error: null,
@@ -541,7 +541,7 @@ describe("運賃表を読む", () => {
     shipping_rates: {
       data: [
         {
-          box_size_id: BOX,
+          shipping_method_id: METHOD,
           from_zone_id: ZONE_A,
           to_zone_id: ZONE_B,
           amount: 0,
@@ -553,14 +553,14 @@ describe("運賃表を読む", () => {
 
   function manyRates(count: number) {
     return Array.from({ length: count }, (_, index) => ({
-      box_size_id: BOX,
+      shipping_method_id: METHOD,
       from_zone_id: ZONE_A,
       to_zone_id: ZONE_B,
       amount: index,
     }));
   }
 
-  it("版と、並び順、名前の順に並べた地域と箱のサイズと、地域に入っている都道府県と、入っていない都道府県を返す", async () => {
+  it("版と、並び順、名前の順に並べた地域と配送方法と、地域に入っている都道府県と、入っていない都道府県を返す", async () => {
     const { deps, orders } = readDeps(rows);
     const table = await getShippingTable(deps);
     expect(table.revision).toBe("12");
@@ -568,18 +568,27 @@ describe("運賃表を読む", () => {
       { id: ZONE_A, name: "関東", sortOrder: 1, prefectureCodes: [13, 14] },
       { id: ZONE_B, name: "関西", sortOrder: 2, prefectureCodes: [27] },
     ]);
-    expect(table.boxSizes.map((boxSize) => boxSize.name)).toEqual([
+    expect(table.methods.map((method) => method.name)).toEqual([
       "60サイズ",
       "80サイズ",
     ]);
     expect(table.rates).toEqual([
-      { boxSizeId: BOX, fromZoneId: ZONE_A, toZoneId: ZONE_B, amount: 0 },
+      {
+        shippingMethodId: METHOD,
+        fromZoneId: ZONE_A,
+        toZoneId: ZONE_B,
+        amount: 0,
+      },
     ]);
     expect(table.unassignedPrefectureCodes).toHaveLength(44);
     expect(table.unassignedPrefectureCodes).not.toContain(13);
     expect(table.unassignedPrefectureCodes).toContain(47);
     // 送料は、続きを読んでも同じ行を2回読まないよう、決まった順に並べて読む。
-    expect(orders).toEqual(["box_size_id", "from_zone_id", "to_zone_id"]);
+    expect(orders).toEqual([
+      "shipping_method_id",
+      "from_zone_id",
+      "to_zone_id",
+    ]);
   });
 
   it("版を読み終えてから、ほかの表を読み始める(読んでいる間に運賃表が変わっても、古い版を持ち、その画面からの保存は断られる)", async () => {
@@ -590,7 +599,7 @@ describe("運賃表を読む", () => {
     for (const name of [
       "shipping_zones",
       "shipping_zone_prefectures",
-      "shipping_box_sizes",
+      "shipping_methods",
       "shipping_rates",
     ]) {
       expect(events.indexOf(`start:${name}`)).toBeGreaterThan(revisionEnd);
@@ -669,7 +678,7 @@ describe("運賃表を読む", () => {
     "shipping_table_revision",
     "shipping_zones",
     "shipping_zone_prefectures",
-    "shipping_box_sizes",
+    "shipping_methods",
     "shipping_rates",
   ] as const)("%s を読めなかったときは、誤りにする", async (name) => {
     const failure = new Error("database is down");

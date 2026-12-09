@@ -1,4 +1,4 @@
--- 運賃表の管理(Issue #335)。管理者が、運賃表(地域ごとの都道府県、箱のサイズ、発送元の地域と送り先の地域ごとの送料)を
+-- 運賃表の管理(Issue #335)。管理者が、運賃表(地域ごとの都道府県、配送方法、発送元の地域と送り先の地域ごとの送料)を
 -- 登録し、更新する(FR-029)。データを持つのは「商品と送料」である(SYS-035、SYS-048)。
 -- 作りの決定は、議事録_2026_1209 と Issue #335 にある。
 -- 最初のデータは入れない。運賃表は、管理者が画面で直すデータである。
@@ -28,27 +28,27 @@ create table public.shipping_zone_prefectures (
 
 create index shipping_zone_prefectures_zone_idx on public.shipping_zone_prefectures (zone_id);
 
--- 運賃表の箱のサイズ(ENT-034)。商品は、ここから1つを選ぶ(FR-024。商品の表を作るマイグレーションで結ぶ)。
-create table public.shipping_box_sizes (
+-- 運賃表の配送方法(ENT-034)。商品は、ここから1つを選ぶ(FR-024。商品の表を作るマイグレーションで結ぶ)。
+create table public.shipping_methods (
   id uuid primary key default gen_random_uuid(),
   name text not null
-    constraint shipping_box_sizes_name_check check (btrim(name) = name and char_length(name) between 1 and 30),
+    constraint shipping_methods_name_check check (btrim(name) = name and char_length(name) between 1 and 30),
   sort_order smallint not null
-    constraint shipping_box_sizes_sort_order_check check (sort_order between 0 and 999),
+    constraint shipping_methods_sort_order_check check (sort_order between 0 and 999),
   created_at timestamptz not null default now(),
-  constraint shipping_box_sizes_name_key unique (name)
+  constraint shipping_methods_name_key unique (name)
 );
 
--- 運賃表の送料(ENT-011)。箱のサイズ、発送元の地域、送り先の地域ごとの、税込みの額(円)。
+-- 運賃表の送料(ENT-011)。配送方法、発送元の地域、送り先の地域ごとの、税込みの額(円)。
 -- 行がない組み合わせには、送れない(FR-283)。0円は、送料がかからないことを表す。
--- 地域を消すと、その地域の送料も消える。送料が入っている箱のサイズは、消せない。
+-- 地域を消すと、その地域の送料も消える。送料が入っている配送方法は、消せない。
 create table public.shipping_rates (
-  box_size_id uuid not null references public.shipping_box_sizes (id),
+  shipping_method_id uuid not null references public.shipping_methods (id),
   from_zone_id uuid not null references public.shipping_zones (id) on delete cascade,
   to_zone_id uuid not null references public.shipping_zones (id) on delete cascade,
   amount integer not null
     constraint shipping_rates_amount_check check (amount between 0 and 99999),
-  primary key (box_size_id, from_zone_id, to_zone_id)
+  primary key (shipping_method_id, from_zone_id, to_zone_id)
 );
 
 create index shipping_rates_from_zone_idx on public.shipping_rates (from_zone_id);
@@ -71,13 +71,13 @@ insert into public.shipping_table_revision default values;
 -- 書き込みの権限は、どの立場にも出さない。管理者は、下の書き込みの関数で書く。
 alter table public.shipping_zones enable row level security;
 alter table public.shipping_zone_prefectures enable row level security;
-alter table public.shipping_box_sizes enable row level security;
+alter table public.shipping_methods enable row level security;
 alter table public.shipping_rates enable row level security;
 alter table public.shipping_table_revision enable row level security;
 
 grant select on public.shipping_zones to anon, authenticated;
 grant select on public.shipping_zone_prefectures to anon, authenticated;
-grant select on public.shipping_box_sizes to anon, authenticated;
+grant select on public.shipping_methods to anon, authenticated;
 grant select on public.shipping_rates to anon, authenticated;
 grant select on public.shipping_table_revision to anon, authenticated;
 
@@ -85,7 +85,7 @@ create policy shipping_zones_select_all on public.shipping_zones
   for select to anon, authenticated using (true);
 create policy shipping_zone_prefectures_select_all on public.shipping_zone_prefectures
   for select to anon, authenticated using (true);
-create policy shipping_box_sizes_select_all on public.shipping_box_sizes
+create policy shipping_methods_select_all on public.shipping_methods
   for select to anon, authenticated using (true);
 create policy shipping_rates_select_all on public.shipping_rates
   for select to anon, authenticated using (true);
@@ -289,12 +289,12 @@ $$;
 
 grant execute on function public.product_replace_shipping_zone_prefectures(uuid, uuid, jsonb, bigint) to service_role;
 
--- 箱のサイズを足す(p_box_size_id が null)、または、名前と並び順を変える。
--- 返す値: saved、invalid、duplicate(同じ名前の箱のサイズがある)、not_found(記録にない箱のサイズ)、stale、rejected。
-create function public.product_save_shipping_box_size(
+-- 配送方法を足す(p_shipping_method_id が null)、または、名前と並び順を変える。
+-- 返す値: saved、invalid、duplicate(同じ名前の配送方法がある)、not_found(記録にない配送方法)、stale、rejected。
+create function public.product_save_shipping_method(
   p_session_id uuid,
   p_auth_user_id uuid,
-  p_box_size_id uuid,
+  p_shipping_method_id uuid,
   p_name text,
   p_sort_order smallint,
   p_revision bigint
@@ -313,12 +313,12 @@ begin
   end if;
 
   begin
-    if p_box_size_id is null then
-      insert into public.shipping_box_sizes (name, sort_order) values (p_name, p_sort_order);
+    if p_shipping_method_id is null then
+      insert into public.shipping_methods (name, sort_order) values (p_name, p_sort_order);
     else
-      update public.shipping_box_sizes
+      update public.shipping_methods
       set name = p_name, sort_order = p_sort_order
-      where id = p_box_size_id;
+      where id = p_shipping_method_id;
       if not found then
         return 'not_found';
       end if;
@@ -334,12 +334,12 @@ begin
 end;
 $$;
 
-grant execute on function public.product_save_shipping_box_size(uuid, uuid, uuid, text, smallint, bigint) to service_role;
+grant execute on function public.product_save_shipping_method(uuid, uuid, uuid, text, smallint, bigint) to service_role;
 
--- 箱のサイズを消す。送料が入っている箱のサイズは、消さない(送料を空にして保存してから消す)。
--- 商品が使っている箱のサイズを消せないようにする決まりは、商品の表を作るマイグレーションで足す。
--- 返す値: deleted、in_use(送料が入っている)、not_found(記録にない箱のサイズ)、stale、rejected。
-create function public.product_delete_shipping_box_size(p_session_id uuid, p_auth_user_id uuid, p_box_size_id uuid, p_revision bigint)
+-- 配送方法を消す。送料が入っている配送方法は、消さない(送料を空にして保存してから消す)。
+-- 商品が使っている配送方法を消せないようにする決まりは、商品の表を作るマイグレーションで足す。
+-- 返す値: deleted、in_use(送料が入っている)、not_found(記録にない配送方法)、stale、rejected。
+create function public.product_delete_shipping_method(p_session_id uuid, p_auth_user_id uuid, p_shipping_method_id uuid, p_revision bigint)
 returns text
 language plpgsql
 security definer
@@ -353,11 +353,11 @@ begin
     return v_refused;
   end if;
 
-  if exists (select 1 from public.shipping_rates where box_size_id = p_box_size_id) then
+  if exists (select 1 from public.shipping_rates where shipping_method_id = p_shipping_method_id) then
     return 'in_use';
   end if;
 
-  delete from public.shipping_box_sizes where id = p_box_size_id;
+  delete from public.shipping_methods where id = p_shipping_method_id;
   if not found then
     return 'not_found';
   end if;
@@ -366,16 +366,16 @@ begin
 end;
 $$;
 
-grant execute on function public.product_delete_shipping_box_size(uuid, uuid, uuid, bigint) to service_role;
+grant execute on function public.product_delete_shipping_method(uuid, uuid, uuid, bigint) to service_role;
 
--- 1つの箱のサイズの送料を、まとめて置き換える。p_rates は、[{"from_zone_id": "…", "to_zone_id": "…", "amount": 1000}, …] の形で、
+-- 1つの配送方法の送料を、まとめて置き換える。p_rates は、[{"from_zone_id": "…", "to_zone_id": "…", "amount": 1000}, …] の形で、
 -- 額を入れた組み合わせだけを渡す。渡さなかった組み合わせは、行を持たない(その組み合わせには送れない。FR-283)。
 -- 同じ組み合わせを2回渡したとき、額が範囲の外のとき、記録にない地域を指したときは、何も変えない。
--- 返す値: saved、invalid(渡した値が決まりに合わない)、not_found(記録にない箱のサイズ)、stale、rejected。
+-- 返す値: saved、invalid(渡した値が決まりに合わない)、not_found(記録にない配送方法)、stale、rejected。
 create function public.product_replace_shipping_rates(
   p_session_id uuid,
   p_auth_user_id uuid,
-  p_box_size_id uuid,
+  p_shipping_method_id uuid,
   p_rates jsonb,
   p_revision bigint
 )
@@ -392,7 +392,7 @@ begin
     return v_refused;
   end if;
 
-  if not exists (select 1 from public.shipping_box_sizes where id = p_box_size_id) then
+  if not exists (select 1 from public.shipping_methods where id = p_shipping_method_id) then
     return 'not_found';
   end if;
 
@@ -401,9 +401,9 @@ begin
   end if;
 
   begin
-    delete from public.shipping_rates where box_size_id = p_box_size_id;
-    insert into public.shipping_rates (box_size_id, from_zone_id, to_zone_id, amount)
-    select p_box_size_id, r.from_zone_id, r.to_zone_id, r.amount
+    delete from public.shipping_rates where shipping_method_id = p_shipping_method_id;
+    insert into public.shipping_rates (shipping_method_id, from_zone_id, to_zone_id, amount)
+    select p_shipping_method_id, r.from_zone_id, r.to_zone_id, r.amount
     from jsonb_to_recordset(p_rates) as r (from_zone_id uuid, to_zone_id uuid, amount integer);
   exception
     -- ここで受けた誤りは、上の delete も取り消す(PL/pgSQL の例外のブロック)。

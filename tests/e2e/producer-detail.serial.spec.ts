@@ -164,7 +164,7 @@ test("ログインしていない人は、生産者の詳細を開けず、管�
 
 // 運賃表の管理(SCR-050。FR-029)。運賃表は、すべてのテストで1つで、都道府県と送料の保存は、表をまとめて置き換える。
 // 書き込みのたびに運賃表の版が変わり、ほかのテストの書き込みと重なると、保存が断られる。そのため、このファイルに置く(TST-023)。
-// 地域と箱のサイズの名前には、このテストだけの印を付け、終わりに消す。
+// 地域と配送方法の名前には、このテストだけの印を付け、終わりに消す。
 
 // 文で探すときは、表示しているページの main の中だけを探す(Next.js は、前のページを隠したまま残す)。
 function visibleMain(page: Page) {
@@ -183,7 +183,7 @@ async function submit(page: Page, buttonName: string): Promise<void> {
   await done;
 }
 
-test("スタッフは、運賃表の管理で、地域、都道府県、箱のサイズ、送料を登録し、更新し、消せる。古い画面からは保存できない(FR-029)", async ({
+test("スタッフは、運賃表の管理で、地域、都道府県、配送方法、送料を登録し、更新し、消せる。古い画面からは保存できない(FR-029)", async ({
   page,
 }) => {
   const db = createTestSupabase();
@@ -191,7 +191,7 @@ test("スタッフは、運賃表の管理で、地域、都道府県、箱の�
   const mark = randomUUID().slice(0, 8);
   const zoneA = `地域A-${mark}`;
   const zoneB = `地域B-${mark}`;
-  const boxSize = `箱-${mark}`;
+  const method = `配送-${mark}`;
   await signInAsAdmin(page, staff);
 
   await page.getByRole("link", { name: "運賃表の管理" }).click();
@@ -278,27 +278,23 @@ test("スタッフは、運賃表の管理で、地域、都道府県、箱の�
     main.getByRole("button", { name: `${zoneA}を消す` }),
   ).toHaveCount(1);
 
-  // 箱のサイズを足す。
-  await main.getByLabel("新しい箱のサイズの名前").fill(boxSize);
+  // 配送方法を足す。
+  await main.getByLabel("新しい配送方法の名前").fill(method);
   await main
-    .getByRole("form", { name: "箱のサイズを足す" })
+    .getByRole("form", { name: "配送方法を足す" })
     .getByLabel("並び順")
     .fill("901");
-  await submit(page, "箱のサイズを足す");
-  await expect(page).toHaveURL(/\?result=box_size_saved$/);
+  await submit(page, "配送方法を足す");
+  await expect(page).toHaveURL(/\?result=method_saved$/);
   await expect(
-    main.getByRole("button", { name: `${boxSize}を消す` }),
+    main.getByRole("button", { name: `${method}を消す` }),
   ).toBeVisible();
 
   // 送料を入れて保存する。入れなかった組み合わせは、空のまま残る。
-  const rateAB = main.getByLabel(
-    `${boxSize}、${zoneA}から${zoneB}への送料(円)`,
-  );
-  const rateBA = main.getByLabel(
-    `${boxSize}、${zoneB}から${zoneA}への送料(円)`,
-  );
+  const rateAB = main.getByLabel(`${method}、${zoneA}から${zoneB}への送料(円)`);
+  const rateBA = main.getByLabel(`${method}、${zoneB}から${zoneA}への送料(円)`);
   await rateAB.fill("1200");
-  await submit(page, `${boxSize}の送料を保存する`);
+  await submit(page, `${method}の送料を保存する`);
   await expect(page).toHaveURL(/\?result=rates_saved$/);
   await expect(main.getByText("送料を保存しました。")).toBeVisible();
   await page.reload();
@@ -308,18 +304,18 @@ test("スタッフは、運賃表の管理で、地域、都道府県、箱の�
   // 送料を変える。
   await rateAB.fill("0");
   await rateBA.fill("99999");
-  await submit(page, `${boxSize}の送料を保存する`);
+  await submit(page, `${method}の送料を保存する`);
   await expect(page).toHaveURL(/\?result=rates_saved$/);
   await page.reload();
   await expect(rateAB).toHaveValue("0");
   await expect(rateBA).toHaveValue("99999");
 
-  // 送料が入っている箱のサイズは、消せない。
-  await submit(page, `${boxSize}を消す`);
-  await expect(page).toHaveURL(/\?result=box_size_in_use$/);
+  // 送料が入っている配送方法は、消せない。
+  await submit(page, `${method}を消す`);
+  await expect(page).toHaveURL(/\?result=method_in_use$/);
   // 同じ文が、節の説明にもあるため、結果の知らせ(alert)の中で探す。
   await expect(main.getByRole("alert")).toContainText(
-    "送料が入っている箱のサイズは、消せません。",
+    "送料が入っている配送方法は、消せません。",
   );
 
   // 地域の名前を変える。送料の表の見出しも変わる。
@@ -332,22 +328,22 @@ test("スタッフは、運賃表の管理で、地域、都道府県、箱の�
   await submit(page, `${zoneB}を保存する`);
   await expect(page).toHaveURL(/\?result=zone_saved$/);
   await expect(
-    main.getByLabel(`${boxSize}、${zoneA}から${renamed}への送料(円)`),
+    main.getByLabel(`${method}、${zoneA}から${renamed}への送料(円)`),
   ).toHaveValue("0");
 
-  // 片付ける。送料を空にして箱のサイズを消し、都道府県を外して地域を消す。
+  // 片付ける。送料を空にして配送方法を消し、都道府県を外して地域を消す。
   await main
-    .getByLabel(`${boxSize}、${zoneA}から${renamed}への送料(円)`)
+    .getByLabel(`${method}、${zoneA}から${renamed}への送料(円)`)
     .fill("");
   await main
-    .getByLabel(`${boxSize}、${renamed}から${zoneA}への送料(円)`)
+    .getByLabel(`${method}、${renamed}から${zoneA}への送料(円)`)
     .fill("");
-  await submit(page, `${boxSize}の送料を保存する`);
+  await submit(page, `${method}の送料を保存する`);
   await expect(page).toHaveURL(/\?result=rates_saved$/);
-  await submit(page, `${boxSize}を消す`);
-  await expect(page).toHaveURL(/\?result=box_size_deleted$/);
+  await submit(page, `${method}を消す`);
+  await expect(page).toHaveURL(/\?result=method_deleted$/);
   await expect(
-    main.getByRole("button", { name: `${boxSize}を消す` }),
+    main.getByRole("button", { name: `${method}を消す` }),
   ).toHaveCount(0);
 
   await okinawa.selectOption({ label: "入れない" });

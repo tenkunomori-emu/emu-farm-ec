@@ -9,8 +9,8 @@ const mocks = vi.hoisted(() => ({
   saveShippingZone: vi.fn(),
   deleteShippingZone: vi.fn(),
   replaceShippingZonePrefectures: vi.fn(),
-  saveShippingBoxSize: vi.fn(),
-  deleteShippingBoxSize: vi.fn(),
+  saveShippingMethod: vi.fn(),
+  deleteShippingMethod: vi.fn(),
   replaceShippingRates: vi.fn(),
 }));
 
@@ -25,8 +25,8 @@ vi.mock("@/modules/product", () => ({
   saveShippingZone: mocks.saveShippingZone,
   deleteShippingZone: mocks.deleteShippingZone,
   replaceShippingZonePrefectures: mocks.replaceShippingZonePrefectures,
-  saveShippingBoxSize: mocks.saveShippingBoxSize,
-  deleteShippingBoxSize: mocks.deleteShippingBoxSize,
+  saveShippingMethod: mocks.saveShippingMethod,
+  deleteShippingMethod: mocks.deleteShippingMethod,
   replaceShippingRates: mocks.replaceShippingRates,
 }));
 vi.mock("../access-token", () => ({
@@ -34,8 +34,8 @@ vi.mock("../access-token", () => ({
 }));
 
 import {
-  submitShippingBoxSize,
-  submitShippingBoxSizeDeletion,
+  submitShippingMethod,
+  submitShippingMethodDeletion,
   submitShippingRates,
   submitShippingZone,
   submitShippingZoneDeletion,
@@ -44,7 +44,7 @@ import {
 
 const ZONE_A = "40000000-0000-4000-8000-000000000001";
 const ZONE_B = "40000000-0000-4000-8000-000000000002";
-const BOX = "50000000-0000-4000-8000-000000000001";
+const METHOD = "50000000-0000-4000-8000-000000000001";
 
 // どのフォームも、画面を読み込んだときの運賃表の版を送る。
 function form(values: Record<string, string>): FormData {
@@ -64,7 +64,7 @@ beforeEach(() => {
   mocks.adminAccessToken.mockResolvedValue("access-token");
 });
 
-describe("地域と箱のサイズの保存", () => {
+describe("地域と配送方法の保存", () => {
   it("id が空のフォームは、新しく足すものとして渡す", async () => {
     mocks.saveShippingZone.mockResolvedValue({ status: "saved" });
     await expect(
@@ -78,44 +78,40 @@ describe("地域と箱のサイズの保存", () => {
   });
 
   it("id があるフォームは、その id を渡す", async () => {
-    mocks.saveShippingBoxSize.mockResolvedValue({ status: "saved" });
+    mocks.saveShippingMethod.mockResolvedValue({ status: "saved" });
     await expect(
-      submitShippingBoxSize(
-        form({ id: BOX, name: "60サイズ", sortOrder: "2" }),
+      submitShippingMethod(
+        form({ id: METHOD, name: "60サイズ", sortOrder: "2" }),
       ),
-    ).rejects.toThrow(back("box_size_saved"));
-    expect(mocks.saveShippingBoxSize).toHaveBeenCalledWith(
-      "access-token",
-      "7",
-      {
-        id: BOX,
-        name: "60サイズ",
-        sortOrder: "2",
-      },
-    );
+    ).rejects.toThrow(back("method_saved"));
+    expect(mocks.saveShippingMethod).toHaveBeenCalledWith("access-token", "7", {
+      id: METHOD,
+      name: "60サイズ",
+      sortOrder: "2",
+    });
   });
 
   it.each(["invalid", "duplicate", "not_found"])(
     "結果が %s のときは、その結果を示すページに戻る",
     async (status) => {
       mocks.saveShippingZone.mockResolvedValue({ status });
-      mocks.saveShippingBoxSize.mockResolvedValue({ status });
+      mocks.saveShippingMethod.mockResolvedValue({ status });
       await expect(submitShippingZone(form({}))).rejects.toThrow(
         back(`zone_${status}`),
       );
-      await expect(submitShippingBoxSize(form({}))).rejects.toThrow(
-        back(`box_size_${status}`),
+      await expect(submitShippingMethod(form({}))).rejects.toThrow(
+        back(`method_${status}`),
       );
     },
   );
 });
 
-describe("地域と箱のサイズを消す", () => {
+describe("地域と配送方法を消す", () => {
   it.each(["deleted", "in_use", "not_found"])(
     "結果が %s のときは、その結果を示すページに戻る",
     async (status) => {
       mocks.deleteShippingZone.mockResolvedValue({ status });
-      mocks.deleteShippingBoxSize.mockResolvedValue({ status });
+      mocks.deleteShippingMethod.mockResolvedValue({ status });
       await expect(
         submitShippingZoneDeletion(form({ id: ZONE_A })),
       ).rejects.toThrow(back(`zone_${status}`));
@@ -125,12 +121,12 @@ describe("地域と箱のサイズを消す", () => {
         ZONE_A,
       );
       await expect(
-        submitShippingBoxSizeDeletion(form({ id: BOX })),
-      ).rejects.toThrow(back(`box_size_${status}`));
-      expect(mocks.deleteShippingBoxSize).toHaveBeenCalledWith(
+        submitShippingMethodDeletion(form({ id: METHOD })),
+      ).rejects.toThrow(back(`method_${status}`));
+      expect(mocks.deleteShippingMethod).toHaveBeenCalledWith(
         "access-token",
         "7",
-        BOX,
+        METHOD,
       );
     },
   );
@@ -170,7 +166,7 @@ describe("送料の置き換え", () => {
     await expect(
       submitShippingRates(
         form({
-          boxSizeId: BOX,
+          shippingMethodId: METHOD,
           [`rate:${ZONE_A}:${ZONE_B}`]: "1200",
           [`rate:${ZONE_B}:${ZONE_A}`]: "",
           "rate:broken": "1",
@@ -181,7 +177,7 @@ describe("送料の置き換え", () => {
     expect(mocks.replaceShippingRates).toHaveBeenCalledWith(
       "access-token",
       "7",
-      BOX,
+      METHOD,
       [
         { fromZoneId: ZONE_A, toZoneId: ZONE_B, amount: "1200" },
         { fromZoneId: ZONE_B, toZoneId: ZONE_A, amount: "" },
@@ -191,7 +187,7 @@ describe("送料の置き換え", () => {
 
   it.each([
     ["invalid", "rates_invalid"],
-    ["not_found", "box_size_not_found"],
+    ["not_found", "method_not_found"],
   ])("結果が %s のときは、%s を示すページに戻る", async (status, result) => {
     mocks.replaceShippingRates.mockResolvedValue({ status });
     await expect(submitShippingRates(form({}))).rejects.toThrow(back(result));
@@ -204,8 +200,8 @@ describe("ほかの画面で運賃表が変わっていたとき", () => {
       mocks.saveShippingZone,
       mocks.deleteShippingZone,
       mocks.replaceShippingZonePrefectures,
-      mocks.saveShippingBoxSize,
-      mocks.deleteShippingBoxSize,
+      mocks.saveShippingMethod,
+      mocks.deleteShippingMethod,
       mocks.replaceShippingRates,
     ]) {
       mock.mockResolvedValue({ status: "stale" });
@@ -214,8 +210,8 @@ describe("ほかの画面で運賃表が変わっていたとき", () => {
       submitShippingZone,
       submitShippingZoneDeletion,
       submitShippingZonePrefectures,
-      submitShippingBoxSize,
-      submitShippingBoxSizeDeletion,
+      submitShippingMethod,
+      submitShippingMethodDeletion,
       submitShippingRates,
     ]) {
       await expect(submit(form({}))).rejects.toThrow(back("stale"));
@@ -243,8 +239,8 @@ describe("管理者でないとき", () => {
       mocks.saveShippingZone,
       mocks.deleteShippingZone,
       mocks.replaceShippingZonePrefectures,
-      mocks.saveShippingBoxSize,
-      mocks.deleteShippingBoxSize,
+      mocks.saveShippingMethod,
+      mocks.deleteShippingMethod,
       mocks.replaceShippingRates,
     ]) {
       mock.mockResolvedValue({ status: "not_admin" });
@@ -253,8 +249,8 @@ describe("管理者でないとき", () => {
       submitShippingZone,
       submitShippingZoneDeletion,
       submitShippingZonePrefectures,
-      submitShippingBoxSize,
-      submitShippingBoxSizeDeletion,
+      submitShippingMethod,
+      submitShippingMethodDeletion,
       submitShippingRates,
     ]) {
       await expect(submit(form({}))).rejects.toThrow("redirect:/admin/login");

@@ -9,15 +9,15 @@ import {
   SHIPPING_NAME_MAX_LENGTH,
   SHIPPING_RATE_MAX,
   SHIPPING_SORT_ORDER_MAX,
-  type ShippingBoxSize,
+  type ShippingMethod,
   type ShippingTable,
   type ShippingZone,
 } from "@/modules/product";
 
 import { adminAccessToken } from "../access-token";
 import {
-  submitShippingBoxSize,
-  submitShippingBoxSizeDeletion,
+  submitShippingMethod,
+  submitShippingMethodDeletion,
   submitShippingRates,
   submitShippingZone,
   submitShippingZoneDeletion,
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// 運賃表の管理(SCR-050)。管理者が、地域と都道府県、箱のサイズ、送料を登録し、更新する(FR-029)。
+// 運賃表の管理(SCR-050)。管理者が、地域と都道府県、配送方法、送料を登録し、更新する(FR-029)。
 // 2段階目を終えた管理者(オーナーとスタッフ)だけが開ける(AUTH-008、AUTH-013)。
 // 入力の形(文字の数、数の範囲)は、ブラウザでも確かめる。送ったあとの誤りでは、入れた値を戻さないためである。
 // 形の確かめは、モジュールとデータベースでも行う。
@@ -81,14 +81,17 @@ async function ShippingRatesAdmin({
           </p>
         ))}
       <p className="mt-6 text-sm text-gray-600">
-        送料は、商品の箱のサイズ、生産者の発送元の都道府県が入る地域、送り先の都道府県が入る地域で決まります。
+        送料は、商品の配送方法、生産者の発送元の都道府県が入る地域、送り先の都道府県が入る地域で決まります。
         送料を入れていない組み合わせと、どの地域にも入っていない都道府県には、注文を受け付けません。
         運賃表を変えても、すでにある注文の送料は変わりません。
         保存するたびに、画面を読み込んだあとに運賃表が変わっていないかを確かめます。ほかの画面で変わっていたときは、保存しません。
       </p>
       <ZonesSection zones={table.zones} revision={table.revision} />
       <PrefecturesSection table={table} />
-      <BoxSizesSection boxSizes={table.boxSizes} revision={table.revision} />
+      <ShippingMethodsSection
+        methods={table.methods}
+        revision={table.revision}
+      />
       <RatesSection table={table} />
     </>
   );
@@ -99,7 +102,7 @@ const primaryButtonClass =
   "rounded bg-gray-900 px-4 py-2 font-semibold text-white";
 const secondaryButtonClass = "rounded border border-gray-400 px-4 py-2";
 
-// 名前と並び順の入力欄。地域と箱のサイズで使う。
+// 名前と並び順の入力欄。地域と配送方法で使う。
 function ItemFields({
   idPrefix,
   nameLabel,
@@ -282,67 +285,67 @@ function PrefecturesSection({ table }: { table: ShippingTable }) {
   );
 }
 
-function BoxSizesSection({
-  boxSizes,
+function ShippingMethodsSection({
+  methods,
   revision,
 }: {
-  boxSizes: ShippingBoxSize[];
+  methods: ShippingMethod[];
   revision: string;
 }) {
   return (
-    <section aria-labelledby="box-sizes-heading" className="mt-10">
-      <h2 id="box-sizes-heading" className="text-xl font-semibold">
-        箱のサイズ
+    <section aria-labelledby="methods-heading" className="mt-10">
+      <h2 id="methods-heading" className="text-xl font-semibold">
+        配送方法
       </h2>
       <p className="mt-2 text-sm text-gray-600">
-        生産者は、商品ごとに、ここにある箱のサイズから1つを選びます。送料が入っている箱のサイズは、消せません。
+        生産者は、商品ごとに、ここにある配送方法から1つを選びます。送料が入っている配送方法は、消せません。
       </p>
-      {boxSizes.length === 0 && (
-        <p className="mt-4">箱のサイズは、まだありません。</p>
+      {methods.length === 0 && (
+        <p className="mt-4">配送方法は、まだありません。</p>
       )}
       <ul className="mt-4 space-y-4">
-        {boxSizes.map((boxSize) => (
-          <li key={boxSize.id} className="rounded border border-gray-300 p-3">
-            <form action={submitShippingBoxSize} className="space-y-3">
-              <input type="hidden" name="id" value={boxSize.id} />
+        {methods.map((method) => (
+          <li key={method.id} className="rounded border border-gray-300 p-3">
+            <form action={submitShippingMethod} className="space-y-3">
+              <input type="hidden" name="id" value={method.id} />
               <input type="hidden" name="revision" value={revision} />
               <ItemFields
-                idPrefix={`box-size-${boxSize.id}`}
-                nameLabel="箱のサイズの名前"
-                name={boxSize.name}
-                sortOrder={String(boxSize.sortOrder)}
+                idPrefix={`method-${method.id}`}
+                nameLabel="配送方法の名前"
+                name={method.name}
+                sortOrder={String(method.sortOrder)}
               />
               <button type="submit" className={secondaryButtonClass}>
-                {boxSize.name}を保存する
+                {method.name}を保存する
               </button>
             </form>
-            <form action={submitShippingBoxSizeDeletion} className="mt-3">
-              <input type="hidden" name="id" value={boxSize.id} />
+            <form action={submitShippingMethodDeletion} className="mt-3">
+              <input type="hidden" name="id" value={method.id} />
               <input type="hidden" name="revision" value={revision} />
               <button type="submit" className="text-red-700 underline">
-                {boxSize.name}を消す
+                {method.name}を消す
               </button>
             </form>
           </li>
         ))}
       </ul>
       <form
-        action={submitShippingBoxSize}
+        action={submitShippingMethod}
         className="mt-6 space-y-3"
-        aria-labelledby="box-size-new-heading"
+        aria-labelledby="method-new-heading"
       >
         <input type="hidden" name="revision" value={revision} />
-        <h3 id="box-size-new-heading" className="font-semibold">
-          箱のサイズを足す
+        <h3 id="method-new-heading" className="font-semibold">
+          配送方法を足す
         </h3>
         <ItemFields
-          idPrefix="box-size-new"
-          nameLabel="新しい箱のサイズの名前"
+          idPrefix="method-new"
+          nameLabel="新しい配送方法の名前"
           name=""
           sortOrder=""
         />
         <button type="submit" className={primaryButtonClass}>
-          箱のサイズを足す
+          配送方法を足す
         </button>
       </form>
     </section>
@@ -353,7 +356,7 @@ function RatesSection({ table }: { table: ShippingTable }) {
   const amountOf = new Map<string, number>();
   for (const rate of table.rates) {
     amountOf.set(
-      `${rate.boxSizeId}:${rate.fromZoneId}:${rate.toZoneId}`,
+      `${rate.shippingMethodId}:${rate.fromZoneId}:${rate.toZoneId}`,
       rate.amount,
     );
   }
@@ -365,22 +368,22 @@ function RatesSection({ table }: { table: ShippingTable }) {
       <p className="mt-2 text-sm text-gray-600">
         税込みの額を、0〜{SHIPPING_RATE_MAX}
         の整数(円)で入れます。0は、送料がかからないことを表します。空のままの組み合わせには、注文を受け付けません。
-        箱のサイズごとに保存します。
+        配送方法ごとに保存します。
       </p>
-      {table.zones.length === 0 || table.boxSizes.length === 0 ? (
-        <p className="mt-4">先に、地域と箱のサイズを足してください。</p>
+      {table.zones.length === 0 || table.methods.length === 0 ? (
+        <p className="mt-4">先に、地域と配送方法を足してください。</p>
       ) : (
-        table.boxSizes.map((boxSize) => (
+        table.methods.map((method) => (
           <form
-            key={boxSize.id}
+            key={method.id}
             action={submitShippingRates}
             className="mt-6"
-            aria-labelledby={`rates-${boxSize.id}-heading`}
+            aria-labelledby={`rates-${method.id}-heading`}
           >
-            <input type="hidden" name="boxSizeId" value={boxSize.id} />
+            <input type="hidden" name="shippingMethodId" value={method.id} />
             <input type="hidden" name="revision" value={table.revision} />
-            <h3 id={`rates-${boxSize.id}-heading`} className="font-semibold">
-              {boxSize.name}の送料
+            <h3 id={`rates-${method.id}-heading`} className="font-semibold">
+              {method.name}の送料
             </h3>
             <div className="mt-2 overflow-x-auto">
               <table className="border-collapse text-sm">
@@ -411,7 +414,7 @@ function RatesSection({ table }: { table: ShippingTable }) {
                       </th>
                       {table.zones.map((to) => {
                         const amount = amountOf.get(
-                          `${boxSize.id}:${from.id}:${to.id}`,
+                          `${method.id}:${from.id}:${to.id}`,
                         );
                         return (
                           <td
@@ -424,7 +427,7 @@ function RatesSection({ table }: { table: ShippingTable }) {
                               inputMode="numeric"
                               pattern="[0-9]{1,5}"
                               autoComplete="off"
-                              aria-label={`${boxSize.name}、${from.name}から${to.name}への送料(円)`}
+                              aria-label={`${method.name}、${from.name}から${to.name}への送料(円)`}
                               defaultValue={
                                 amount === undefined ? "" : String(amount)
                               }
@@ -439,7 +442,7 @@ function RatesSection({ table }: { table: ShippingTable }) {
               </table>
             </div>
             <button type="submit" className={`mt-3 ${primaryButtonClass}`}>
-              {boxSize.name}の送料を保存する
+              {method.name}の送料を保存する
             </button>
           </form>
         ))

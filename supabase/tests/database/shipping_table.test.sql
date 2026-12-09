@@ -17,7 +17,7 @@ select ok(
 from unnest(array[
   'public.shipping_zones',
   'public.shipping_zone_prefectures',
-  'public.shipping_box_sizes',
+  'public.shipping_methods',
   'public.shipping_rates',
   'public.shipping_table_revision'
 ]::regclass[]) t;
@@ -33,8 +33,8 @@ from unnest(array[
   'public.product_save_shipping_zone(uuid, uuid, uuid, text, smallint, bigint)',
   'public.product_delete_shipping_zone(uuid, uuid, uuid, bigint)',
   'public.product_replace_shipping_zone_prefectures(uuid, uuid, jsonb, bigint)',
-  'public.product_save_shipping_box_size(uuid, uuid, uuid, text, smallint, bigint)',
-  'public.product_delete_shipping_box_size(uuid, uuid, uuid, bigint)',
+  'public.product_save_shipping_method(uuid, uuid, uuid, text, smallint, bigint)',
+  'public.product_delete_shipping_method(uuid, uuid, uuid, bigint)',
   'public.product_replace_shipping_rates(uuid, uuid, uuid, jsonb, bigint)'
 ]::regprocedure[]) f;
 select ok(
@@ -60,7 +60,7 @@ from unnest(array[
 -- 外したスタッフ R(c1)、会員 M(d1)、生産者 P1(役割あり。2段階目を終えた 11)、生産者 P2(役割が外れ、会員は退会した)。
 delete from public.shipping_rates;
 delete from public.shipping_zone_prefectures;
-delete from public.shipping_box_sizes;
+delete from public.shipping_methods;
 delete from public.shipping_zones;
 delete from public.login_sessions;
 delete from public.producer_fee_rate_changes;
@@ -117,16 +117,16 @@ insert into public.shipping_zones (id, name, sort_order) values
   ('40000000-0000-0000-0000-000000000001', '地域A', 1),
   ('40000000-0000-0000-0000-000000000002', '地域B', 2);
 insert into public.shipping_zone_prefectures (prefecture_code, zone_id) values (22, '40000000-0000-0000-0000-000000000001');
-insert into public.shipping_box_sizes (id, name, sort_order) values ('50000000-0000-0000-0000-000000000001', '小', 1);
-insert into public.shipping_rates (box_size_id, from_zone_id, to_zone_id, amount) values ('50000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000002', 1200);
+insert into public.shipping_methods (id, name, sort_order) values ('50000000-0000-0000-0000-000000000001', '小', 1);
+insert into public.shipping_rates (shipping_method_id, from_zone_id, to_zone_id, amount) values ('50000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000002', 1200);
 
 select is(
-  public.product_save_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1',
+  public.product_save_shipping_method('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1',
     null, '版の確かめ', 9::smallint, 1),
   'stale', '版の行がないときに、0でない版を渡すと、保存しない'
 );
 select is(
-  public.product_save_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1',
+  public.product_save_shipping_method('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1',
     null, '版の確かめ', 9::smallint, 0),
   'saved', '版の行がないときは、版を0として扱い、保存できる'
 );
@@ -135,8 +135,8 @@ select is(
   '版の行がないときに保存すると、版は1になる'
 );
 select is(
-  public.product_delete_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1',
-    (select id from public.shipping_box_sizes where name = '版の確かめ'), 1),
+  public.product_delete_shipping_method('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1',
+    (select id from public.shipping_methods where name = '版の確かめ'), 1),
   'deleted', '版の行を作ったあとも、今の版で保存できる'
 );
 update public.shipping_table_revision set revision = 7 where id;
@@ -171,12 +171,12 @@ select is(
   'rejected', '会員の画面からは、都道府県が入る地域を変えられない'
 );
 select is(
-  public.product_save_shipping_box_size('10000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d1', null, '大', 2::smallint, (select revision from public.shipping_table_revision)),
-  'rejected', '会員の画面からは、箱のサイズを足せない'
+  public.product_save_shipping_method('10000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d1', null, '大', 2::smallint, (select revision from public.shipping_table_revision)),
+  'rejected', '会員の画面からは、配送方法を足せない'
 );
 select is(
-  public.product_delete_shipping_box_size('10000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d1', '50000000-0000-0000-0000-000000000001', (select revision from public.shipping_table_revision)),
-  'rejected', '会員の画面からは、箱のサイズを消せない'
+  public.product_delete_shipping_method('10000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d1', '50000000-0000-0000-0000-000000000001', (select revision from public.shipping_table_revision)),
+  'rejected', '会員の画面からは、配送方法を消せない'
 );
 select is(
   public.product_replace_shipping_rates('10000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d1', '50000000-0000-0000-0000-000000000001', '[]', (select revision from public.shipping_table_revision)),
@@ -184,7 +184,7 @@ select is(
 );
 select is(
   (select count(*) from public.shipping_zones) + (select count(*) from public.shipping_zone_prefectures)
-    + (select count(*) from public.shipping_box_sizes) + (select count(*) from public.shipping_rates),
+    + (select count(*) from public.shipping_methods) + (select count(*) from public.shipping_rates),
   5::bigint, '断られた書き込みは、運賃表を変えていない'
 );
 
@@ -228,12 +228,12 @@ select is(
   'stale', '古い版の画面からは、都道府県が入る地域を変えられない'
 );
 select is(
-  public.product_save_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', null, '大', 2::smallint, 8),
-  'stale', '今より新しい版を渡しても、箱のサイズを足せない'
+  public.product_save_shipping_method('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', null, '大', 2::smallint, 8),
+  'stale', '今より新しい版を渡しても、配送方法を足せない'
 );
 select is(
-  public.product_delete_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000001', 6),
-  'stale', '古い版の画面からは、箱のサイズを消せない'
+  public.product_delete_shipping_method('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000001', 6),
+  'stale', '古い版の画面からは、配送方法を消せない'
 );
 select is(
   public.product_replace_shipping_rates('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000001', '[]', 6),
@@ -241,7 +241,7 @@ select is(
 );
 select is(
   (select count(*) from public.shipping_zones) + (select count(*) from public.shipping_zone_prefectures)
-    + (select count(*) from public.shipping_box_sizes) + (select count(*) from public.shipping_rates),
+    + (select count(*) from public.shipping_methods) + (select count(*) from public.shipping_rates),
   5::bigint, '古い版の書き込みは、運賃表を変えていない'
 );
 select is(
@@ -341,31 +341,31 @@ select throws_ok(
   '23505', null, '表の決まりでも、都道府県は2つの地域に入らない'
 );
 
--- 箱のサイズ(ENT-034)。
+-- 配送方法(ENT-034)。
 select is(
-  public.product_save_shipping_box_size('10000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b1', null, '大', 2::smallint, (select revision from public.shipping_table_revision)),
-  'saved', 'スタッフは、箱のサイズを足せる'
+  public.product_save_shipping_method('10000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b1', null, '大', 2::smallint, (select revision from public.shipping_table_revision)),
+  'saved', 'スタッフは、配送方法を足せる'
 );
-select ok(pg_temp.revision_bumped_once(), '箱のサイズを足すと、版が1つ増える');
+select ok(pg_temp.revision_bumped_once(), '配送方法を足すと、版が1つ増える');
 select is(
-  public.product_save_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', null, '大', 3::smallint, (select revision from public.shipping_table_revision)),
-  'duplicate', '同じ名前の箱のサイズは、足せない'
-);
-select is(
-  public.product_save_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', null, ' 大 ', 3::smallint, (select revision from public.shipping_table_revision)),
-  'invalid', '前後に空白がある名前の箱のサイズは、足せない'
+  public.product_save_shipping_method('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', null, '大', 3::smallint, (select revision from public.shipping_table_revision)),
+  'duplicate', '同じ名前の配送方法は、足せない'
 );
 select is(
-  public.product_save_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000001', '小さい箱', 0::smallint, (select revision from public.shipping_table_revision)),
-  'saved', '箱のサイズの名前と並び順を変えられる'
+  public.product_save_shipping_method('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', null, ' 大 ', 3::smallint, (select revision from public.shipping_table_revision)),
+  'invalid', '前後に空白がある名前の配送方法は、足せない'
 );
-select ok(pg_temp.revision_bumped_once(), '箱のサイズの名前を変えると、版が1つ増える');
 select is(
-  public.product_save_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000002', '中', 1::smallint, (select revision from public.shipping_table_revision)),
-  'not_found', '記録にない箱のサイズは、変えられない'
+  public.product_save_shipping_method('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000001', '宅急便コンパクト', 0::smallint, (select revision from public.shipping_table_revision)),
+  'saved', '配送方法の名前と並び順を変えられる'
+);
+select ok(pg_temp.revision_bumped_once(), '配送方法の名前を変えると、版が1つ増える');
+select is(
+  public.product_save_shipping_method('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000002', '中', 1::smallint, (select revision from public.shipping_table_revision)),
+  'not_found', '記録にない配送方法は、変えられない'
 );
 
--- 送料(ENT-011)。箱のサイズごとに、まとめて置き換える。
+-- 送料(ENT-011)。配送方法ごとに、まとめて置き換える。
 select is(
   public.product_replace_shipping_rates('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000001',
     jsonb_build_array(
@@ -376,7 +376,7 @@ select is(
 select ok(pg_temp.revision_bumped_once(), '送料を置き換えると、版が1つ増える');
 select is(
   (select string_agg(right(from_zone_id::text, 1) || '>' || right(to_zone_id::text, 1) || '=' || amount, ',' order by from_zone_id, to_zone_id)
-   from public.shipping_rates where box_size_id = '50000000-0000-0000-0000-000000000001'),
+   from public.shipping_rates where shipping_method_id = '50000000-0000-0000-0000-000000000001'),
   '1>1=0,2>1=99999', '渡さなかった組み合わせ(地域Aから地域B)は、行を持たない'
 );
 select is(
@@ -413,25 +413,25 @@ select is(
 );
 select is(
   public.product_replace_shipping_rates('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000002', '[]', (select revision from public.shipping_table_revision)),
-  'not_found', '記録にない箱のサイズの送料は、保存しない'
+  'not_found', '記録にない配送方法の送料は、保存しない'
 );
 select is(
   (select string_agg(right(from_zone_id::text, 1) || '>' || right(to_zone_id::text, 1) || '=' || amount, ',' order by from_zone_id, to_zone_id)
-   from public.shipping_rates where box_size_id = '50000000-0000-0000-0000-000000000001'),
+   from public.shipping_rates where shipping_method_id = '50000000-0000-0000-0000-000000000001'),
   '1>1=0,2>1=99999', '保存しなかったときは、前の送料が残っている'
 );
 select is(
-  public.product_replace_shipping_rates('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', (select id from public.shipping_box_sizes where name = '大'),
+  public.product_replace_shipping_rates('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', (select id from public.shipping_methods where name = '大'),
     jsonb_build_array(jsonb_build_object('from_zone_id', '40000000-0000-0000-0000-000000000001', 'to_zone_id', '40000000-0000-0000-0000-000000000002', 'amount', 500)), (select revision from public.shipping_table_revision)),
-  'saved', 'ほかの箱のサイズの送料を保存できる'
+  'saved', 'ほかの配送方法の送料を保存できる'
 );
-select ok(pg_temp.revision_bumped_once(), 'ほかの箱のサイズの送料を保存すると、版が1つ増える');
+select ok(pg_temp.revision_bumped_once(), 'ほかの配送方法の送料を保存すると、版が1つ増える');
 select is(
-  (select count(*) from public.shipping_rates where box_size_id = '50000000-0000-0000-0000-000000000001'),
-  2::bigint, 'ほかの箱のサイズの送料を置き換えても、この箱のサイズの送料は変わらない'
+  (select count(*) from public.shipping_rates where shipping_method_id = '50000000-0000-0000-0000-000000000001'),
+  2::bigint, 'ほかの配送方法の送料を置き換えても、この配送方法の送料は変わらない'
 );
 
--- 消す。都道府県が入っている地域と、送料が入っている箱のサイズは、消せない。
+-- 消す。都道府県が入っている地域と、送料が入っている配送方法は、消せない。
 select is(
   public.product_delete_shipping_zone('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '40000000-0000-0000-0000-000000000001', (select revision from public.shipping_table_revision)),
   'in_use', '都道府県が入っている地域は、消せない'
@@ -445,12 +445,12 @@ select is(
   'not_found', '記録にない地域は、消せない'
 );
 select is(
-  public.product_delete_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000001', (select revision from public.shipping_table_revision)),
-  'in_use', '送料が入っている箱のサイズは、消せない'
+  public.product_delete_shipping_method('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000001', (select revision from public.shipping_table_revision)),
+  'in_use', '送料が入っている配送方法は、消せない'
 );
 select throws_ok(
-  $$delete from public.shipping_box_sizes where id = '50000000-0000-0000-0000-000000000001'$$,
-  '23503', null, '表の決まりでも、送料が入っている箱のサイズは消せない'
+  $$delete from public.shipping_methods where id = '50000000-0000-0000-0000-000000000001'$$,
+  '23503', null, '表の決まりでも、送料が入っている配送方法は消せない'
 );
 select is(
   public.product_replace_shipping_zone_prefectures('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1',
@@ -474,13 +474,13 @@ select is(
 );
 select ok(pg_temp.revision_bumped_once(), '送料を空にして保存すると、版が1つ増える');
 select is(
-  public.product_delete_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000001', (select revision from public.shipping_table_revision)),
-  'deleted', '送料が入っていない箱のサイズは、消せる'
+  public.product_delete_shipping_method('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000001', (select revision from public.shipping_table_revision)),
+  'deleted', '送料が入っていない配送方法は、消せる'
 );
-select ok(pg_temp.revision_bumped_once(), '箱のサイズを消すと、版が1つ増える');
+select ok(pg_temp.revision_bumped_once(), '配送方法を消すと、版が1つ増える');
 select is(
-  public.product_delete_shipping_box_size('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000001', (select revision from public.shipping_table_revision)),
-  'not_found', '記録にない箱のサイズは、消せない'
+  public.product_delete_shipping_method('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '50000000-0000-0000-0000-000000000001', (select revision from public.shipping_table_revision)),
+  'not_found', '記録にない配送方法は、消せない'
 );
 
 select throws_ok(
@@ -495,7 +495,7 @@ select throws_ok(
 -- だれでも読め、直接は書けない(FR-030、AUTH-039)。
 select is(
   public.product_replace_shipping_rates('10000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1',
-    (select id from public.shipping_box_sizes where name = '大'),
+    (select id from public.shipping_methods where name = '大'),
     jsonb_build_array(jsonb_build_object('from_zone_id', '40000000-0000-0000-0000-000000000001',
       'to_zone_id', '40000000-0000-0000-0000-000000000001', 'amount', 700)), (select revision from public.shipping_table_revision)),
   'saved', '読み取りの確かめのために、送料を1つ入れる'
@@ -503,8 +503,8 @@ select is(
 set local role anon;
 select is(
   (select count(*) from public.shipping_zones) + (select count(*) from public.shipping_zone_prefectures)
-    + (select count(*) from public.shipping_box_sizes),
-  4::bigint, 'ログインしていない人は、地域、都道府県が入る地域、箱のサイズを読める'
+    + (select count(*) from public.shipping_methods),
+  4::bigint, 'ログインしていない人は、地域、都道府県が入る地域、配送方法を読める'
 );
 select is(
   (select amount from public.shipping_rates),
