@@ -114,7 +114,7 @@ async function ProducerProfile({
           特定商取引法に基づく表記
         </h2>
         <p className="mt-2 text-sm text-gray-700">
-          購入者が、買う前に確かめられるように、だれでも見られるページに示します。表記を入れるまでは、商品を出品できません。
+          購入者が商品を買う前に確かめられるよう、サイトに表示されます。表記を入れるまでは、商品を出品できません。
         </p>
         <LegalNoticeForm
           key={JSON.stringify(legalNoticeInitial)}
@@ -129,7 +129,7 @@ async function ProducerProfile({
           生産者のページ
         </h2>
         <p className="mt-2 text-sm text-gray-700">
-          だれでも見られる、あなたの生産者のページに示します。
+          生産者(販売者)のページに表示されます。
         </p>
         <PageForm
           key={JSON.stringify(pageInitial)}
