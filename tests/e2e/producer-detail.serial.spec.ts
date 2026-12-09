@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { expect, type Page, test } from "@playwright/test";
 
 import {
@@ -158,4 +160,203 @@ test("ログインしていない人は、生産者の詳細を開けず、管�
   const producer = await createProducer(db);
   await page.goto(`/admin/producers/${producer.producerId}`);
   await expect(page).toHaveURL(/\/admin\/login$/);
+});
+
+// 運賃表の管理(SCR-050。FR-029)。運賃表は、すべてのテストで1つで、都道府県と送料の保存は、表をまとめて置き換える。
+// 書き込みのたびに運賃表の版が変わり、ほかのテストの書き込みと重なると、保存が断られる。そのため、このファイルに置く(TST-023)。
+// 地域と配送方法の名前には、このテストだけの印を付け、終わりに消す。
+
+// 文で探すときは、表示しているページの main の中だけを探す(Next.js は、前のページを隠したまま残す)。
+function visibleMain(page: Page) {
+  return page.getByRole("main");
+}
+
+// ボタンを押し、Server Action の応答が返るまで待つ。同じ結果の URL に続けて戻る操作があり、URL だけでは、
+// 操作が終わったことを確かめられないためである。このあとで、その操作で変わった表示を確かめる。
+async function submit(page: Page, buttonName: string): Promise<void> {
+  const done = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.url().includes("/admin/shipping-rates"),
+  );
+  await visibleMain(page).getByRole("button", { name: buttonName }).click();
+  await done;
+}
+
+test("スタッフは、運賃表の管理で、地域、都道府県、配送方法、送料を登録し、更新し、消せる。古い画面からは保存できない(FR-029)", async ({
+  page,
+}) => {
+  const db = createTestSupabase();
+  const staff = await createStaff(db, { password });
+  const mark = randomUUID().slice(0, 8);
+  const zoneA = `地域A-${mark}`;
+  const zoneB = `地域B-${mark}`;
+  const method = `配送-${mark}`;
+  await signInAsAdmin(page, staff);
+
+  await page.getByRole("link", { name: "運賃表の管理" }).click();
+  await expect(page).toHaveURL(/\/admin\/shipping-rates$/);
+  const main = visibleMain(page);
+
+  // 別の画面で地域Aを足す。先に開いていた画面は、古い運賃表のままになる。
+  const otherPage = await page.context().newPage();
+  await otherPage.goto("/admin/shipping-rates");
+  const otherMain = visibleMain(otherPage);
+  await otherMain.getByLabel("新しい地域の名前").fill(zoneA);
+  await otherMain
+    .getByRole("form", { name: "地域を足す" })
+    .getByLabel("並び順")
+    .fill("901");
+  await submit(otherPage, "地域を足す");
+  await expect(otherPage).toHaveURL(/\?result=zone_saved$/);
+  await expect(
+    otherMain.getByRole("button", { name: `${zoneA}を消す` }),
+  ).toBeVisible();
+  await otherPage.close();
+
+  // 古い画面からは、保存できない。いまの運賃表が表示され、そこからは保存できる。
+  await main.getByLabel("新しい地域の名前").fill(zoneB);
+  await main
+    .getByRole("form", { name: "地域を足す" })
+    .getByLabel("並び順")
+    .fill("902");
+  await submit(page, "地域を足す");
+  await expect(page).toHaveURL(/\?result=stale$/);
+  await expect(main.getByRole("alert")).toContainText(
+    "ほかの画面で運賃表が変わったため、保存していません。",
+  );
+  await expect(
+    main.getByRole("button", { name: `${zoneA}を消す` }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("button", { name: `${zoneB}を消す` }),
+  ).toHaveCount(0);
+
+  await main.getByLabel("新しい地域の名前").fill(zoneB);
+  await main
+    .getByRole("form", { name: "地域を足す" })
+    .getByLabel("並び順")
+    .fill("902");
+  await submit(page, "地域を足す");
+  await expect(page).toHaveURL(/\?result=zone_saved$/);
+  await expect(main.getByText("地域を保存しました。")).toBeVisible();
+  await expect(
+    main.getByRole("button", { name: `${zoneB}を消す` }),
+  ).toBeVisible();
+
+  // 同じ名前の地域は、足せない。
+  await main.getByLabel("新しい地域の名前").fill(zoneA);
+  await main
+    .getByRole("form", { name: "地域を足す" })
+    .getByLabel("並び順")
+    .fill("903");
+  await submit(page, "地域を足す");
+  await expect(page).toHaveURL(/\?result=zone_duplicate$/);
+  await expect(main.getByRole("alert")).toContainText(
+    "同じ名前の地域があります。保存していません。",
+  );
+
+  // 都道府県(沖縄県)を、地域Aに入れる。読み込み直しても、選んだ地域が出る。
+  const okinawa = main.getByLabel("沖縄県", { exact: true });
+  await okinawa.selectOption({ label: zoneA });
+  await submit(page, "都道府県の地域を保存する");
+  await expect(page).toHaveURL(/\?result=prefectures_saved$/);
+  await page.reload();
+  await expect(
+    okinawa.locator("option:checked"),
+    "保存した地域が選ばれている",
+  ).toHaveText(zoneA);
+
+  // 都道府県が入っている地域は、消せない。
+  await submit(page, `${zoneA}を消す`);
+  await expect(page).toHaveURL(/\?result=zone_in_use$/);
+  // 同じ文が、節の説明にもあるため、結果の知らせ(alert)の中で探す。
+  await expect(main.getByRole("alert")).toContainText(
+    "都道府県が入っている地域は、消せません。",
+  );
+  await expect(
+    main.getByRole("button", { name: `${zoneA}を消す` }),
+  ).toHaveCount(1);
+
+  // 配送方法を足す。
+  await main.getByLabel("新しい配送方法の名前").fill(method);
+  await main
+    .getByRole("form", { name: "配送方法を足す" })
+    .getByLabel("並び順")
+    .fill("901");
+  await submit(page, "配送方法を足す");
+  await expect(page).toHaveURL(/\?result=method_saved$/);
+  await expect(
+    main.getByRole("button", { name: `${method}を消す` }),
+  ).toBeVisible();
+
+  // 送料を入れて保存する。入れなかった組み合わせは、空のまま残る。
+  const rateAB = main.getByLabel(`${method}、${zoneA}から${zoneB}への送料(円)`);
+  const rateBA = main.getByLabel(`${method}、${zoneB}から${zoneA}への送料(円)`);
+  await rateAB.fill("1200");
+  await submit(page, `${method}の送料を保存する`);
+  await expect(page).toHaveURL(/\?result=rates_saved$/);
+  await expect(main.getByText("送料を保存しました。")).toBeVisible();
+  await page.reload();
+  await expect(rateAB).toHaveValue("1200");
+  await expect(rateBA).toHaveValue("");
+
+  // 送料を変える。
+  await rateAB.fill("0");
+  await rateBA.fill("99999");
+  await submit(page, `${method}の送料を保存する`);
+  await expect(page).toHaveURL(/\?result=rates_saved$/);
+  await page.reload();
+  await expect(rateAB).toHaveValue("0");
+  await expect(rateBA).toHaveValue("99999");
+
+  // 送料が入っている配送方法は、消せない。
+  await submit(page, `${method}を消す`);
+  await expect(page).toHaveURL(/\?result=method_in_use$/);
+  // 同じ文が、節の説明にもあるため、結果の知らせ(alert)の中で探す。
+  await expect(main.getByRole("alert")).toContainText(
+    "送料が入っている配送方法は、消せません。",
+  );
+
+  // 地域の名前を変える。送料の表の見出しも変わる。
+  const renamed = `地域B2-${mark}`;
+  await main
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: `${zoneB}を保存する` }) })
+    .getByLabel("地域の名前")
+    .fill(renamed);
+  await submit(page, `${zoneB}を保存する`);
+  await expect(page).toHaveURL(/\?result=zone_saved$/);
+  await expect(
+    main.getByLabel(`${method}、${zoneA}から${renamed}への送料(円)`),
+  ).toHaveValue("0");
+
+  // 片付ける。送料を空にして配送方法を消し、都道府県を外して地域を消す。
+  await main
+    .getByLabel(`${method}、${zoneA}から${renamed}への送料(円)`)
+    .fill("");
+  await main
+    .getByLabel(`${method}、${renamed}から${zoneA}への送料(円)`)
+    .fill("");
+  await submit(page, `${method}の送料を保存する`);
+  await expect(page).toHaveURL(/\?result=rates_saved$/);
+  await submit(page, `${method}を消す`);
+  await expect(page).toHaveURL(/\?result=method_deleted$/);
+  await expect(
+    main.getByRole("button", { name: `${method}を消す` }),
+  ).toHaveCount(0);
+
+  await okinawa.selectOption({ label: "入れない" });
+  await submit(page, "都道府県の地域を保存する");
+  await expect(page).toHaveURL(/\?result=prefectures_saved$/);
+  await expect(main.getByTestId("unassigned-prefectures")).toContainText(
+    "沖縄県",
+  );
+  for (const name of [zoneA, renamed]) {
+    await submit(page, `${name}を消す`);
+    await expect(page).toHaveURL(/\?result=zone_deleted$/);
+    await expect(
+      main.getByRole("button", { name: `${name}を消す` }),
+    ).toHaveCount(0);
+  }
 });
