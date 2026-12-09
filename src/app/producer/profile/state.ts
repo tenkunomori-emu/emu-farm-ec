@@ -55,8 +55,8 @@ export function profileErrorMessage(error: ProfileInputError): string {
       return "個人か法人かを選んでください。";
     case "phone_invalid":
       return "電話番号は、0で始まる10桁か11桁の数字で入れてください。";
-    case "delivery_days_invalid":
-      return "1から30までの日数を、数字で入れてください。";
+    case "postal_code_invalid":
+      return "郵便番号は、7桁の数字で入れてください。";
     case "prefecture_invalid":
       return "都道府県を選んでください。";
   }

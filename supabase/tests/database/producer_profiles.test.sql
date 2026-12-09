@@ -4,7 +4,7 @@
 -- 表記の必要な項目が欠けていると保存しないこと(FR-012)を確かめる。
 -- ログインしている人の求めは、立場を authenticated にし、アクセストークンの中身(request.jwt.claims)を置いて確かめる。
 begin;
-select plan(62);
+select plan(65);
 
 -- 表、スキーマ、関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -57,7 +57,7 @@ select ok(
   '公開の情報の書き込みの関数は、authenticated だけが呼べる'
 )
 from unnest(array[
-  'public.producer_save_legal_notice(text, text, text, text, smallint, text)',
+  'public.producer_save_legal_notice(text, text, text, smallint, text, text, text, text)',
   'public.producer_save_page(text, text)',
   'public.producer_save_shipping_origin(smallint)'
 ]::regprocedure[]) f;
@@ -135,7 +135,8 @@ select results_eq(
 select is(
   (select count(*)::integer from public.producer_profiles
    where display_name is null and introduction is null and seller_type is null and seller_name is null
-     and representative_name is null and address is null and phone is null and delivery_days is null
+     and representative_name is null and postal_code is null and prefecture_code is null and address_line is null
+     and building is null and phone is null
      and shipping_prefecture_code is null),
   3,
   '作られた行の項目は、すべて空である'
@@ -143,7 +144,8 @@ select is(
 
 -- PR は、表記を入れたあとで役割が外れた生産者とする(行は、その時点のまま残す。TRN-041、FR-166)。
 update public.producer_profiles
-set seller_type = 'individual', seller_name = '外れた生産者', address = '北海道', phone = '0111111111', delivery_days = 7
+set seller_type = 'individual', seller_name = '外れた生産者', postal_code = '0600001', prefecture_code = 1,
+    address_line = '札幌市中央区1-1', phone = '0111111111'
 where producer_id = '30000000-0000-0000-0000-000000000003';
 update public.producers set removed_at = now() where id = '30000000-0000-0000-0000-000000000003';
 select is(
@@ -160,7 +162,8 @@ select throws_ok(
 );
 select throws_ok(
   $$update public.producer_profiles
-    set seller_type = 'corporation', seller_name = 'A', address = 'B', phone = '0111111111', delivery_days = 1
+    set seller_type = 'corporation', seller_name = 'A', postal_code = '1000001', prefecture_code = 13,
+        address_line = 'B', phone = '0111111111'
     where producer_id = '30000000-0000-0000-0000-000000000001'$$,
   '23514',
   null,
@@ -203,7 +206,7 @@ select results_eq(
   '会員は、役割が外れていない生産者の行だけを読める'
 );
 select is(
-  public.producer_save_legal_notice('individual', 'M', '東京都', '0311111111', 3::smallint),
+  public.producer_save_legal_notice('individual', 'M', '1000001', 13::smallint, '千代田区1-1', '0311111111'),
   'not_producer',
   '生産者でない会員は、表記を保存できない'
 );
@@ -232,7 +235,7 @@ select results_eq(
   '役割が外れた生産者は、自分の行も読めない(TRN-045)'
 );
 select is(
-  public.producer_save_legal_notice('individual', '書き換え', '東京都', '0311111111', 3::smallint),
+  public.producer_save_legal_notice('individual', '書き換え', '1000001', 13::smallint, '千代田区1-1', '0311111111'),
   'not_producer',
   '役割が外れた生産者は、表記を書き換えられない'
 );
@@ -273,90 +276,107 @@ select throws_ok(
 
 -- 表記(FR-012)。
 select is(
-  public.producer_save_legal_notice('individual', '山田 太郎', '〒100-0001 東京都千代田区千代田1-1', '0311112222', 7::smallint, '渡しても入らない'),
+  public.producer_save_legal_notice('individual', '山田 太郎', '1000001', 13::smallint, '千代田区千代田1-1', '0311112222', '渡しても入らない', 'テストビル 2階'),
   'saved',
   '個人の表記を保存できる'
 );
 select row_eq(
-  $$select seller_type, seller_name, representative_name, address, phone, delivery_days
+  $$select seller_type, seller_name, representative_name, postal_code, prefecture_code, address_line, building, phone
     from public.producer_profiles where producer_id = '30000000-0000-0000-0000-000000000001'$$,
-  row('individual'::text, '山田 太郎'::text, null::text, '〒100-0001 東京都千代田区千代田1-1'::text, '0311112222'::text, 7::smallint),
-  '個人の表記では、代表者または責任者の氏名を空にして保存する'
+  row('individual'::text, '山田 太郎'::text, null::text, '1000001'::text, 13::smallint, '千代田区千代田1-1'::text,
+      'テストビル 2階'::text, '0311112222'::text),
+  '個人の表記では、代表者または責任者の氏名を空にして保存する。住所は、分けて保存する'
 );
 select is(
-  public.producer_save_legal_notice('corporation', '株式会社 天空', '東京都', '0311112222', 30::smallint, '山田 花子'),
+  public.producer_save_legal_notice('corporation', '株式会社 天空', '1000001', 13::smallint, '千代田区千代田1-1', '0311112222', '山田 花子'),
   'saved',
-  '法人の表記を、代表者または責任者の氏名とともに保存できる(引渡時期は30日まで)'
+  '法人の表記を、代表者または責任者の氏名とともに保存できる'
+);
+select row_eq(
+  $$select representative_name, building from public.producer_profiles
+    where producer_id = '30000000-0000-0000-0000-000000000001'$$,
+  row('山田 花子'::text, null::text),
+  '法人の表記では、代表者または責任者の氏名を保存する。建物名は、渡さないと空にする'
 );
 select is(
-  (select representative_name from public.producer_profiles where producer_id = '30000000-0000-0000-0000-000000000001'),
-  '山田 花子',
-  '法人の表記では、代表者または責任者の氏名を保存する'
-);
-select is(
-  public.producer_save_legal_notice('corporation', '株式会社 天空', '東京都', '0311112222', 7::smallint),
+  public.producer_save_legal_notice('corporation', '株式会社 天空', '1000001', 13::smallint, '千代田区千代田1-1', '0311112222'),
   'invalid',
   '法人で、代表者または責任者の氏名がないときは、保存しない'
 );
 select is(
-  public.producer_save_legal_notice('individual', null, '東京都', '0311112222', 7::smallint),
+  public.producer_save_legal_notice('individual', null, '1000001', 13::smallint, '千代田区千代田1-1', '0311112222'),
   'invalid',
   '氏名(名称)がないときは、保存しない'
 );
 select is(
-  public.producer_save_legal_notice('individual', '山田', null, '0311112222', 7::smallint),
+  public.producer_save_legal_notice('individual', '山田', null, 13::smallint, '千代田区千代田1-1', '0311112222'),
   'invalid',
-  '住所がないときは、保存しない'
+  '郵便番号がないときは、保存しない'
 );
 select is(
-  public.producer_save_legal_notice('individual', '山田', '東京都', null, 7::smallint),
+  public.producer_save_legal_notice('individual', '山田', '1000001', null, '千代田区千代田1-1', '0311112222'),
+  'invalid',
+  '都道府県がないときは、保存しない'
+);
+select is(
+  public.producer_save_legal_notice('individual', '山田', '1000001', 13::smallint, null, '0311112222'),
+  'invalid',
+  '市区町村と番地がないときは、保存しない'
+);
+select is(
+  public.producer_save_legal_notice('individual', '山田', '1000001', 13::smallint, '千代田区千代田1-1', null),
   'invalid',
   '電話番号がないときは、保存しない'
 );
 select is(
-  public.producer_save_legal_notice('individual', '山田', '東京都', '0311112222', null),
-  'invalid',
-  '引渡時期がないときは、保存しない'
-);
-select is(
-  public.producer_save_legal_notice(null, '山田', '東京都', '0311112222', 7::smallint),
+  public.producer_save_legal_notice(null, '山田', '1000001', 13::smallint, '千代田区千代田1-1', '0311112222'),
   'invalid',
   '個人か法人かがないときは、保存しない'
 );
 select is(
-  public.producer_save_legal_notice(null, null, null, null, null),
+  public.producer_save_legal_notice(null, null, null, null, null, null),
   'invalid',
   'すべて空で呼んでも、保存しない(登録した表記を消さない)'
 );
 select is(
-  public.producer_save_legal_notice('other', '山田', '東京都', '0311112222', 7::smallint),
+  public.producer_save_legal_notice('other', '山田', '1000001', 13::smallint, '千代田区千代田1-1', '0311112222'),
   'invalid',
   '個人か法人かのほかの値は、保存しない'
 );
 select is(
-  public.producer_save_legal_notice('individual', '', '東京都', '0311112222', 7::smallint),
+  public.producer_save_legal_notice('individual', '', '1000001', 13::smallint, '千代田区千代田1-1', '0311112222'),
   'invalid',
   '空の氏名(名称)は、保存しない'
 );
 select is(
-  public.producer_save_legal_notice('individual', '山田', '東京都', '03-1111-2222', 7::smallint),
+  public.producer_save_legal_notice('individual', '山田', '100-0001', 13::smallint, '千代田区千代田1-1', '0311112222'),
+  'invalid',
+  '形の違う郵便番号は、保存しない'
+);
+select is(
+  public.producer_save_legal_notice('individual', '山田', '1000001', 48::smallint, '千代田区千代田1-1', '0311112222'),
+  'invalid',
+  '都道府県の番号でない値の表記は、保存しない'
+);
+select is(
+  public.producer_save_legal_notice('individual', '山田', '1000001', 13::smallint, repeat('あ', 101), '0311112222'),
+  'invalid',
+  '長すぎる市区町村と番地は、保存しない'
+);
+select is(
+  public.producer_save_legal_notice('individual', '山田', '1000001', 13::smallint, '千代田区千代田1-1', '0311112222', null, ''),
+  'invalid',
+  '空の文字の建物名は、保存しない'
+);
+select is(
+  public.producer_save_legal_notice('individual', '山田', '1000001', 13::smallint, '千代田区千代田1-1', '03-1111-2222'),
   'invalid',
   '形の違う電話番号は、保存しない'
 );
-select is(
-  public.producer_save_legal_notice('individual', '山田', '東京都', '0311112222', 0::smallint),
-  'invalid',
-  '引渡時期が0日のときは、保存しない'
-);
-select is(
-  public.producer_save_legal_notice('individual', '山田', '東京都', '0311112222', 31::smallint),
-  'invalid',
-  '引渡時期が30日を超えるときは、保存しない(FR-027)'
-);
 select row_eq(
-  $$select seller_type, seller_name, representative_name, delivery_days
+  $$select seller_type, seller_name, representative_name, postal_code
     from public.producer_profiles where producer_id = '30000000-0000-0000-0000-000000000001'$$,
-  row('corporation'::text, '株式会社 天空'::text, '山田 花子'::text, 30::smallint),
+  row('corporation'::text, '株式会社 天空'::text, '山田 花子'::text, '1000001'::text),
   '保存しなかったときは、前の表記のまま変えない'
 );
 
@@ -396,8 +416,8 @@ select row_eq(
   '生産者の書き込みは、ほかの生産者の行を変えない'
 );
 select row_eq(
-  $$select seller_name, delivery_days from public.producer_profiles where producer_id = '30000000-0000-0000-0000-000000000003'$$,
-  row('外れた生産者'::text, 7::smallint),
+  $$select seller_name, address_line from public.producer_profiles where producer_id = '30000000-0000-0000-0000-000000000003'$$,
+  row('外れた生産者'::text, '札幌市中央区1-1'::text),
   '役割が外れた生産者の行は、書き込みの関数の求めでも変わらない'
 );
 

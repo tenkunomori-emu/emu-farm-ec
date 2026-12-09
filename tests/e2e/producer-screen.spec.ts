@@ -9,7 +9,7 @@ import {
   releaseStripeAccountId,
   setStripeAccountState,
 } from "../support/producer-fixtures";
-import { createTestSupabase } from "../support/supabase";
+import { createTestAnonClient, createTestSupabase } from "../support/supabase";
 
 // 生産者の画面の入口と枠、受け取りの登録と設定(SCR-040、SCR-041。FR-010、FR-148)を、本番と同じビルドで、画面から確かめる
 // (基本設計書の TST-003)。生産者は、データベースに直接作る(TST-023)。同意の画面は、tests/e2e/producer-consent.spec.ts で確かめる。
@@ -308,4 +308,66 @@ test("部品を使う許可を作れないときは、部品の場所に、読�
   for (const text of unavailableSettings) {
     await expect(visibleMain(page).getByText(text)).toBeVisible();
   }
+});
+
+test("Stripe の登録を終えた生産者には、Stripe に登録した情報を、表記の入力欄の最初の値として示し、保存するまで公開しない(FR-282、IF-110)", async ({
+  page,
+}) => {
+  // 実在するテスト用のアカウント(TST-024)を使う。登録した値は、開発の進め方(CONTRIBUTING.md)の
+  // 「支払いを受け付けられる連結アカウントの登録」のテスト用の値である(個人。郵便番号は 100-0001)。
+  const accountId = stripeTestConnectedAccountId();
+  await releaseStripeAccountId(accountId);
+  const db = createTestSupabase();
+  const producer = await createProducer(db, {
+    password,
+    stripeAccountId: accountId,
+  });
+  await logInAsMember(page, producer.email, password);
+  await expect(page).toHaveURL(/\/second-factor(\?|$)/);
+  await enrollFirstFactor(page, producer.email);
+  await page.goto("/producer/profile");
+
+  const legalNotice = page.getByRole("region", {
+    name: "特定商取引法に基づく表記",
+  });
+  await expect(
+    legalNotice.getByRole("note").filter({ hasText: "まだ保存していません。" }),
+  ).toBeVisible();
+  await expect(legalNotice.getByRole("radio", { name: "個人" })).toBeChecked();
+  await expect(
+    legalNotice.getByRole("textbox", { name: "氏名(名称)" }),
+  ).not.toHaveValue("");
+  await expect(
+    legalNotice.getByRole("textbox", { name: "郵便番号" }),
+  ).toHaveValue("1000001");
+  await expect(
+    legalNotice.getByRole("combobox", { name: "都道府県" }),
+  ).not.toHaveValue("");
+  await expect(
+    legalNotice.getByRole("textbox", { name: "市区町村と番地" }),
+  ).not.toHaveValue("");
+
+  // 入力欄に入れただけでは、保存も公開もしない。ログインしていない人の立場で、公開の情報を読んで確かめる。
+  const { data: published, error } = await createTestAnonClient()
+    .from("producer_profiles")
+    .select("seller_name, postal_code")
+    .eq("producer_id", producer.producerId)
+    .single();
+  expect(error).toBeNull();
+  expect(published).toEqual({ seller_name: null, postal_code: null });
+
+  // 生産者が確かめて保存すると、保存される。電話番号は、Stripe のテスト用の番号が国内の形でないときは空のため、入れ直す。
+  await legalNotice
+    .getByRole("textbox", { name: "電話番号" })
+    .fill("03-1234-5678");
+  await legalNotice.getByRole("button", { name: "表記を保存する" }).click();
+  await expect(page).toHaveURL(
+    /\/producer\/profile\?result=legal_notice_saved$/,
+  );
+  // 保存したあとは、保存した値を示し、Stripe の情報を入れた案内は出さない。
+  await page.reload();
+  await expect(legalNotice.getByRole("note")).toHaveCount(0);
+  await expect(
+    legalNotice.getByRole("textbox", { name: "郵便番号" }),
+  ).toHaveValue("1000001");
 });

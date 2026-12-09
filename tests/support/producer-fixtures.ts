@@ -157,9 +157,10 @@ export async function setProducerLegalNotice(
   producerId: string,
   notice: {
     sellerName: string;
-    address: string;
+    postalCode: string;
+    prefectureCode: number;
+    addressLine: string;
     phone: string;
-    deliveryDays: number;
     shippingPrefectureCode: number;
   },
 ): Promise<void> {
@@ -169,9 +170,10 @@ export async function setProducerLegalNotice(
       update public.producer_profiles
       set seller_type = 'individual',
           seller_name = ${notice.sellerName},
-          address = ${notice.address},
+          postal_code = ${notice.postalCode},
+          prefecture_code = ${notice.prefectureCode},
+          address_line = ${notice.addressLine},
           phone = ${notice.phone},
-          delivery_days = ${notice.deliveryDays},
           shipping_prefecture_code = ${notice.shippingPrefectureCode}
       where producer_id = ${producerId}
     `;

@@ -195,12 +195,13 @@ function PublicProfileSection({
           ],
         ] as [string, string][])
       : []),
-    ["住所", notice?.address ?? notEntered],
-    ["電話番号", notice?.phone ?? notEntered],
     [
-      "引渡時期",
-      notice ? `注文から${notice.deliveryDays}日以内に発送` : notEntered,
+      "住所",
+      notice
+        ? `〒${notice.postalCode.slice(0, 3)}-${notice.postalCode.slice(3)} ${PREFECTURES[notice.prefectureCode - 1]}${notice.addressLine}${notice.building ? ` ${notice.building}` : ""}`
+        : notEntered,
     ],
+    ["電話番号", notice?.phone ?? notEntered],
     ["表示名", profile?.displayName ?? notEntered],
     ["紹介文", profile?.introduction ?? notEntered],
     [

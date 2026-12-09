@@ -46,43 +46,49 @@ test("生産者は、生産者の情報の画面で、表記、生産者のペ�
     name: "表記を保存する",
   });
 
+  // Stripe のアカウントがまだない生産者には、空の入力欄を示す(FR-282)。
+  await expect(
+    legalNotice.getByRole("textbox", { name: "氏名(名称)" }),
+  ).toHaveValue("");
+  await expect(legalNotice.getByRole("note")).toHaveCount(0);
+
   // 必要な項目が空のときは、保存しない(FR-012)。
   await saveLegalNotice.click();
-  await expect(legalNotice.getByText("入力してください。")).toHaveCount(4);
+  await expect(legalNotice.getByText("入力してください。")).toHaveCount(5);
   await expect(
     legalNotice.getByText("個人か法人かを選んでください。"),
   ).toBeVisible();
 
-  // 法人を選ぶと、代表者または責任者の氏名の欄が出て、空のままでは保存しない。
+  // 法人を選ぶと、代表者または責任者の氏名の欄が出て、空のままでは保存しない。住所は、分けて入れる。
   await legalNotice.getByRole("radio", { name: "法人" }).check();
   await legalNotice
     .getByRole("textbox", { name: "氏名(名称)" })
-    .fill("株式会社 天空の森");
+    .fill("株式会社 テスト農園");
+  const postalCode = legalNotice.getByRole("textbox", { name: "郵便番号" });
+  const prefecture = legalNotice.getByRole("combobox", { name: "都道府県" });
+  await prefecture.selectOption({ label: "東京都" });
   await legalNotice
-    .getByRole("textbox", { name: "住所" })
-    .fill("〒100-0001 東京都千代田区千代田1-1");
+    .getByRole("textbox", { name: "市区町村と番地" })
+    .fill("千代田区千代田1-1");
   await legalNotice
     .getByRole("textbox", { name: "電話番号" })
     .fill("03-1111-2222");
-  const deliveryDays = legalNotice.getByRole("textbox", {
-    name: "引渡時期(注文から何日以内に発送するか)",
-  });
 
-  // 引渡時期は、30日を超えると保存しない(FR-027)。入れた値は、消さずに戻す。
-  await deliveryDays.fill("31");
+  // 郵便番号は、7桁の数字でないと保存しない。入れた値は、消さずに戻す。
+  await postalCode.fill("100-001");
   await saveLegalNotice.click();
   await expect(
-    legalNotice.getByText("1から30までの日数を、数字で入れてください。"),
+    legalNotice.getByText("郵便番号は、7桁の数字で入れてください。"),
   ).toBeVisible();
   await expect(legalNotice.getByText("入力してください。")).toHaveCount(1);
-  await expect(deliveryDays).toHaveValue("31");
+  await expect(postalCode).toHaveValue("100-001");
 
   await legalNotice
     .getByRole("textbox", {
       name: "代表者または通信販売の業務の責任者の氏名",
     })
     .fill("山田 花子");
-  await deliveryDays.fill("7");
+  await postalCode.fill("100-0001");
   await saveLegalNotice.click();
   await expect(page).toHaveURL(
     /\/producer\/profile\?result=legal_notice_saved$/,
@@ -92,12 +98,13 @@ test("生産者は、生産者の情報の画面で、表記、生産者のペ�
       hasText: "特定商取引法に基づく表記を保存しました。",
     }),
   ).toBeVisible();
-  // 保存した値が、入力欄に入っている。電話番号は、ハイフンを外した形で保存する。
+  // 保存した値が、入力欄に入っている。郵便番号と電話番号は、ハイフンを外した形で保存する。
   await expect(legalNotice.getByRole("radio", { name: "法人" })).toBeChecked();
+  await expect(postalCode).toHaveValue("1000001");
+  await expect(prefecture).toHaveValue("13");
   await expect(
     legalNotice.getByRole("textbox", { name: "電話番号" }),
   ).toHaveValue("0311112222");
-  await expect(deliveryDays).toHaveValue("7");
 
   // 表記を更新できる。個人に変えると、代表者または責任者の氏名の欄は出なくなる。
   // 保存のあとの行き先は1回目と同じため、先に結果のないページを開き直し、保存のあとの行き先を待ってから、
@@ -112,7 +119,9 @@ test("生産者は、生産者の情報の画面で、表記、生産者のペ�
   await legalNotice
     .getByRole("textbox", { name: "氏名(名称)" })
     .fill("山田 太郎");
-  await deliveryDays.fill("14");
+  await legalNotice
+    .getByRole("textbox", { name: "建物名、部屋番号など(なければ空のまま)" })
+    .fill("テストビル 2階");
   await saveLegalNotice.click();
   await expect(page).toHaveURL(
     /\/producer\/profile\?result=legal_notice_saved$/,
@@ -127,7 +136,11 @@ test("生産者は、生産者の情報の画面で、表記、生産者のペ�
   await expect(
     legalNotice.getByRole("textbox", { name: "氏名(名称)" }),
   ).toHaveValue("山田 太郎");
-  await expect(deliveryDays).toHaveValue("14");
+  await expect(
+    legalNotice.getByRole("textbox", {
+      name: "建物名、部屋番号など(なければ空のまま)",
+    }),
+  ).toHaveValue("テストビル 2階");
 
   // 生産者のページの情報(FR-014)。
   const producerPage = page.getByRole("region", { name: "生産者のページ" });
@@ -152,19 +165,19 @@ test("生産者は、生産者の情報の画面で、表記、生産者のペ�
 
   // 発送元の都道府県(FR-028)。選ばないと保存しない。
   const shippingOrigin = page.getByRole("region", { name: "発送元" });
-  const prefecture = shippingOrigin.getByRole("combobox", {
+  const originPrefecture = shippingOrigin.getByRole("combobox", {
     name: "発送元の都道府県",
   });
   await shippingOrigin
     .getByRole("button", { name: "発送元を保存する" })
     .click();
   await expect(shippingOrigin.getByText("入力してください。")).toBeVisible();
-  await prefecture.selectOption({ label: "北海道" });
+  await originPrefecture.selectOption({ label: "北海道" });
   await shippingOrigin
     .getByRole("button", { name: "発送元を保存する" })
     .click();
   await expect(page).toHaveURL(/\?result=shipping_origin_saved$/);
-  await expect(prefecture).toHaveValue("1");
+  await expect(originPrefecture).toHaveValue("1");
 });
 
 test("ログインしていない人は、生産者の情報の画面を開くとログインのページに移り、生産者の役割がない会員は、ログインしても開けない(AUTH-007、AUTH-030)", async ({

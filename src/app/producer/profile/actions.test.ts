@@ -56,9 +56,11 @@ const legalNotice = {
   sellerType: "corporation",
   sellerName: "株式会社 天空",
   representativeName: "山田 花子",
-  address: "東京都千代田区千代田1-1",
+  postalCode: "100-0001",
+  prefectureCode: "13",
+  addressLine: "千代田区千代田1-1",
+  building: "",
   phone: "03-1111-2222",
-  deliveryDays: "7",
 };
 
 beforeEach(() => {
@@ -78,9 +80,11 @@ describe("saveLegalNoticeAction", () => {
       sellerType: "corporation",
       sellerName: "株式会社 天空",
       representativeName: "山田 花子",
-      address: "東京都千代田区千代田1-1",
+      postalCode: "1000001",
+      prefectureCode: 13,
+      addressLine: "千代田区千代田1-1",
+      building: null,
       phone: "0311112222",
-      deliveryDays: 7,
     });
   });
 
