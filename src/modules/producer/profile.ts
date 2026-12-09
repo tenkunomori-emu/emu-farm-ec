@@ -6,6 +6,7 @@ import {
   parsePrefectureCode,
 } from "@/lib/japanese-address";
 import type { Database } from "@/lib/supabase/database.types";
+import { characterLength } from "@/lib/text-length";
 
 // 生産者の公開の情報(Issue #326)。生産者のページの情報(FR-014)、特定商取引法に基づく表記(FR-012)、発送元の都道府県(FR-028)。
 // 生産者の表(ENT-005)とは別の、公開する項目だけを持つ表(producer_profiles)に置く(議事録_2026_1209)。
@@ -235,12 +236,12 @@ export function validatePage(
 ): Validation<PageField, PageValue> {
   const errors: Partial<Record<PageField, ProfileInputError>> = {};
   const displayName = input.displayName.trim();
-  if (displayName.length > DISPLAY_NAME_MAX_LENGTH) {
+  if (characterLength(displayName) > DISPLAY_NAME_MAX_LENGTH) {
     errors.displayName = "too_long";
   }
   // 紹介文は、改行を残す。前後の空白と改行だけを外す(データベースの決まりの btrim は、空白だけを外すため、改行も外して合わせる)。
   const introduction = input.introduction.replace(/^\s+|\s+$/g, "");
-  if (introduction.length > INTRODUCTION_MAX_LENGTH) {
+  if (characterLength(introduction) > INTRODUCTION_MAX_LENGTH) {
     errors.introduction = "too_long";
   }
   if (Object.keys(errors).length > 0) {
@@ -281,7 +282,7 @@ function requiredText<Field extends string>(
   const trimmed = value.trim();
   if (trimmed === "") {
     errors[field] = "required";
-  } else if (trimmed.length > maxLength) {
+  } else if (characterLength(trimmed) > maxLength) {
     errors[field] = "too_long";
   }
   return trimmed;

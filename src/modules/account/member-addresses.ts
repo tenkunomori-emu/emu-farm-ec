@@ -8,6 +8,7 @@ import {
   PREFECTURES,
 } from "@/lib/japanese-address";
 import type { Database } from "@/lib/supabase/database.types";
+import { characterLength } from "@/lib/text-length";
 
 // 送り先の住所(FR-153、FR-154、ENT-002)。
 // ログインした会員のトークンのクライアントで読み書きし、データベースの行ごとの決まりでも守る(SYS-018)。
@@ -88,7 +89,7 @@ export function validateMemberAddress(
   const recipientName = input.recipientName.trim();
   if (recipientName === "") {
     errors.recipientName = "required";
-  } else if (recipientName.length > RECIPIENT_NAME_MAX_LENGTH) {
+  } else if (characterLength(recipientName) > RECIPIENT_NAME_MAX_LENGTH) {
     errors.recipientName = "too_long";
   }
 
@@ -109,12 +110,12 @@ export function validateMemberAddress(
   const addressLine = input.addressLine.trim();
   if (addressLine === "") {
     errors.addressLine = "required";
-  } else if (addressLine.length > ADDRESS_LINE_MAX_LENGTH) {
+  } else if (characterLength(addressLine) > ADDRESS_LINE_MAX_LENGTH) {
     errors.addressLine = "too_long";
   }
 
   const building = input.building.trim();
-  if (building.length > BUILDING_MAX_LENGTH) {
+  if (characterLength(building) > BUILDING_MAX_LENGTH) {
     errors.building = "too_long";
   }
 

@@ -132,6 +132,17 @@ describe("validateLegalNotice", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("サロゲートペアの文字は1文字と数え、上限の長さちょうどなら受け付ける(データベースの char_length と同じ)", () => {
+    const result = validateLegalNotice({
+      ...validLegalNotice,
+      sellerName: "𠮷".repeat(100),
+    });
+    expect(result.ok).toBe(true);
+    expect(
+      validatePage({ displayName: "𠮷".repeat(50), introduction: "" }).ok,
+    ).toBe(true);
+  });
+
   it("国番号付きの電話番号を、国内の形に直す", () => {
     const result = validateLegalNotice({
       ...validLegalNotice,
