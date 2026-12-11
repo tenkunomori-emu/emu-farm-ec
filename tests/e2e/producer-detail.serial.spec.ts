@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { expect, type Page, test } from "@playwright/test";
 
 import {
@@ -10,11 +12,15 @@ import {
   createProducer,
   setProducerLegalNotice,
 } from "../support/producer-fixtures";
-import { createTestSupabase } from "../support/supabase";
+import {
+  createTestAnonClient,
+  createTestSupabase,
+  openTestDatabase,
+} from "../support/supabase";
 
-// 生産者の一覧(SCR-047)から生産者の詳細(SCR-048)を開き、オーナーがアプリケーション手数料の率を変える流れを、
-// 本番と同じビルドで、画面から確かめる(基本設計書の TST-003。FR-015、FR-196、FR-279)。
-// オーナーは1人だけのため、オーナーを作るこのファイルは、ほかの E2E テストが終わってから動かす
+// 生産者の一覧(SCR-047)から生産者の詳細(SCR-048)を開き、オーナーがアプリケーション手数料の率を変える流れと、
+// 管理者が運賃表を取り込む流れ(SCR-050。FR-029)を、本番と同じビルドで、画面から確かめる(基本設計書の TST-003)。
+// オーナーは1人だけで、運賃表もサイトに1つだけのため、このファイルは、ほかの E2E テストが終わってから動かす
 // (playwright.config.ts の chromium-serial。TST-023)。ファイルの中のテストも、順に動かす。
 // Next.js は、前に開いたページを見えない状態で残すため、登録の情報の値は、詳細のページの項目(dd)から探す。
 
@@ -158,4 +164,126 @@ test("ログインしていない人は、生産者の詳細を開けず、管�
   const producer = await createProducer(db);
   await page.goto(`/admin/producers/${producer.producerId}`);
   await expect(page).toHaveURL(/\/admin\/login$/);
+});
+
+// 運賃表の取り込み(SCR-050)。CSV のダウンロード、決まりに合わない CSV、中身の確かめ、取り込みを、スタッフで確かめる(FR-029)。
+// 取り込みは、サイトに1つの運賃表を変えるため、終わりに、データベースに直接接続して、もとの運賃表に戻す。
+test("スタッフは、運賃表を CSV でダウンロードし、直した CSV の中身を確かめてから取り込める(FR-029)", async ({
+  page,
+}) => {
+  const db = createTestSupabase();
+  const staff = await createStaff(db, { password });
+  const initialCsv = readFileSync(
+    "supabase/data/initial-shipping-rates.csv",
+    "utf-8",
+  );
+  const sql = openTestDatabase();
+  const [before] = await sql<
+    {
+      checked_on: string;
+      imported_by_admin_id: string | null;
+      imported_at: Date;
+    }[]
+  >`select checked_on::text, imported_by_admin_id, imported_at from public.shipping_rate_table`;
+  try {
+    await signInAsAdmin(page, staff);
+    await page.getByRole("link", { name: "運賃表の取り込み" }).click();
+    await expect(page).toHaveURL(/\/admin\/shipping-rates$/);
+    await expect(
+      page.getByRole("definition").filter({ hasText: before.checked_on }),
+    ).toBeVisible();
+
+    // 今の運賃表を、取り込みと同じ形の CSV でダウンロードできる。表計算ソフトが UTF-8 と分かるよう、先頭に BOM が付く。
+    const downloading = page.waitForEvent("download");
+    await page
+      .getByRole("link", { name: "今の運賃表を CSV でダウンロードする" })
+      .click();
+    const download = await downloading;
+    const downloaded = readFileSync(await download.path(), "utf-8");
+    expect(downloaded.startsWith("\uFEFF")).toBe(true);
+    expect(downloaded.slice(1).replaceAll("\r\n", "\n")).toBe(initialCsv);
+
+    const fileInput = page.getByLabel("CSV のファイル");
+    const checkButton = page.getByRole("button", { name: "中身を確かめる" });
+    const lines = initialCsv.split("\n");
+    // 中部発の60サイズの行(50行目)。関東あての額(940円)を直す。
+    const chubuLine = lines[49];
+    expect(chubuLine.startsWith("中部,60,790,1610,1190,1060,940,")).toBe(true);
+
+    // 額が0円の CSV は、取り込まず、行の番号とともに理由を示す。
+    lines[49] = chubuLine.replace(",1060,940,", ",1060,0,");
+    await fileInput.setInputFiles({
+      name: "rates.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(lines.join("\n")),
+    });
+    await checkButton.click();
+    await expect(
+      page.getByText(
+        "50行目: 関東あての運賃は、1〜99999の整数(円)で入れてください。",
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "この運賃表を取り込む" }),
+    ).toHaveCount(0);
+
+    // 直した CSV は、取り込む前に中身を示す。
+    lines[49] = chubuLine.replace(",1060,940,", ",1060,950,");
+    await fileInput.setInputFiles({
+      name: "rates.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(lines.join("\n")),
+    });
+    await page.getByLabel("いつ確かめた運賃か").fill("2026-12-01");
+    await checkButton.click();
+    await expect(
+      page.getByRole("heading", { name: "取り込む運賃表" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("いつ確かめた運賃か: 2026-12-01。"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("cell", { name: "950", exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "この運賃表を取り込む" }).click();
+    await expect(page).toHaveURL(/\/admin\/shipping-rates\?result=imported$/);
+    await expect(page.getByText("運賃表を取り込みました。")).toBeVisible();
+    // 取り込んだあとは、取り込む前に示した中身とボタンを消す。
+    await expect(
+      page.getByRole("heading", { name: "取り込む運賃表" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "この運賃表を取り込む" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("definition").filter({ hasText: /^2026-12-01$/ }),
+    ).toBeVisible();
+
+    // 取り込んだ額は、だれでも読める運賃表に入る(FR-030)。
+    const anon = createTestAnonClient();
+    const { data, error } = await anon
+      .from("shipping_rates")
+      .select("amount")
+      .eq("from_region", 7)
+      .eq("to_region", 4)
+      .eq("size", 60)
+      .single();
+    expect(error).toBeNull();
+    expect(data).toEqual({ amount: 950 });
+    const [recorded] = await sql<{ imported_by_admin_id: string }[]>`
+      select imported_by_admin_id from public.shipping_rate_table`;
+    expect(recorded.imported_by_admin_id).toBe(staff.adminId);
+  } finally {
+    await sql`
+      update public.shipping_rates set amount = 940
+      where from_region = 7 and to_region = 4 and size = 60`;
+    await sql`
+      update public.shipping_rate_table
+      set checked_on = ${before.checked_on}::date,
+          imported_by_admin_id = ${before.imported_by_admin_id},
+          imported_at = ${before.imported_at}
+      where id`;
+    await sql.end();
+  }
 });

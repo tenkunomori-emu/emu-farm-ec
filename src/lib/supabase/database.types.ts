@@ -295,6 +295,62 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"shipping_cool_fees": {
+                  Row: {
+                    "amount": number,"size": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"size": number
+                  }
+                  Update: {
+                    "amount"?: number,"size"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"shipping_intra_prefecture_rates": {
+                  Row: {
+                    "amount": number,"from_region": number,"size": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"from_region": number,"size": number
+                  }
+                  Update: {
+                    "amount"?: number,"from_region"?: number,"size"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"shipping_rate_table": {
+                  Row: {
+                    "checked_on": string,"id": boolean,"imported_at": string,"imported_by_admin_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "checked_on": string,"id"?: boolean,"imported_at"?: string,"imported_by_admin_id"?: string | null
+                  }
+                  Update: {
+                    "checked_on"?: string,"id"?: boolean,"imported_at"?: string,"imported_by_admin_id"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"shipping_rates": {
+                  Row: {
+                    "amount": number,"from_region": number,"size": number,"to_region": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"from_region": number,"size": number,"to_region": number
+                  }
+                  Update: {
+                    "amount"?: number,"from_region"?: number,"size"?: number,"to_region"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
@@ -643,6 +699,12 @@ isOneToOne: true
                            },
 "producer_sync_stripe_account":
 { Args: { "p_deadline"?: string,"p_expected_version": number,"p_notification_id": string,"p_payments_enabled": boolean,"p_payouts_enabled"?: boolean,"p_producer_id": string,"p_requirements_due": boolean }; Returns: string
+                           },
+"product_import_shipping_rate_table":
+{ Args: { "p_auth_user_id": string,"p_checked_on": string,"p_cool_fees": Json,"p_intra_prefecture_rates": Json,"p_rates": Json,"p_session_id": string }; Returns: string
+                           },
+"product_shipping_rate_table":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            }
           }
           Enums: {
