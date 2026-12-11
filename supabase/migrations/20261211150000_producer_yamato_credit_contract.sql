@@ -11,7 +11,7 @@ alter table public.producer_profiles
 -- 呼び(AUTH-040)、関数は、今のログインの状態が、役割が外れていない生産者のものであることを確かめ、その生産者の行だけを書く(AUTH-039)。
 -- 返す値: saved(保存した)、invalid(入力が決まりに合わない)、not_producer(ログインを終えた、役割が外れていない生産者でない)。
 
--- 掛売り契約の有無を保存する(FR-286)。答えたあとは、空(答えていない)に戻せない。
+-- 掛売り契約の有無を保存する(FR-286)。答えたあとは、空(答えていない)に戻せない(ENT-005)。
 create function public.producer_save_yamato_credit_contract(p_has_contract boolean)
 returns text
 language plpgsql

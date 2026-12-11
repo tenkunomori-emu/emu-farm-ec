@@ -401,7 +401,7 @@ export type YamatoCreditContractInput = { hasContract: string };
 export type YamatoCreditContractField = keyof YamatoCreditContractInput;
 
 // 掛売り契約の有無の入力を確かめる(FR-286)。「結んでいる」(yes)か「結んでいない」(no)のどちらかを選ぶ。
-// 答えたあとは、答えていない状態に戻せないため、選ばずに送ったときは誤りにする。
+// 答えたあとは、答えていない状態に戻せないため(ENT-005)、選ばずに送ったときは誤りにする。
 export function validateYamatoCreditContract(
   input: YamatoCreditContractInput,
 ): Validation<YamatoCreditContractField, boolean> {
