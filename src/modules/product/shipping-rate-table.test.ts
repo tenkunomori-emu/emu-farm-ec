@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { SignedInAccount } from "../account";
 
-import { parseShippingRateCsv } from "./shipping-rate-csv";
+import {
+  formatShippingRateCsv,
+  parseShippingRateCsv,
+} from "./shipping-rate-csv";
 import {
   checkShippingRateCsv,
   getShippingRateTable,
@@ -53,13 +56,14 @@ function readDeps(data: unknown, error: unknown = null) {
   return { deps, rpc };
 }
 
+const SHIPPING_SIZE_ORDER = [60, 80, 100, 120, 140, 160, 180, 200];
+
 // データベースの関数が返す形の運賃表。
 function tableJson() {
   const content = parseShippingRateCsv(initialCsv);
   if (content.status !== "valid") {
     throw new Error("最初の運賃の CSV を読めませんでした");
   }
-  const sizes = [60, 80, 100, 120, 140, 160, 180, 200];
   return {
     content: content.content,
     json: {
@@ -70,7 +74,7 @@ function tableJson() {
           amounts.map((amount, to) => [
             from + 1,
             to + 1,
-            sizes[sizeIndex],
+            SHIPPING_SIZE_ORDER[sizeIndex],
             amount,
           ]),
         ),
@@ -81,7 +85,7 @@ function tableJson() {
             ? []
             : amounts.map((amount, sizeIndex) => [
                 from + 1,
-                sizes[sizeIndex],
+                SHIPPING_SIZE_ORDER[sizeIndex],
                 amount,
               ]),
       ),
@@ -105,6 +109,23 @@ describe("運賃表の読み取り", () => {
       content,
     });
     expect(rpc).toHaveBeenCalledWith("product_shipping_rate_table");
+  });
+
+  it("運賃は、発送元、送り先、サイズの組のとおりの位置に読む(発送元と送り先を取り違えない)", async () => {
+    // 最初の運賃表は、どの組み合わせも「A 発 B あて」と「B 発 A あて」が同じ額のため、額をすべて違う値にして確かめる。
+    const { json } = tableJson();
+    const rates = json.rates.map(([from, to, size]) => [
+      from,
+      to,
+      size,
+      from * 1000 + to * 10 + SHIPPING_SIZE_ORDER.indexOf(size),
+    ]);
+    const { deps } = readDeps({ ...json, rates });
+    const table = await getShippingRateTable(deps);
+    // rates[発送元の番号 - 1][サイズの順][送り先の番号 - 1]。中部(7)発、関東(4)あての80サイズ(順の1)。
+    expect(table.content.rates[6][1][3]).toBe(7041);
+    // 関東(4)発、中部(7)あての80サイズ。
+    expect(table.content.rates[3][1][6]).toBe(4071);
   });
 
   it("運賃が1件でも欠けているときは、誤りにする(誤った運賃で送料を求めないため)", async () => {
@@ -223,6 +244,40 @@ describe("運賃表の取り込み", () => {
       { size: 100, amount: 440 },
       { size: 120, amount: 715 },
     ]);
+  });
+
+  it("運賃は、CSV の発送元、送り先、サイズのとおりの組で渡す(発送元と送り先を取り違えない)", async () => {
+    // 最初の運賃表は、どの組み合わせも「A 発 B あて」と「B 発 A あて」が同じ額のため、額をすべて違う値にした CSV で確かめる。
+    const { content } = tableJson();
+    const csv = formatShippingRateCsv({
+      ...content,
+      rates: content.rates.map((bySize, from) =>
+        bySize.map((amounts, sizeIndex) =>
+          amounts.map((_, to) => (from + 1) * 1000 + (to + 1) * 10 + sizeIndex),
+        ),
+      ),
+    });
+    const { deps, rpc } = importDeps("imported");
+    await expect(
+      importShippingRateTable(deps, ACCESS_TOKEN, csv, TODAY),
+    ).resolves.toEqual({ status: "imported" });
+    const [, args] = rpc.mock.calls[0] as unknown as [
+      string,
+      { p_rates: unknown[] },
+    ];
+    // 中部(7)発、関東(4)あての80サイズと、関東発、中部あての80サイズ。
+    expect(args.p_rates).toContainEqual({
+      from_region: 7,
+      to_region: 4,
+      size: 80,
+      amount: 7041,
+    });
+    expect(args.p_rates).toContainEqual({
+      from_region: 4,
+      to_region: 7,
+      size: 80,
+      amount: 4071,
+    });
   });
 
   it("ログインを終えた管理者でないときは、データベースを呼ばない", async () => {
