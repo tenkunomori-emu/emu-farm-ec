@@ -108,6 +108,8 @@ async function ShippingRatesAdmin({
           の額を直して取り込めます。取り込むと、今の運賃表は、ファイルの中身にまとめて置き換わります。
         </p>
         <ShippingRatesImportForm
+          // 取り込んで同じページに戻ったときに、取り込む前に示した中身とボタンを消すため、作り直す。
+          key={`${table.importedAt}:${shown ?? ""}`}
           regions={SHIPPING_REGIONS}
           sizes={SHIPPING_SIZES}
           coolSizes={COOL_SIZES}

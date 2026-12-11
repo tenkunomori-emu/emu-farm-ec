@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 
 import { previewShippingRates, submitShippingRateImport } from "./actions";
 import {
@@ -11,6 +12,7 @@ import {
 // 運賃表の取り込みのフォーム(SCR-050。FR-029)。ファイルといつ確かめた運賃かを送ると、取り込む前に中身を示す。
 // 管理者が、示した中身をヤマト運輸の運賃一覧表と見比べてから、「取り込む」を押す。
 // 地域とサイズの名前は、ページから受け取る(ブラウザで動くこのファイルは、モジュールを読み込まないため)。
+// 取り込んだあとは、同じページに戻る。ページは、取り込んだ日時と結果を key にしてこのフォームを作り直し、示した中身を消す。
 export function ShippingRatesImportForm({
   regions,
   sizes,
@@ -189,15 +191,24 @@ export function ShippingRatesImportForm({
           <form action={submitShippingRateImport} className="mt-6">
             <input type="hidden" name="csv" value={state.csv} />
             <input type="hidden" name="checkedOn" value={state.checkedOn} />
-            <button
-              type="submit"
-              className="w-full rounded bg-gray-900 px-4 py-3 font-semibold text-white"
-            >
-              この運賃表を取り込む
-            </button>
+            <ImportButton />
           </form>
         </section>
       )}
     </>
+  );
+}
+
+// 取り込みのボタン。送っている間は押せなくし、続けて2回取り込まないようにする。
+function ImportButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="w-full rounded bg-gray-900 px-4 py-3 font-semibold text-white disabled:opacity-50"
+    >
+      この運賃表を取り込む
+    </button>
   );
 }

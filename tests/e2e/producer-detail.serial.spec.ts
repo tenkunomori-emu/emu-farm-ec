@@ -249,6 +249,13 @@ test("スタッフは、運賃表を CSV でダウンロードし、直した CS
     await page.getByRole("button", { name: "この運賃表を取り込む" }).click();
     await expect(page).toHaveURL(/\/admin\/shipping-rates\?result=imported$/);
     await expect(page.getByText("運賃表を取り込みました。")).toBeVisible();
+    // 取り込んだあとは、取り込む前に示した中身とボタンを消す。
+    await expect(
+      page.getByRole("heading", { name: "取り込む運賃表" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "この運賃表を取り込む" }),
+    ).toHaveCount(0);
     await expect(
       page.getByRole("definition").filter({ hasText: /^2026-12-01$/ }),
     ).toBeVisible();
