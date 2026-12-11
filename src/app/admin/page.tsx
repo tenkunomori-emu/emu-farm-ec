@@ -7,7 +7,6 @@ import { SECOND_FACTOR_METHODS_PATH } from "@/modules/account";
 
 import { AdminLogoutButton } from "./logout-button";
 import { PRODUCERS_PATH } from "./producers/state";
-import { SHIPPING_RATES_ADMIN_PATH } from "./shipping-rates/state";
 
 export const metadata: Metadata = {
   title: "管理者の画面",
@@ -36,10 +35,6 @@ async function AdminHome() {
       {/* 生産者の一覧(SCR-047)へ移る(基本設計書の画面遷移の図) */}
       <Link href={PRODUCERS_PATH} className="mt-6 block underline">
         生産者の一覧
-      </Link>
-      {/* 運賃表の管理(SCR-050)へ移る(基本設計書の画面遷移の図) */}
-      <Link href={SHIPPING_RATES_ADMIN_PATH} className="mt-6 block underline">
-        運賃表の管理
       </Link>
       {/* 2段階認証の手段の追加と削除(SCR-028)へ移る(基本設計書の画面遷移の図) */}
       <Link href={SECOND_FACTOR_METHODS_PATH} className="mt-6 block underline">
