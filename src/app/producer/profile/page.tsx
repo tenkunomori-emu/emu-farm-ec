@@ -143,7 +143,7 @@ async function ProducerProfile({
           発送元
         </h2>
         <p className="mt-2 text-sm text-gray-700">
-          送料は、発送元の都道府県と、送り先の都道府県で決まります。発送元を入れるまでは、商品を出品できません。
+          ヤマト運輸の基本料金は、発送元の都道府県と、送り先の都道府県で決まります。発送元を入れるまでは、商品を出品できません。
         </p>
         <ShippingOriginForm
           key={JSON.stringify(shippingOriginInitial)}
