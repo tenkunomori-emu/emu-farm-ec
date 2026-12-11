@@ -99,7 +99,7 @@ function SellerList({ notice }: { notice: LegalNotice }) {
   );
 }
 
-// サイトで共通の項目(FR-013)。支払い方法は FR-044、支払いの時期は FR-047、FR-054、引渡時期は FR-281、送料は FR-031。
+// サイトで共通の項目(FR-013)。支払い方法は FR-044、支払いの時期は FR-047、FR-054、引渡時期は FR-281、送料は FR-024、FR-287。
 const SITE_TERMS: [string, ReactNode][] = [
   ["販売価格", "商品ページに、消費税を含む価格で示します。"],
   [
