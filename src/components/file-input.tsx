@@ -12,7 +12,7 @@ export function FileInput({
     <input
       {...props}
       type="file"
-      className={`file:mr-3 file:cursor-pointer file:rounded file:border file:border-gray-900 file:bg-white file:px-4 file:py-2 file:font-semibold ${className ?? ""}`}
+      className={`file:mr-3 file:cursor-pointer file:rounded file:border file:border-gray-900 file:bg-white file:px-4 file:py-3 file:font-semibold ${className ?? ""}`}
     />
   );
 }
