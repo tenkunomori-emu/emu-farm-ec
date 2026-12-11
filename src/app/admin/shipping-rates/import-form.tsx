@@ -3,6 +3,8 @@
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
+import { FileInput } from "@/components/file-input";
+
 import { previewShippingRates, submitShippingRateImport } from "./actions";
 import {
   initialShippingRatesPreviewState,
@@ -37,10 +39,9 @@ export function ShippingRatesImportForm({
           <label htmlFor="shipping-rates-file" className="block font-semibold">
             CSV のファイル
           </label>
-          <input
+          <FileInput
             id="shipping-rates-file"
             name="file"
-            type="file"
             accept=".csv,text/csv"
             required
             aria-invalid={state.status === "invalid_file" || undefined}
