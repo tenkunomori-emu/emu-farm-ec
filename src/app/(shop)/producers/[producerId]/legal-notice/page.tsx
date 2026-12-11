@@ -6,6 +6,7 @@ import { type ReactNode, Suspense } from "react";
 import { formatAddress } from "@/lib/japanese-address";
 import { getPublicProducerProfile, type LegalNotice } from "@/modules/producer";
 
+import { SHIPPING_RATES_PATH } from "../../../shipping-rates/paths";
 import { producerPagePath } from "../paths";
 
 export const metadata: Metadata = {
@@ -99,12 +100,18 @@ function SellerList({ notice }: { notice: LegalNotice }) {
   );
 }
 
-// サイトで共通の項目(FR-013)。支払い方法は FR-044、支払いの時期は FR-047、FR-054、引渡時期は FR-281、送料は FR-024、FR-287。
+// サイトで共通の項目(FR-013)。支払い方法は FR-044、支払いの時期は FR-047、FR-054、引渡時期は FR-281、送料は FR-024、FR-287、運賃表は FR-030。
 const SITE_TERMS: [string, ReactNode][] = [
   ["販売価格", "商品ページに、消費税を含む価格で示します。"],
   [
     "送料",
-    "商品ページに、金額で示します。商品ごとに、送料無料、全国一律、発送元と送り先の都道府県で決まる額のどれかです。",
+    <>
+      商品ページに、金額で示します。商品ごとに、送料無料、全国一律、発送元と送り先の都道府県で決まる額のどれかです。発送元と送り先の都道府県で決まる額は、
+      <Link href={SHIPPING_RATES_PATH} className="text-blue-700 underline">
+        運賃表
+      </Link>
+      のとおりです。
+    </>,
   ],
   [
     "支払いの方法",

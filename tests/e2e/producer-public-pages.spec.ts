@@ -74,6 +74,17 @@ test("ログインしていない人が、生産者のページと表記のペ�
   await expect(page).toHaveURL(
     new RegExp(`/producers/${producer.producerId}$`),
   );
+
+  // 表記のページの「送料」から、運賃表のページを開ける(FR-030、SCR-012)。
+  await page.goBack();
+  await expect(page).toHaveURL(
+    new RegExp(`/producers/${producer.producerId}/legal-notice$`),
+  );
+  await terms.getByRole("link", { name: "運賃表" }).click();
+  await expect(page).toHaveURL(/\/shipping-rates$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "運賃表" }),
+  ).toBeVisible();
 });
 
 test("表示名と表記をまだ入れていない生産者のページは、準備中と示し、表記のページは、まだ登録していないと示す", async ({

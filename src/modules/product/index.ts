@@ -21,6 +21,7 @@ export {
   SHIPPING_REGIONS,
   SHIPPING_SIZES,
 } from "./shipping-rate-csv";
+export { shippingRateRowsFromOrigin } from "./shipping-rate-rows";
 export type {
   ImportShippingRateTableResult,
   ShippingRateTable,

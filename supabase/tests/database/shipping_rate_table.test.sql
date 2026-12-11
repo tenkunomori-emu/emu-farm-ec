@@ -1,7 +1,7 @@
 -- 運賃表と最初の運賃、管理者の運賃表の取り込み(Issue #341)の表と関数を確かめる。
 -- 取り込みは、テストの中だけで行い、最後に取り消す(rollback)。運賃表は、ほかのテストと同じものを読むためである。
 begin;
-select plan(44);
+select plan(45);
 
 -- 表と関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -103,6 +103,19 @@ select is(
   '運賃は、発送元、送り先、サイズ、額の組で返す'
 );
 reset role;
+
+-- 最初の運賃表は、どの組み合わせも「A 発 B あて」と「B 発 A あて」が同じ額で、発送元と送り先を取り違えても額が変わらない。
+-- 中部発、関東あての80サイズだけを変えて、発送元と送り先の位置を確かめ、もとの額に戻す。
+update public.shipping_rates set amount = 12345 where from_region = 7 and to_region = 4 and size = 80;
+set local role anon;
+select is(
+  (select jsonb_agg(e order by e) from public.product_shipping_rate_table() t, jsonb_array_elements(t -> 'rates') e
+   where e ->> 2 = '80' and (e ->> 0, e ->> 1) in (('7', '4'), ('4', '7'))),
+  '[[4, 7, 80, 1230], [7, 4, 80, 12345]]'::jsonb,
+  '運賃は、発送元と送り先を取り違えずに返す(中部発、関東あてだけを変えたとき)'
+);
+reset role;
+update public.shipping_rates set amount = 1230 where from_region = 7 and to_region = 4 and size = 80;
 
 -- 用意: オーナー O(ログインを終えた a1)、スタッフ S(ログインを終えた b1、ログインの途中 b3)、外したスタッフ R(c1)、会員 M(d1)、
 -- 生産者 P(役割あり。2段階目を終えた 11)。
