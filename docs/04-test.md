@@ -286,7 +286,7 @@
 | FR-286 | SYS-034、ENT-005、SCR-039 |  |  |  |
 | FR-287 | SYS-035、SCR-009、SCR-012 |  |  |  |
 | FR-288 | SYS-035、SCR-038 |  |  |  |
-| FR-289 | SYS-012、SYS-019、SYS-036、ENT-013、ENT-014、IF-021、OPS-026 |  |  |  |
+| FR-289 | SYS-012、SYS-019、SYS-036、TRN-002、ENT-013、ENT-014、IF-021、OPS-026 |  |  |  |
 | NFR-001 | SYS-004、SYS-033、AUTH-022 |  |  |  |
 | NFR-002 | SYS-033、ENT-003、AUTH-016、AUTH-023 | `src/modules/account/registration.test.ts`「新しいメールアドレスでは、アカウントを作り、1時間の期限のリンクと、登録の確認の知らせを記録する(FR-139、FR-140)」<br>`src/modules/account/registration.test.ts`「期限を過ぎたリンクでは、会員にしない(FR-220)」 |  |  |
 | NFR-003 | SYS-034、TRN-041、TRN-059、IF-047 |  |  |  |
