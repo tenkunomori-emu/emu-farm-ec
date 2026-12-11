@@ -33,7 +33,7 @@
 | FR-025 | SYS-035、ENT-009、SCR-038 |  |  |  |
 | FR-026 | SYS-035、TRN-002、SCR-018 |  |  |  |
 | FR-027 | SYS-035、SCR-038 |  |  |  |
-| FR-028 | SYS-035、ENT-005、ENT-010、SCR-039 | `supabase/tests/database/producer_profiles.test.sql`「発送元の都道府県を保存できる」<br>`supabase/tests/database/producer_profiles.test.sql`「発送元の都道府県は、空にできない」<br>`supabase/tests/database/producer_profiles.test.sql`「都道府県の番号でない値は、保存しない(0)」<br>`supabase/tests/database/producer_profiles.test.sql`「都道府県の番号でない値は、保存しない(48)」<br>`src/modules/producer/profile.test.ts`「都道府県の番号を受け付ける」<br>`src/modules/producer/profile.test.ts`「空のときは断る」<br>`src/app/producer/profile/actions.test.ts`「都道府県の番号を保存し、結果を示すページへ移る」 |  | `tests/e2e/producer-profile.spec.ts`「生産者は、生産者の情報の画面で、表記、生産者のページの情報、発送元を登録し、更新できる(FR-012、FR-014、FR-028)」 |
+| FR-028 | SYS-035、ENT-005、SCR-039 | `supabase/tests/database/producer_profiles.test.sql`「発送元の都道府県を保存できる」<br>`supabase/tests/database/producer_profiles.test.sql`「発送元の都道府県は、空にできない」<br>`supabase/tests/database/producer_profiles.test.sql`「都道府県の番号でない値は、保存しない(0)」<br>`supabase/tests/database/producer_profiles.test.sql`「都道府県の番号でない値は、保存しない(48)」<br>`src/modules/producer/profile.test.ts`「都道府県の番号を受け付ける」<br>`src/modules/producer/profile.test.ts`「空のときは断る」<br>`src/app/producer/profile/actions.test.ts`「都道府県の番号を保存し、結果を示すページへ移る」 |  | `tests/e2e/producer-profile.spec.ts`「生産者は、生産者の情報の画面で、表記、生産者のページの情報、発送元を登録し、更新できる(FR-012、FR-014、FR-028)」 |
 | FR-029 | SYS-035、SYS-048、ENT-010、ENT-011、ENT-035、AUTH-039、AUTH-041、SCR-050 |  |  |  |
 | FR-030 | SYS-035、ENT-010、SCR-012 |  |  |  |
 | FR-031 | SYS-035、SCR-008、SCR-009 |  |  |  |
