@@ -11,7 +11,8 @@ import type { Database } from "@/lib/supabase/database.types";
 import { characterLength } from "@/lib/text-length";
 import type { ProducerIdentity, StripeGateway } from "@/modules/stripe";
 
-// 生産者の公開の情報(Issue #326)。生産者のページの情報(FR-014)、特定商取引法に基づく表記(FR-012)、発送元の都道府県(FR-028)。
+// 生産者の公開の情報(Issue #326)。生産者のページの情報(FR-014)、特定商取引法に基づく表記(FR-012)、発送元の都道府県(FR-028)、
+// ヤマト運輸との掛売り契約の有無(FR-286。Issue #342)。
 // 生産者の表(ENT-005)とは別の、公開する項目だけを持つ表(producer_profiles)に置く(議事録_2026_1209)。
 // 読み書きは、その人のログインの状態で行う(AUTH-040)。データベースの行ごとの決まりは、役割が外れていない生産者の行を、だれにでも通し、
 // 管理者には、役割が外れた生産者の行も通す(FR-163、FR-196)。書き込みの関数は、今のログインの状態が、役割が外れていない生産者の
@@ -59,6 +60,9 @@ export type ProducerProfile = {
   legalNotice: LegalNotice | null;
   // JIS X 0401 の都道府県の番号。まだ入れていない生産者は null。
   shippingPrefectureCode: number | null;
+  // ヤマト運輸と掛売り契約を結んでいるか(FR-286)。まだ答えていない生産者は null。
+  // 地域別の送料を求めるために使い(FR-285)、購入者が見るページには示さない(議事録_2026_1211)。
+  yamatoCreditContract: boolean | null;
 };
 
 // 生産者の公開の情報を読む。読めないとき(記録にない生産者、役割が外れた生産者を管理者でない人が読むとき)は null を返す。
@@ -97,7 +101,7 @@ async function readProducerProfile(
   const { data, error } = await db
     .from("producer_profiles")
     .select(
-      "producer_id, display_name, introduction, seller_type, seller_name, representative_name, postal_code, prefecture_code, address_line, building, phone, shipping_prefecture_code",
+      "producer_id, display_name, introduction, seller_type, seller_name, representative_name, postal_code, prefecture_code, address_line, building, phone, shipping_prefecture_code, yamato_credit_contract",
     )
     .eq("producer_id", producerId)
     .maybeSingle();
@@ -113,6 +117,7 @@ async function readProducerProfile(
     introduction: data.introduction,
     legalNotice: toLegalNotice(data),
     shippingPrefectureCode: data.shipping_prefecture_code,
+    yamatoCreditContract: data.yamato_credit_contract,
   };
 }
 
@@ -182,7 +187,8 @@ export type ProfileInputError =
   | "seller_type_invalid"
   | "postal_code_invalid"
   | "phone_invalid"
-  | "prefecture_invalid";
+  | "prefecture_invalid"
+  | "choice_required";
 
 export type Validation<Field extends string, Value> =
   | { ok: true; value: Value }
@@ -391,6 +397,23 @@ export function validateShippingOrigin(
   return { ok: true, value: code };
 }
 
+export type YamatoCreditContractInput = { hasContract: string };
+export type YamatoCreditContractField = keyof YamatoCreditContractInput;
+
+// 掛売り契約の有無の入力を確かめる(FR-286)。「結んでいる」(yes)か「結んでいない」(no)のどちらかを選ぶ。
+// 答えたあとは、答えていない状態に戻せないため(ENT-005)、選ばずに送ったときは誤りにする。
+export function validateYamatoCreditContract(
+  input: YamatoCreditContractInput,
+): Validation<YamatoCreditContractField, boolean> {
+  if (input.hasContract === "yes") {
+    return { ok: true, value: true };
+  }
+  if (input.hasContract === "no") {
+    return { ok: true, value: false };
+  }
+  return { ok: false, errors: { hasContract: "choice_required" } };
+}
+
 function requiredText<Field extends string>(
   value: string,
   maxLength: number,
@@ -464,6 +487,23 @@ export async function saveShippingOrigin(
     .createUserClient(accessToken)
     .rpc("producer_save_shipping_origin", {
       p_prefecture_code: prefectureCode,
+    });
+  if (error) {
+    throw error;
+  }
+  return toSaveResult(data);
+}
+
+// 掛売り契約の有無を保存する(FR-286)。
+export async function saveYamatoCreditContract(
+  deps: ProducerProfileDeps,
+  accessToken: string,
+  hasContract: boolean,
+): Promise<SaveProfileResult> {
+  const { data, error } = await deps
+    .createUserClient(accessToken)
+    .rpc("producer_save_yamato_credit_contract", {
+      p_has_contract: hasContract,
     });
   if (error) {
     throw error;

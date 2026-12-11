@@ -19,6 +19,7 @@ import {
   PageForm,
   type ProfileFormLimits,
   ShippingOriginForm,
+  YamatoCreditContractForm,
 } from "./profile-forms";
 import { PROFILE_PATH, PROFILE_RESULTS } from "./state";
 
@@ -35,8 +36,8 @@ const limits: ProfileFormLimits = {
   introductionMaxLength: INTRODUCTION_MAX_LENGTH,
 };
 
-// 生産者の情報(SCR-039)。特定商取引法に基づく表記(FR-012)、生産者のページの情報(FR-014)、発送元の都道府県(FR-028)を
-// 登録し、更新する。表記の入力欄には、生産者が Stripe に登録した情報を、最初の値として入れる(FR-282)。どれも、だれでも読める公開の情報である(生産者のページ(SCR-010)と表記のページ(SCR-011)は、次の Issue で作る)。
+// 生産者の情報(SCR-039)。特定商取引法に基づく表記(FR-012)、生産者のページの情報(FR-014)、発送元の都道府県(FR-028)、
+// ヤマト運輸との掛売り契約の有無(FR-286)を登録し、更新する。表記の入力欄には、生産者が Stripe に登録した情報を、最初の値として入れる(FR-282)。どれも、だれでも読める公開の情報の表に置く。掛売り契約の有無は、地域別の送料を求めるために使い、購入者が見るページ(生産者のページ(SCR-010)、表記のページ(SCR-011)、商品ページ)には示さない。
 export default function ProducerProfilePage({
   searchParams,
 }: PageProps<"/producer/profile">) {
@@ -88,6 +89,14 @@ async function ProducerProfile({
   const pageInitial = {
     displayName: profile.displayName ?? "",
     introduction: profile.introduction ?? "",
+  };
+  const yamatoCreditContractInitial = {
+    hasContract:
+      profile.yamatoCreditContract === null
+        ? ""
+        : profile.yamatoCreditContract
+          ? "yes"
+          : "no",
   };
   const shippingOriginInitial = {
     prefectureCode:
@@ -148,6 +157,25 @@ async function ProducerProfile({
         <ShippingOriginForm
           key={JSON.stringify(shippingOriginInitial)}
           initial={shippingOriginInitial}
+        />
+      </section>
+
+      <section
+        aria-labelledby="yamato-credit-contract-heading"
+        className="mt-10"
+      >
+        <h2
+          id="yamato-credit-contract-heading"
+          className="text-xl font-semibold"
+        >
+          ヤマト運輸との掛売り契約
+        </h2>
+        <p className="mt-2 text-sm text-gray-700">
+          送料の決め方が「地域別(ヤマト運輸の基本料金)」の商品で、発送元と同じ都道府県に送るときの送料に使います。結んでいない場合は、ヤマト運輸の同一都道府県内運賃になります(同一都道府県内運賃がない発送元を除きます)。結んでいる場合と、答えるまでは、通常の運賃になります。購入者が見るページには表示されません。
+        </p>
+        <YamatoCreditContractForm
+          key={JSON.stringify(yamatoCreditContractInitial)}
+          initial={yamatoCreditContractInitial}
         />
       </section>
     </>

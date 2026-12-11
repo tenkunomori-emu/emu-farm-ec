@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   saveProducerLegalNotice: vi.fn(),
   saveProducerPage: vi.fn(),
   saveProducerShippingOrigin: vi.fn(),
+  saveProducerYamatoCreditContract: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -29,9 +30,11 @@ vi.mock("@/modules/producer", async () => {
     validateLegalNotice: profile.validateLegalNotice,
     validatePage: profile.validatePage,
     validateShippingOrigin: profile.validateShippingOrigin,
+    validateYamatoCreditContract: profile.validateYamatoCreditContract,
     saveProducerLegalNotice: mocks.saveProducerLegalNotice,
     saveProducerPage: mocks.saveProducerPage,
     saveProducerShippingOrigin: mocks.saveProducerShippingOrigin,
+    saveProducerYamatoCreditContract: mocks.saveProducerYamatoCreditContract,
   };
 });
 
@@ -39,6 +42,7 @@ import {
   saveLegalNoticeAction,
   savePageAction,
   saveShippingOriginAction,
+  saveYamatoCreditContractAction,
 } from "./actions";
 
 const member = { memberId: "member-1", accessToken: "access-1" };
@@ -181,5 +185,52 @@ describe("saveShippingOriginAction", () => {
       input: { prefectureCode: "" },
     });
     expect(mocks.saveProducerShippingOrigin).not.toHaveBeenCalled();
+  });
+});
+
+describe("saveYamatoCreditContractAction", () => {
+  it.each([
+    ["yes", true],
+    ["no", false],
+  ] as const)(
+    "%s を選んだときは、%s を保存し、結果を示すページへ移る",
+    async (hasContract, value) => {
+      mocks.saveProducerYamatoCreditContract.mockResolvedValue("saved");
+      await expect(
+        saveYamatoCreditContractAction(idle, form({ hasContract })),
+      ).rejects.toThrow(
+        "redirect:/producer/profile?result=yamato_credit_contract_saved",
+      );
+      expect(mocks.saveProducerYamatoCreditContract).toHaveBeenCalledWith(
+        "access-1",
+        value,
+      );
+    },
+  );
+
+  it("どちらも選んでいないときは、保存せずに誤りを返す", async () => {
+    await expect(
+      saveYamatoCreditContractAction(idle, new FormData()),
+    ).resolves.toEqual({
+      status: "invalid",
+      errors: { hasContract: "choice_required" },
+      input: { hasContract: "" },
+    });
+    expect(mocks.saveProducerYamatoCreditContract).not.toHaveBeenCalled();
+  });
+
+  it("生産者でないときは、ページを開き直す", async () => {
+    mocks.saveProducerYamatoCreditContract.mockResolvedValue("not_producer");
+    await expect(
+      saveYamatoCreditContractAction(idle, form({ hasContract: "no" })),
+    ).rejects.toThrow("redirect:/producer/profile");
+  });
+
+  it("ログインしていないときは、保存せずにページを開き直す", async () => {
+    mocks.getLoggedInMember.mockResolvedValue(null);
+    await expect(
+      saveYamatoCreditContractAction(idle, form({ hasContract: "no" })),
+    ).rejects.toThrow("redirect:/producer/profile");
+    expect(mocks.saveProducerYamatoCreditContract).not.toHaveBeenCalled();
   });
 });

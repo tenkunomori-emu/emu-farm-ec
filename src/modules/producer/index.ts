@@ -61,6 +61,8 @@ export type {
   SellerType,
   ShippingOriginField,
   ShippingOriginInput,
+  YamatoCreditContractField,
+  YamatoCreditContractInput,
 } from "./profile";
 export {
   DISPLAY_NAME_MAX_LENGTH,
@@ -72,6 +74,7 @@ export {
   validateLegalNotice,
   validatePage,
   validateShippingOrigin,
+  validateYamatoCreditContract,
 } from "./profile";
 export type {
   ProducerInvitationRecipient,
@@ -356,6 +359,18 @@ export function saveProducerShippingOrigin(
     { createUserClient },
     accessToken,
     prefectureCode,
+  );
+}
+
+// 掛売り契約の有無を保存する(SCR-039。FR-286)。入口は、validateYamatoCreditContract で確かめてから呼ぶ。
+export function saveProducerYamatoCreditContract(
+  accessToken: string,
+  hasContract: boolean,
+): Promise<profile.SaveProfileResult> {
+  return profile.saveYamatoCreditContract(
+    { createUserClient },
+    accessToken,
+    hasContract,
   );
 }
 
