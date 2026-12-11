@@ -140,7 +140,16 @@ export async function waitUntilLockWaiting(
   );
 }
 
-// ローカルの Supabase の記録を、すべて消す。
+// resetDatabase が消さない表。運賃表は、マイグレーションで入れ、ない状態を作らない決まりのためである(ENT-010)。
+// 運賃表を取り込むテストは、終わりにもとの運賃表に戻す。
+const KEPT_TABLES = [
+  "shipping_rate_table",
+  "shipping_rates",
+  "shipping_intra_prefecture_rates",
+  "shipping_cool_fees",
+];
+
+// ローカルの Supabase の記録を、すべて消す(KEPT_TABLES の表を除く)。
 // すべての記録を扱う処理(定期実行の処理の入口など)のテスト(*.serial.test.ts)が、テストごとに呼ぶ(TST-023)。
 // シークレットキーには、記録を消す権限がない表がある。テストのために権限を足さず、データベースに直接接続して消す。
 export async function resetDatabase(): Promise<void> {
@@ -154,6 +163,7 @@ export async function resetDatabase(): Promise<void> {
         select quote_ident(schemaname) || '.' || quote_ident(tablename) as name
         from pg_tables
         where schemaname = 'public'
+          and tablename::text <> all (${KEPT_TABLES}::text[])
       `;
       if (tables.length > 0) {
         await tx.unsafe(
