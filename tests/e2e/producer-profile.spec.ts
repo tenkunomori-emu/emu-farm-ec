@@ -5,8 +5,9 @@ import { enrollFirstFactor, logInAsMember } from "../support/e2e-member";
 import { createProducer } from "../support/producer-fixtures";
 import { createTestSupabase } from "../support/supabase";
 
-// 生産者の情報の画面(SCR-039)で、特定商取引法に基づく表記(FR-012)、生産者のページの情報(FR-014)、発送元の都道府県(FR-028)を
-// 登録し、更新する流れを、本番と同じビルドで、画面から確かめる(基本設計書の TST-003。Issue #326)。
+// 生産者の情報の画面(SCR-039)で、特定商取引法に基づく表記(FR-012)、生産者のページの情報(FR-014)、発送元の都道府県(FR-028)、
+// ヤマト運輸との掛売り契約の有無(FR-286)を登録し、更新する流れを、本番と同じビルドで、画面から確かめる(基本設計書の TST-003。
+// Issue #326、Issue #342)。
 // 生産者は、データベースに直接作る(TST-023)。書き込みの関数が、ほかの生産者の行を書かないことと、ログインの状態と役割を
 // 確かめることは、pgTAP のテスト(supabase/tests/database/producer_profiles.test.sql)で確かめる。
 
@@ -20,7 +21,7 @@ function visibleMain(page: Page) {
   return page.getByRole("main");
 }
 
-test("生産者は、生産者の情報の画面で、表記、生産者のページの情報、発送元を登録し、更新できる(FR-012、FR-014、FR-028)", async ({
+test("生産者は、生産者の情報の画面で、表記、生産者のページの情報、発送元、掛売り契約の有無を登録し、更新できる(FR-012、FR-014、FR-028、FR-286)", async ({
   page,
 }) => {
   const producer = await createProducer(createTestSupabase(), { password });
@@ -178,6 +179,52 @@ test("生産者は、生産者の情報の画面で、表記、生産者のペ�
     .click();
   await expect(page).toHaveURL(/\?result=shipping_origin_saved$/);
   await expect(originPrefecture).toHaveValue("1");
+
+  // 掛売り契約の有無(FR-286)。答えていないときは、どちらも選ばれていない。選ばないと保存しない。
+  const creditContract = page.getByRole("region", {
+    name: "ヤマト運輸との掛売り契約",
+  });
+  const hasContract = creditContract.getByRole("radio", { name: "結んでいる" });
+  const noContract = creditContract.getByRole("radio", {
+    name: "結んでいない",
+  });
+  await expect(hasContract).not.toBeChecked();
+  await expect(noContract).not.toBeChecked();
+  const saveContract = creditContract.getByRole("button", {
+    name: "掛売り契約の有無を保存する",
+  });
+  await saveContract.click();
+  await expect(
+    creditContract.getByText("どちらかを選んでください。"),
+  ).toBeVisible();
+  await noContract.check();
+  await saveContract.click();
+  await expect(page).toHaveURL(/\?result=yamato_credit_contract_saved$/);
+  await expect(
+    visibleMain(page).getByText(
+      "ヤマト運輸との掛売り契約の有無を保存しました。",
+    ),
+  ).toBeVisible();
+  await expect(noContract).toBeChecked();
+  // 変えられる。表記と同じく、結果のないページを開き直してから保存し、読み込み直して、保存された値を確かめる。
+  await page.goto("/producer/profile");
+  await hasContract.check();
+  await saveContract.click();
+  await expect(page).toHaveURL(/\?result=yamato_credit_contract_saved$/);
+  await page.reload();
+  await expect(hasContract).toBeChecked();
+  await expect(noContract).not.toBeChecked();
+
+  // 購入者が見るページ(生産者のページ、表記のページ)には、掛売り契約の有無を示さない(議事録_2026_1211)。
+  // ページが表示されたことを、保存した表示名と氏名で確かめてから、示していないことを確かめる。
+  for (const [path, shown] of [
+    [`/producers/${producer.producerId}`, "天空の森エミュー牧場"],
+    [`/producers/${producer.producerId}/legal-notice`, "山田 太郎"],
+  ]) {
+    await page.goto(path);
+    await expect(visibleMain(page).getByText(shown).first()).toBeVisible();
+    await expect(visibleMain(page).getByText(/掛売り/)).toHaveCount(0);
+  }
 });
 
 test("ログインしていない人は、生産者の情報の画面を開くとログインのページに移り、生産者の役割がない会員は、ログインしても開けない(AUTH-007、AUTH-030)", async ({

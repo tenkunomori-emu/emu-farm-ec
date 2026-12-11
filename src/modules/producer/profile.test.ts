@@ -19,12 +19,14 @@ import {
   saveLegalNotice,
   savePage,
   saveShippingOrigin,
+  saveYamatoCreditContract,
   validateLegalNotice,
   validatePage,
   validateShippingOrigin,
+  validateYamatoCreditContract,
 } from "./profile";
 
-// 生産者の公開の情報(Issue #326。FR-012、FR-014、FR-028)。
+// 生産者の公開の情報(Issue #326。FR-012、FR-014、FR-028)と、掛売り契約の有無(Issue #342。FR-286)。
 // 入力の確かめと、データベースの結果を画面に返す結果へ分ける処理は、データベースを置き換えて確かめる。
 // データベースの行ごとの決まりと書き込みの関数が、実際にその結果を返すこと(だれでも役割が外れていない生産者の行だけを読めること、
 // 生産者が自分の行だけを書けること、表記の必要な項目が欠けると保存しないこと)は、pgTAP のテスト
@@ -419,6 +421,29 @@ describe("validateShippingOrigin", () => {
   );
 });
 
+describe("validateYamatoCreditContract", () => {
+  it("「結んでいる」は true、「結んでいない」は false にする", () => {
+    expect(validateYamatoCreditContract({ hasContract: "yes" })).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(validateYamatoCreditContract({ hasContract: "no" })).toEqual({
+      ok: true,
+      value: false,
+    });
+  });
+
+  it.each(["", "true", "x"])(
+    "どちらも選んでいないとき(%s)は断る",
+    (hasContract) => {
+      expect(validateYamatoCreditContract({ hasContract })).toEqual({
+        ok: false,
+        errors: { hasContract: "choice_required" },
+      });
+    },
+  );
+});
+
 type Result = { data: unknown; error: unknown };
 
 // その人のログインの状態のクライアントを置き換える。表の読み取りと、データベースの関数の呼び出しに、決めた結果を返す。
@@ -449,6 +474,7 @@ describe("getProducerProfile", () => {
     building: null,
     phone: "0311112222",
     shipping_prefecture_code: 13,
+    yamato_credit_contract: false,
   };
 
   it("その人のアクセストークンで、その生産者の行を読む", async () => {
@@ -470,6 +496,7 @@ describe("getProducerProfile", () => {
         phone: "0311112222",
       },
       shippingPrefectureCode: 13,
+      yamatoCreditContract: false,
     });
     expect(fake.createUserClient).toHaveBeenCalledWith(ACCESS_TOKEN);
     expect(fake.from).toHaveBeenCalledWith("producer_profiles");
@@ -529,6 +556,7 @@ describe("getPublicProducerProfile", () => {
     building: null,
     phone: "0311112222",
     shipping_prefecture_code: null,
+    yamato_credit_contract: null,
   };
 
   function fakePublicClient(result: Result) {
@@ -652,6 +680,21 @@ describe("公開の情報の保存", () => {
     });
   });
 
+  it.each([true, false])(
+    "掛売り契約の有無は、%s を渡す",
+    async (hasContract) => {
+      const fake = fakeUserClient({ data: "saved", error: null });
+      expect(
+        await saveYamatoCreditContract(fake.deps, ACCESS_TOKEN, hasContract),
+      ).toBe("saved");
+      expect(fake.createUserClient).toHaveBeenCalledWith(ACCESS_TOKEN);
+      expect(fake.rpc).toHaveBeenCalledWith(
+        "producer_save_yamato_credit_contract",
+        { p_has_contract: hasContract },
+      );
+    },
+  );
+
   it.each(["invalid", "not_producer"] as const)(
     "データベースの関数の %s を、そのまま返す",
     async (status) => {
@@ -669,7 +712,7 @@ describe("公開の情報の保存", () => {
     ).rejects.toThrow("公開の情報の保存の結果が正しくありません");
   });
 
-  it("呼び出しの誤りは、3つの保存のどれでも、そのまま投げる", async () => {
+  it("呼び出しの誤りは、4つの保存のどれでも、そのまま投げる", async () => {
     const error = new Error("db");
     const fake = fakeUserClient({ data: null, error });
     await expect(
@@ -693,6 +736,9 @@ describe("公開の情報の保存", () => {
     await expect(saveShippingOrigin(fake.deps, ACCESS_TOKEN, 13)).rejects.toBe(
       error,
     );
+    await expect(
+      saveYamatoCreditContract(fake.deps, ACCESS_TOKEN, true),
+    ).rejects.toBe(error);
   });
 });
 
@@ -713,6 +759,22 @@ describe("ローカルの Supabase での公開の情報", () => {
       .in("producer_id", [active.producerId, removed.producerId]);
     expect(error).toBeNull();
     expect(data).toEqual([{ producer_id: active.producerId }]);
+  });
+
+  it("ログインしていない人は、掛売り契約の有無を読める(地域別の送料を求めるため)が、保存の関数は呼べない", async () => {
+    const producer = await createProducer(db);
+    const read = await anon
+      .from("producer_profiles")
+      .select("yamato_credit_contract")
+      .eq("producer_id", producer.producerId)
+      .single();
+    expect(read.error).toBeNull();
+    expect(read.data).toEqual({ yamato_credit_contract: null });
+    const save = await anon.rpc("producer_save_yamato_credit_contract", {
+      p_has_contract: false,
+    });
+    expect(save.data).toBeNull();
+    expect(save.error).toMatchObject({ code: "42501" });
   });
 
   it("private のスキーマの関数は、データの口の RPC から呼べない", async () => {

@@ -9,11 +9,14 @@ import {
   saveProducerLegalNotice,
   saveProducerPage,
   saveProducerShippingOrigin,
+  saveProducerYamatoCreditContract,
   type SaveProfileResult,
   type ShippingOriginInput,
   validateLegalNotice,
   validatePage,
   validateShippingOrigin,
+  validateYamatoCreditContract,
+  type YamatoCreditContractInput,
 } from "@/modules/producer";
 
 import {
@@ -22,6 +25,7 @@ import {
   PROFILE_PATH,
   type ProfileResult,
   type ShippingOriginFormState,
+  type YamatoCreditContractFormState,
 } from "./state";
 
 // 生産者の情報の画面(SCR-039)の入口。入力を確かめ、モジュールを呼ぶだけにする(SYS-050)。
@@ -92,6 +96,25 @@ export async function saveShippingOriginAction(
   return finish(
     await saveProducerShippingOrigin(accessToken, validation.value),
     "shipping_origin_saved",
+    input,
+  );
+}
+
+export async function saveYamatoCreditContractAction(
+  _previous: YamatoCreditContractFormState,
+  formData: FormData,
+): Promise<YamatoCreditContractFormState> {
+  const input: YamatoCreditContractInput = {
+    hasContract: text(formData.get("hasContract")),
+  };
+  const accessToken = await accessTokenOrReopen();
+  const validation = validateYamatoCreditContract(input);
+  if (!validation.ok) {
+    return { status: "invalid", errors: validation.errors, input };
+  }
+  return finish(
+    await saveProducerYamatoCreditContract(accessToken, validation.value),
+    "yamato_credit_contract_saved",
     input,
   );
 }

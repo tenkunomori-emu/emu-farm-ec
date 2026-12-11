@@ -10,17 +10,19 @@ import type {
   PageInput,
   ProfileInputError,
   ShippingOriginInput,
+  YamatoCreditContractInput,
 } from "@/modules/producer";
 
 import {
   saveLegalNoticeAction,
   savePageAction,
   saveShippingOriginAction,
+  saveYamatoCreditContractAction,
 } from "./actions";
 import { initialProfileFormState, profileErrorMessage } from "./state";
 
-// 生産者の情報の画面(SCR-039)の3つのフォーム。特定商取引法に基づく表記(FR-012)、生産者のページの情報(FR-014)、
-// 発送元の都道府県(FR-028)を、別々に保存する。
+// 生産者の情報の画面(SCR-039)の4つのフォーム。特定商取引法に基づく表記(FR-012)、生産者のページの情報(FR-014)、
+// 発送元の都道府県(FR-028)、ヤマト運輸との掛売り契約の有無(FR-286)を、別々に保存する。
 // 入力は、状態(useState)で持つ。誤りを返したときに、入れた値を消さないためである。
 // 長さの上限は、サーバーのページから受け取る(モジュールは、サーバーだけが読み込むため)。
 
@@ -320,6 +322,57 @@ export function ShippingOriginForm({
         <ErrorText id={`${id}-error`} error={error} />
       </div>
       <SubmitButton pending={pending} label="発送元を保存する" />
+    </form>
+  );
+}
+
+// initial.hasContract は、答えていない生産者では空で、どちらの選択肢も選ばれていない状態で示す。
+export function YamatoCreditContractForm({
+  initial,
+}: {
+  initial: YamatoCreditContractInput;
+}) {
+  const [state, formAction, pending] = useActionState(
+    saveYamatoCreditContractAction,
+    initialProfileFormState,
+  );
+  const [value, setValue] = useState(
+    state.status === "invalid" ? state.input.hasContract : initial.hasContract,
+  );
+  const error =
+    state.status === "invalid" ? state.errors.hasContract : undefined;
+  const prefix = "yamato-credit-contract";
+
+  return (
+    <form action={formAction} className="mt-4 space-y-5" noValidate>
+      <FormError show={state.status === "invalid" && error === undefined} />
+      <fieldset className="space-y-2">
+        <legend className="font-medium">
+          ヤマト運輸と掛売り契約を結んでいますか
+        </legend>
+        {(
+          [
+            ["yes", "結んでいる"],
+            ["no", "結んでいない"],
+          ] as const
+        ).map(([option, label]) => (
+          <div key={option} className="flex items-center gap-2">
+            <input
+              id={`${prefix}-${option}`}
+              name="hasContract"
+              type="radio"
+              value={option}
+              checked={value === option}
+              onChange={() => setValue(option)}
+              aria-describedby={error ? `${prefix}-error` : undefined}
+              className="size-4"
+            />
+            <label htmlFor={`${prefix}-${option}`}>{label}</label>
+          </div>
+        ))}
+        <ErrorText id={`${prefix}-error`} error={error} />
+      </fieldset>
+      <SubmitButton pending={pending} label="掛売り契約の有無を保存する" />
     </form>
   );
 }

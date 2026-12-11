@@ -1,10 +1,10 @@
 -- 生産者の公開の情報(Issue #326)を確かめる。
 -- だれでも、役割が外れていない生産者の行だけを読めること(「読み書きできる範囲」の「生産者と商品」、FR-163)、管理者は役割が外れた
 -- 生産者の行も読めること(FR-196)、表へ直接は書けず、生産者は書き込みの関数で自分の行だけを書けること(AUTH-039、AUTH-040)、
--- 表記の必要な項目が欠けていると保存しないこと(FR-012)を確かめる。
+-- 表記の必要な項目が欠けていると保存しないこと(FR-012)、掛売り契約の有無を保存でき、答えたあとは空に戻せないこと(FR-286)を確かめる。
 -- ログインしている人の求めは、立場を authenticated にし、アクセストークンの中身(request.jwt.claims)を置いて確かめる。
 begin;
-select plan(65);
+select plan(78);
 
 -- 表、スキーマ、関数の権限(AUTH-039〜AUTH-041、TST-036)。
 select ok(
@@ -59,7 +59,8 @@ select ok(
 from unnest(array[
   'public.producer_save_legal_notice(text, text, text, smallint, text, text, text, text)',
   'public.producer_save_page(text, text)',
-  'public.producer_save_shipping_origin(smallint)'
+  'public.producer_save_shipping_origin(smallint)',
+  'public.producer_save_yamato_credit_contract(boolean)'
 ]::regprocedure[]) f;
 select policies_are(
   'public', 'producer_profiles', array['producer_profiles_select_active', 'producer_profiles_select_admin'],
@@ -195,6 +196,18 @@ select throws_ok(
   null,
   'ログインしていない人は、書き込みの関数を呼べない'
 );
+select throws_ok(
+  $$select public.producer_save_yamato_credit_contract(true)$$,
+  '42501',
+  null,
+  'ログインしていない人は、掛売り契約の有無を保存できない'
+);
+select throws_ok(
+  $$update public.producer_profiles set yamato_credit_contract = false$$,
+  '42501',
+  null,
+  'ログインしていない人は、掛売り契約の有無を表へ直接は書き換えられない'
+);
 
 set local role authenticated;
 
@@ -212,6 +225,7 @@ select is(
 );
 select is(public.producer_save_page('M', null), 'not_producer', '生産者でない会員は、生産者のページの情報を保存できない');
 select is(public.producer_save_shipping_origin(13::smallint), 'not_producer', '生産者でない会員は、発送元を保存できない');
+select is(public.producer_save_yamato_credit_contract(false), 'not_producer', '生産者でない会員は、掛売り契約の有無を保存できない');
 
 -- オーナー O。
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000a1", "session_id": "10000000-0000-0000-0000-0000000000a1", "role": "authenticated", "aal": "aal2"}';
@@ -226,6 +240,11 @@ select is(
   'not_producer',
   '管理者は、生産者の公開の情報を書き換えられない'
 );
+select is(
+  public.producer_save_yamato_credit_contract(false),
+  'not_producer',
+  '管理者は、生産者の掛売り契約の有無を書き換えられない'
+);
 
 -- 役割が外れた生産者 PR。
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-000000000031", "session_id": "10000000-0000-0000-0000-000000000031", "role": "authenticated", "aal": "aal2"}';
@@ -239,6 +258,11 @@ select is(
   'not_producer',
   '役割が外れた生産者は、表記を書き換えられない'
 );
+select is(
+  public.producer_save_yamato_credit_contract(false),
+  'not_producer',
+  '役割が外れた生産者は、掛売り契約の有無を書き換えられない'
+);
 
 -- 生産者 P1 の、ログインの途中(2段階目を終えていない)。
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-000000000011", "session_id": "10000000-0000-0000-0000-000000000012", "role": "authenticated", "aal": "aal1"}';
@@ -246,6 +270,11 @@ select is(
   public.producer_save_page('途中', null),
   'not_producer',
   'ログインの途中の生産者は、公開の情報を書き換えられない(AUTH-013)'
+);
+select is(
+  public.producer_save_yamato_credit_contract(false),
+  'not_producer',
+  'ログインの途中の生産者は、掛売り契約の有無を書き換えられない(AUTH-013)'
 );
 
 -- 生産者 P1 の、2段階目を終えたログインの状態。
@@ -407,17 +436,44 @@ select is(public.producer_save_shipping_origin(0::smallint), 'invalid', '都道�
 select is(public.producer_save_shipping_origin(48::smallint), 'invalid', '都道府県の番号でない値は、保存しない(48)');
 select is(public.producer_save_shipping_origin(null), 'invalid', '発送元の都道府県は、空にできない');
 
+-- 掛売り契約の有無(FR-286)。
+select throws_ok(
+  $$update public.producer_profiles set yamato_credit_contract = false where producer_id = '30000000-0000-0000-0000-000000000001'$$,
+  '42501',
+  null,
+  '生産者は、自分の掛売り契約の有無も、表へ直接は書き換えられない'
+);
+select is(public.producer_save_yamato_credit_contract(false), 'saved', '掛売り契約を結んでいないことを保存できる');
+select is(
+  (select yamato_credit_contract from public.producer_profiles where producer_id = '30000000-0000-0000-0000-000000000001'),
+  false,
+  '結んでいないことが保存される'
+);
+select is(public.producer_save_yamato_credit_contract(true), 'saved', '掛売り契約を結んでいることに変えられる');
+select is(
+  (select yamato_credit_contract from public.producer_profiles where producer_id = '30000000-0000-0000-0000-000000000001'),
+  true,
+  '結んでいることに変わる'
+);
+select is(public.producer_save_yamato_credit_contract(null), 'invalid', '答えたあとは、答えていない状態(空)に戻せない');
+select is(
+  (select yamato_credit_contract from public.producer_profiles where producer_id = '30000000-0000-0000-0000-000000000001'),
+  true,
+  '保存しなかったときは、前の答えのまま変えない'
+);
+
 -- ほかの生産者の行は変わらない(TST-036)。
 reset role;
 select row_eq(
-  $$select display_name, seller_name, shipping_prefecture_code from public.producer_profiles
+  $$select display_name, seller_name, shipping_prefecture_code, yamato_credit_contract from public.producer_profiles
     where producer_id = '30000000-0000-0000-0000-000000000002'$$,
-  row(null::text, null::text, null::smallint),
+  row(null::text, null::text, null::smallint, null::boolean),
   '生産者の書き込みは、ほかの生産者の行を変えない'
 );
 select row_eq(
-  $$select seller_name, address_line from public.producer_profiles where producer_id = '30000000-0000-0000-0000-000000000003'$$,
-  row('外れた生産者'::text, '札幌市中央区1-1'::text),
+  $$select seller_name, address_line, yamato_credit_contract from public.producer_profiles
+    where producer_id = '30000000-0000-0000-0000-000000000003'$$,
+  row('外れた生産者'::text, '札幌市中央区1-1'::text, null::boolean),
   '役割が外れた生産者の行は、書き込みの関数の求めでも変わらない'
 );
 
