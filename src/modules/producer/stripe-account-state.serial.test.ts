@@ -159,7 +159,7 @@ describe("syncStripeAccountState", () => {
     expect(delivered[0].mail.subject).toContain("情報の提出を求めています");
   });
 
-  it("求めの期限を、生産者の記録に書く(IF-083)", async () => {
+  it("求めの期限を、生産者の記録に書く(ENT-005)", async () => {
     const producer = await createProducer(db, { stripeAccountId: "acct_p1" });
     const gateway = fakeGateway(async () => ({
       ...justCreated,
