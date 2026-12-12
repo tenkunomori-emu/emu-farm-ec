@@ -31,11 +31,12 @@ jobs:
     outputs:
       matrix: ${{ steps.targets.outputs.matrix }}
     steps:
+      - uses: actions/checkout@v6
       - id: targets
         env:
           TARGET: ${{ inputs.target }}
         run: |
-          # src の下にモジュールを足したときは、ここにも足す。
+          # src の下にモジュールを足したときは、ここにも足す(足し忘れると、下の確かめで止まる)。
           all='[
             {"name":"app","mutate":"src/app/**/*.ts"},
             {"name":"lib","mutate":"src/lib/**/*.ts,src/*.ts"},
@@ -46,6 +47,27 @@ jobs:
             {"name":"product","mutate":"src/modules/product/**/*.ts"},
             {"name":"stripe","mutate":"src/modules/stripe/**/*.ts"}
           ]'
+          # どのジョブの対象にもならない .ts のファイルがあれば止める。足し忘れたモジュールが、知らせなしに調べられないことを防ぐ。
+          shopt -s globstar nullglob
+          missing=0
+          for file in src/**/*.ts; do
+            case "$file" in
+              *.test.ts | src/lib/supabase/database.types.ts) continue ;;
+              src/app/* | src/lib/*) continue ;;
+              src/modules/*)
+                name="${file#src/modules/}"
+                name="${name%%/*}"
+                jq -e --arg name "$name" 'any(.[]; .name == $name)' <<< "$all" > /dev/null && continue
+                ;;
+              src/*/*) ;;
+              src/*) continue ;;
+            esac
+            echo "::error file=$file::$file が、ミューテーションテストのどのジョブの対象にもなっていません。上の一覧に足してください。"
+            missing=1
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
           if [ "$TARGET" = "all" ]; then
             matrix="$(jq -c . <<< "$all")"
           else
@@ -56,7 +78,7 @@ jobs:
   mutation:
     needs: targets
     runs-on: ubuntu-latest
-    # GitHub Actions の1つのジョブの上限(6時間)。admin(壊す箇所23)は、Supabase の起動を含めて2分36秒、Stryker は20秒だった(PR #350)。
+    # GitHub Actions の1つのジョブの上限(6時間)。admin(壊す箇所23)は、Supabase の起動を含めて2分36秒、Stryker は20秒だった。
     # いちばん多い account(壊す箇所2,055)は、壊す箇所ごとに動くテストの数で時間が大きく変わり、前もって見積もれないため、上限にしておく。
     timeout-minutes: 360
     strategy:
