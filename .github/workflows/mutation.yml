@@ -80,6 +80,7 @@ jobs:
     runs-on: ubuntu-latest
     # GitHub Actions の1つのジョブの上限(6時間)。admin(壊す箇所23)は、Supabase の起動を含めて2分36秒、Stryker は20秒だった。
     # いちばん多い account(壊す箇所2,055)は、壊す箇所ごとに動くテストの数で時間が大きく変わり、前もって見積もれないため、上限にしておく。
+    # 上限を超えると一覧は残らないため、ログの残りの時間の見込みが上限を超えるときは、取り消して対象を分ける(CONTRIBUTING.md)。
     timeout-minutes: 360
     strategy:
       fail-fast: false
@@ -106,10 +107,8 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ steps.supabase.outputs.secret_key }}
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
           TEST_MAILBOX_URL: http://127.0.0.1:54324
-      # 途中で止まったときも、それまでの一覧を残す。
+      # 一覧は、Stryker がすべての箇所を調べ終えたときにだけ書かれる。途中で止まったときは残らない。
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
         with:
           name: mutation-${{ matrix.target.name }}
           path: reports/mutation
-          if-no-files-found: ignore

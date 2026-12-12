@@ -9,6 +9,7 @@ const mutate = (process.env.STRYKER_MUTATE ?? "src/**/*.ts").split(",");
 const config = {
   testRunner: "vitest",
   vitest: {
+    // 単体テストの設定。結合テスト(Stripe のサンドボックスを呼ぶ)は、壊すたびに Stripe を呼ぶため、対象にしない。
     configFile: "vitest.config.mts",
     // 壊したファイルを読み込むテスト(読み込みをたどった先を含む)だけを動かす。
     // false にすると、すべてのテストを動かし、関係のないテストの失敗で全体が止まる。
@@ -24,9 +25,11 @@ const config = {
   concurrency: 1,
   // 最初にすべての関係するテストを1回動かす時間の上限。データベースを使うテストがあるため、既定の5分から延ばす。
   dryRunTimeoutMinutes: 30,
-  // 結合テスト(Stripe のサンドボックスを呼ぶ)は、壊すたびに Stripe を呼ぶため、対象にしない。
   // スコアで失敗させない(thresholds.break は既定の null)。一覧は、テストの抜けを見つけるために使う。
-  reporters: ["html", "json", "clear-text", "progress"],
+
+  // 一覧(html、json)は、すべての箇所を調べ終えたときにだけ書かれる。途中で止まると、一覧は残らない。
+  // そのため、進み具合と残りの時間の見込みを、10秒ごとにログに出す(progress-append-only。CI でも行で出る)。
+  reporters: ["html", "json", "clear-text", "progress-append-only"],
   htmlReporter: { fileName: "reports/mutation/mutation.html" },
   jsonReporter: { fileName: "reports/mutation/mutation.json" },
   // ログには、テストが失敗しなかった箇所と、ファイルごとの表だけを出す。
