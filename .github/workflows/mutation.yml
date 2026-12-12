@@ -19,8 +19,6 @@ on:
           - producer
           - product
           - stripe
-  # 一時的: PR で admin だけを動かし、Supabase につないで動くことと時間を確かめる(Issue #349)。「Ready for review」の前に外す。
-  pull_request:
 
 permissions:
   contents: read
@@ -35,7 +33,7 @@ jobs:
     steps:
       - id: targets
         env:
-          TARGET: ${{ inputs.target || 'admin' }}
+          TARGET: ${{ inputs.target }}
         run: |
           # src の下にモジュールを足したときは、ここにも足す。
           all='[
@@ -58,7 +56,8 @@ jobs:
   mutation:
     needs: targets
     runs-on: ubuntu-latest
-    # GitHub Actions の1つのジョブの上限(6時間)。
+    # GitHub Actions の1つのジョブの上限(6時間)。admin(壊す箇所23)は、Supabase の起動を含めて2分36秒、Stryker は20秒だった(PR #350)。
+    # いちばん多い account(壊す箇所2,055)は、壊す箇所ごとに動くテストの数で時間が大きく変わり、前もって見積もれないため、上限にしておく。
     timeout-minutes: 360
     strategy:
       fail-fast: false
