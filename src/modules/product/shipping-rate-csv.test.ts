@@ -126,6 +126,15 @@ describe("決まりに合わない CSV", () => {
     expect(errorsOf("")[0]).toContain("1行目は、見出し");
   });
 
+  it("見出しの列の並びが違うときは、取り込まない(額が別の送り先に入らないため)", () => {
+    // 列の数は同じで、北海道と北東北の列を入れ替えた見出し。
+    const swapped = [...SHIPPING_RATE_CSV_HEADER];
+    [swapped[3], swapped[4]] = [swapped[4], swapped[3]];
+    expect(errorsOf(withLine(initialCsv, 1, swapped.join(",")))[0]).toContain(
+      "1行目は、見出し",
+    );
+  });
+
   it("運賃が欠けた行は、取り込まない(行の番号を示す)", () => {
     const line = lineOf(initialCsv, 50).replace(/,[0-9]+$/, ",");
     expect(errorsOf(withLine(initialCsv, 50, line))).toEqual([
@@ -177,6 +186,14 @@ describe("決まりに合わない CSV", () => {
     expect(
       errorsOf(withLine(initialCsv, 2, `${lineOf(initialCsv, 2)},100`))[0],
     ).toBe("2行目: 欄が多すぎます。");
+  });
+
+  it("同一都道府県内運賃が数でないときは、空として読まず、取り込まない(行の番号を示す)", () => {
+    const line = lineOf(initialCsv, 2).replace(",790,", ",abc,");
+    expect(errorsOf(withLine(initialCsv, 2, line))).toEqual([
+      "2行目: 同一都道府県内運賃は、1〜99999の整数(円)で入れてください。",
+      "北海道発の60サイズの行がありません。",
+    ]);
   });
 
   it("発送元の地域の同一都道府県内運賃が、一部のサイズだけ空のときは、取り込まない", () => {
