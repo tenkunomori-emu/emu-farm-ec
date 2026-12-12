@@ -7,6 +7,7 @@ import { parseFeePercent } from "./fee-percent";
 describe("parseFeePercent", () => {
   it.each([
     ["0", 0],
+    ["8", 8],
     ["15", 15],
     ["12.5", 12.5],
     ["99.99", 99.99],
