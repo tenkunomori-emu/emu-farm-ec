@@ -12,6 +12,8 @@ next-env.d.ts
 # テストの結果
 /coverage
 /blob-report
+/reports
+/.stryker-tmp
 
 # Vercel
 .vercel
