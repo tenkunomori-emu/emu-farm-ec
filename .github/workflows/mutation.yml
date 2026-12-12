@@ -36,7 +36,8 @@ jobs:
         env:
           TARGET: ${{ inputs.target }}
         run: |
-          # src の下にモジュールを足したときは、ここにも足す(足し忘れると、下の確かめで止まる)。
+          # src の下にモジュールを足したときは、この一覧と、上の workflow_dispatch の options の両方に足す。
+          # この一覧に足し忘れると、下の確かめで止まる。options にだけ足すと、選んだときに下の確かめで止まる。
           all='[
             {"name":"app","mutate":"src/app/**/*.ts"},
             {"name":"lib","mutate":"src/lib/**/*.ts,src/*.ts"},
@@ -72,6 +73,10 @@ jobs:
             matrix="$(jq -c . <<< "$all")"
           else
             matrix="$(jq -c --arg name "$TARGET" '[.[] | select(.name == $name)]' <<< "$all")"
+          fi
+          if [ "$matrix" = "[]" ]; then
+            echo "::error::$TARGET が、この一覧にありません。上の options と、この一覧の両方に足してください。"
+            exit 1
           fi
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
