@@ -1,0 +1,119 @@
+name: mutation
+
+# ミューテーションテスト(CONTRIBUTING.md の「ミューテーションテスト」)。手で起動する。
+# コードを1か所ずつ壊して単体テストを動かし、テストが失敗しなかった箇所の一覧を、成果物に残す。
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 調べるモジュール(all はすべて)
+        type: choice
+        default: all
+        options:
+          - all
+          - app
+          - lib
+          - account
+          - admin
+          - notification
+          - producer
+          - product
+          - stripe
+
+permissions:
+  contents: read
+
+jobs:
+  # 調べるモジュールの一覧を作る。モジュールごとに別のジョブで動かし、1つのモジュールの失敗や時間で、ほかを止めない。
+  targets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: targets
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          # src の下にモジュールを足したときは、この一覧と、上の workflow_dispatch の options の両方に足す。
+          # この一覧に足し忘れると、下の確かめで止まる。options にだけ足すと、選んだときに下の確かめで止まる。
+          all='[
+            {"name":"app","mutate":"src/app/**/*.ts"},
+            {"name":"lib","mutate":"src/lib/**/*.ts,src/*.ts"},
+            {"name":"account","mutate":"src/modules/account/**/*.ts"},
+            {"name":"admin","mutate":"src/modules/admin/**/*.ts"},
+            {"name":"notification","mutate":"src/modules/notification/**/*.ts"},
+            {"name":"producer","mutate":"src/modules/producer/**/*.ts"},
+            {"name":"product","mutate":"src/modules/product/**/*.ts"},
+            {"name":"stripe","mutate":"src/modules/stripe/**/*.ts"}
+          ]'
+          # どのジョブの対象にもならない .ts のファイルがあれば止める。足し忘れたモジュールが、知らせなしに調べられないことを防ぐ。
+          shopt -s globstar nullglob
+          missing=0
+          for file in src/**/*.ts; do
+            case "$file" in
+              *.test.ts | src/lib/supabase/database.types.ts) continue ;;
+              src/app/* | src/lib/*) continue ;;
+              src/modules/*)
+                name="${file#src/modules/}"
+                name="${name%%/*}"
+                jq -e --arg name "$name" 'any(.[]; .name == $name)' <<< "$all" > /dev/null && continue
+                ;;
+              src/*/*) ;;
+              src/*) continue ;;
+            esac
+            echo "::error file=$file::$file が、ミューテーションテストのどのジョブの対象にもなっていません。上の一覧に足してください。"
+            missing=1
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+          if [ "$TARGET" = "all" ]; then
+            matrix="$(jq -c . <<< "$all")"
+          else
+            matrix="$(jq -c --arg name "$TARGET" '[.[] | select(.name == $name)]' <<< "$all")"
+          fi
+          if [ "$matrix" = "[]" ]; then
+            echo "::error::$TARGET が、この一覧にありません。上の options と、この一覧の両方に足してください。"
+            exit 1
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  mutation:
+    needs: targets
+    runs-on: ubuntu-latest
+    # GitHub Actions の1つのジョブの上限(6時間)。admin(壊す箇所23)は、Supabase の起動を含めて2分36秒、Stryker は20秒だった。
+    # いちばん多い account(壊す箇所2,055)は、壊す箇所ごとに動くテストの数で時間が大きく変わり、前もって見積もれないため、上限にしておく。
+    # 上限を超えると一覧は残らないため、ログの残りの時間の見込みが上限を超えるときは、取り消して対象を分ける(CONTRIBUTING.md)。
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    name: mutation (${{ matrix.target.name }})
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # ci.yml の test ジョブと同じ方法で起動する(TST-004、TST-013)。
+      - run: bash scripts/ci-supabase-start.sh studio,postgres-meta,imgproxy,realtime,edge-runtime,logflare,vector,supavisor
+      - name: Supabase の URL と鍵を読む
+        id: supabase
+        run: bash scripts/ci-supabase-env.sh
+      - run: npm run test:mutation
+        env:
+          STRYKER_MUTATE: ${{ matrix.target.mutate }}
+          SUPABASE_URL: ${{ steps.supabase.outputs.api_url }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ steps.supabase.outputs.publishable_key }}
+          SUPABASE_SECRET_KEY: ${{ steps.supabase.outputs.secret_key }}
+          TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          TEST_MAILBOX_URL: http://127.0.0.1:54324
+      # 一覧は、Stryker がすべての箇所を調べ終えたときにだけ書かれる。途中で止まったときは残らない。
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mutation-${{ matrix.target.name }}
+          path: reports/mutation

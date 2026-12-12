@@ -14,6 +14,7 @@
     "test:integration": "vitest run --config vitest.integration.config.mts",
     "test:e2e": "playwright test",
     "test:coverage": "bash scripts/test-coverage.sh all",
+    "test:mutation": "stryker run",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:test": "supabase test db",
@@ -33,6 +34,8 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "22.20.5",
     "@types/react": "19.3.1",
@@ -51,5 +54,13 @@
   },
   "engines": {
     "node": "22.x"
+  },
+  "overrides": {
+    "@stryker-mutator/core": {
+      "minimatch": "11.0.12",
+      "typed-rest-client": {
+        "qs": "6.17.2"
+      }
+    }
   }
 }
