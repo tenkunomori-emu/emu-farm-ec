@@ -256,6 +256,12 @@ describe("運賃表の取り込み", () => {
           amounts.map((_, to) => (from + 1) * 1000 + (to + 1) * 10 + sizeIndex),
         ),
       ),
+      // 同一都道府県内運賃も、発送元とサイズで額が違う値にする(沖縄発は空のまま)。
+      intraPrefectureRates: content.intraPrefectureRates.map((amounts, from) =>
+        amounts === null
+          ? null
+          : amounts.map((_, sizeIndex) => (from + 1) * 100 + sizeIndex),
+      ),
     });
     const { deps, rpc } = importDeps("imported");
     await expect(
@@ -263,7 +269,7 @@ describe("運賃表の取り込み", () => {
     ).resolves.toEqual({ status: "imported" });
     const [, args] = rpc.mock.calls[0] as unknown as [
       string,
-      { p_rates: unknown[] },
+      { p_rates: unknown[]; p_intra_prefecture_rates: unknown[] },
     ];
     // 中部(7)発、関東(4)あての80サイズと、関東発、中部あての80サイズ。
     expect(args.p_rates).toContainEqual({
@@ -277,6 +283,17 @@ describe("運賃表の取り込み", () => {
       to_region: 7,
       size: 80,
       amount: 4071,
+    });
+    // 同一都道府県内運賃も、発送元の地域とサイズのとおりの組で渡す。
+    expect(args.p_intra_prefecture_rates).toContainEqual({
+      from_region: 1,
+      size: 60,
+      amount: 100,
+    });
+    expect(args.p_intra_prefecture_rates).toContainEqual({
+      from_region: 7,
+      size: 80,
+      amount: 701,
     });
   });
 
