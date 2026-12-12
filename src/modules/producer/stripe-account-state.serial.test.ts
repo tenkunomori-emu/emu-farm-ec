@@ -159,6 +159,28 @@ describe("syncStripeAccountState", () => {
     expect(delivered[0].mail.subject).toContain("情報の提出を求めています");
   });
 
+  it("求めの期限を、生産者の記録に書く(ENT-005)", async () => {
+    const producer = await createProducer(db, { stripeAccountId: "acct_p1" });
+    const gateway = fakeGateway(async () => ({
+      ...justCreated,
+      deadline: "2027-01-15T00:00:00.000Z",
+    }));
+
+    await syncStripeAccountState(deps(gateway), producer.producerId);
+
+    const { data, error } = await db
+      .from("producers")
+      .select("stripe_requirements_deadline")
+      .eq("id", producer.producerId)
+      .single();
+    if (error) {
+      throw error;
+    }
+    expect(Date.parse(data.stripe_requirements_deadline ?? "")).toBe(
+      Date.parse("2027-01-15T00:00:00.000Z"),
+    );
+  });
+
   it("同じ状態を読み直したときは、知らせを記録しない(同じ知らせが2回以上届いたとき)", async () => {
     const producer = await createProducer(db, { stripeAccountId: "acct_p1" });
     const d = deps(fakeGateway(async () => justCreated));
@@ -301,9 +323,12 @@ describe("checkStripeAccountStates", () => {
       return onboarded;
     });
 
-    await expect(
-      checkStripeAccountStates(deps(gateway)),
-    ).resolves.toMatchObject({ checked: 1, failed: 1 });
+    // 読み直した生産者は登録を終えていて、知らせを記録しないため、知らせの id は返さない。
+    await expect(checkStripeAccountStates(deps(gateway))).resolves.toEqual({
+      checked: 1,
+      failed: 1,
+      notificationIds: [],
+    });
     expect((await stateOf(ok.producerId)).stripe_payments_enabled).toBe(true);
   });
 

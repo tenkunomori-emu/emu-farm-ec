@@ -190,6 +190,53 @@ describe("producerAccountStatus", () => {
     ).toBe("2027-01-15T00:00:00.000Z");
   });
 
+  it("今の求めの期限のほうが近いときは、今の求めの期限にする(並びの後ろの期限を取らない)", () => {
+    expect(
+      producerAccountStatus(
+        account({
+          current: [user],
+          currentDeadline: "2027-01-15T00:00:00.000Z",
+          future: [user],
+          futureDeadline: "2027-02-01T00:00:00.000Z",
+        }),
+      ).deadline,
+    ).toBe("2027-01-15T00:00:00.000Z");
+  });
+
+  // Stripe は、値のない項目を返さないことがある。項目が欠けても誤りにせず、
+  // 支払いの受け付けと入金を有効でないとし、期限を取らない(状態を書けなくなると、生産者が販売できないままになるため)。
+  it.each([
+    ["設定も求めもない", {}],
+    ["設定に merchant がない", { configuration: {} }],
+    [
+      "入金の項目がない",
+      { configuration: { merchant: { capabilities: { stripe_balance: {} } } } },
+    ],
+    ["今の求めに要約がない", { requirements: { entries: [user] } }],
+    [
+      "今の求めの要約に期限がない",
+      { requirements: { entries: [user], summary: {} } },
+    ],
+    [
+      "これから必要になる情報に要約も有効になる日時もない",
+      { future_requirements: { entries: [user] } },
+    ],
+    [
+      "これから必要になる情報の要約に期限がない",
+      { future_requirements: { entries: [user], summary: {} } },
+    ],
+  ])("項目が欠けたアカウント(%s)も、誤りにせずに読む", (_, fields) => {
+    const status = producerAccountStatus({
+      id: "acct_1",
+      ...fields,
+    } as unknown as Stripe.V2.Core.Account);
+    expect(status).toMatchObject({
+      paymentsEnabled: false,
+      deadline: null,
+      payoutsEnabled: false,
+    });
+  });
+
   it("生産者の入力を待つ求めがない側の期限は、使わない", () => {
     expect(
       producerAccountStatus(
